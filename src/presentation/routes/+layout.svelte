@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: data.collapsedCrisisPanel (CrisisPanelView) from ./+layout.server.ts; the live crisis panel store from client/crisis-panel-context.ts; children (slot)
 OUTPUTS: The page frame: skip link, CrisisBanner, main landmark holding the child page (error pages included)
-STATUS: AUDITED
+STATUS: TRANSLATED
 
 STEP 1: Create the crisis panel store with provideCrisisPanel() before any child renders.
 STEP 2: Render a "skip to main content" link as the first focusable element.
@@ -15,3 +15,103 @@ STEP 4: Render the child page inside one <main> landmark.
 STEP 5: Respect prefers-reduced-motion globally: no transitions longer than the CSS token for reduced motion.
 STEP 6: Render nothing that reads intake answers.
 -->
+
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import type { CrisisPanelView } from '../../contracts/snapshot';
+	import CrisisBanner from '../components/CrisisBanner.svelte';
+	import { provideCrisisPanel } from '../client/crisis-panel-context';
+
+	interface Props {
+		data: { collapsedCrisisPanel: CrisisPanelView };
+		children: Snippet;
+	}
+
+	let { data, children }: Props = $props();
+
+	// (STEP 1) Created before any child renders; the meeting page writes its live panel here.
+	const livePanel = provideCrisisPanel();
+	// (STEP 3) The live panel when a page holds one, else the collapsed panel from the layout load. Never written here.
+	const panel = $derived($livePanel ?? data.collapsedCrisisPanel);
+</script>
+
+<!-- (STEP 2) The first focusable element. -->
+<a class="skip-link" href="#main">Skip to main content</a>
+<CrisisBanner crisisPanel={panel} />
+<!-- (STEP 4) One main landmark around every child page, error pages included. (STEP 6) Nothing here reads intake. -->
+<main id="main" tabindex="-1">
+	{@render children()}
+</main>
+
+<style>
+	/* (STEP 5) One token caps every transition and animation when the browser prefers reduced motion. */
+	:global(:root) {
+		--motion-reduced: 0.01ms;
+		color-scheme: light;
+	}
+
+	:global(body) {
+		margin: 0;
+		background: #ffffff;
+		color: #1d2730;
+		font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+		font-size: 1rem;
+		line-height: 1.55;
+	}
+
+	:global(a) {
+		color: #1f4f6b;
+	}
+
+	:global(:focus-visible) {
+		outline: 3px solid #1f6fa0;
+		outline-offset: 2px;
+	}
+
+	:global(.visually-hidden) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		:global(*),
+		:global(*::before),
+		:global(*::after) {
+			animation-duration: var(--motion-reduced) !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: var(--motion-reduced) !important;
+			scroll-behavior: auto !important;
+		}
+	}
+
+	.skip-link {
+		position: absolute;
+		left: 0.5rem;
+		top: -3rem;
+		z-index: 20;
+		padding: 0.5rem 0.75rem;
+		background: #ffffff;
+		border: 2px solid #1f6fa0;
+	}
+
+	.skip-link:focus {
+		top: 0.5rem;
+	}
+
+	main {
+		max-width: 46rem;
+		margin: 0 auto;
+		padding: 1rem;
+	}
+
+	main:focus {
+		outline: none;
+	}
+</style>

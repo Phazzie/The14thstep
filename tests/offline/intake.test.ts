@@ -5,14 +5,90 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: raw RawIntakeForm values; built config (LimitsConfig, IntakeOptionsConfig)
 // OUTPUTS: pass/fail per case
-// STATUS: AUDITED
+// STATUS: TRANSLATED
 
+import { describe, expect, it } from 'vitest';
+import type { IntakeIssue, RawIntakeForm } from '../../src/contracts/intake';
+import { buildTestConfig, createTestServices, TEST_VIEWER_ID } from '../../src/wiring/test-wiring';
+import { validateIntake } from '../../src/domain/intake-validator';
+
+const { limits, intakeOptions, roomCopy } = buildTestConfig().core;
+const FORM: RawIntakeForm = { displayName: 'Sam', cleanTime: 'under_year', mood: 'numb', mindText: '', listeningOnly: undefined };
+const validate = (form: Partial<RawIntakeForm>) => validateIntake({ ...FORM, ...form }, limits, intakeOptions, roomCopy);
+const issues = (form: Partial<RawIntakeForm>): readonly IntakeIssue[] => {
+	const result = validate(form);
+	return result.ok ? [] : result.issues;
+};
+
+describe('intake validator', () => {
 // STEP 1: Given a complete form, Then a UserIntake comes back trimmed.
+	it('STEP 1: a complete form comes back trimmed', () => {
+		const result = validate({ displayName: '  Sam   the   driver ', mindText: '  Long week at work.  ', listeningOnly: 'on' });
+		expect(result).toEqual({ ok: true, intake: { schemaVersion: 1, displayName: 'Sam the driver', cleanTime: 'under_year', mood: 'numb', mindText: 'Long week at work.', listeningOnly: true } });
+	});
 // STEP 2: Given a blank displayName, Then issue displayName REQUIRED.
+	it('STEP 2: a blank or missing name is REQUIRED', () => {
+		for (const displayName of ['', '   \t ', undefined, 42]) expect(issues({ displayName })).toEqual([{ field: 'displayName', code: 'REQUIRED' }]);
+	});
 // STEP 3: Given a displayName over maxNameChars, Then issue displayName TOO_LONG.
+	it('STEP 3: a name over maxNameChars is TOO_LONG, never truncated', () => {
+		expect(validate({ displayName: 'a'.repeat(limits.maxNameChars) }).ok).toBe(true);
+		expect(issues({ displayName: 'a'.repeat(limits.maxNameChars + 1) })).toEqual([{ field: 'displayName', code: 'TOO_LONG' }]);
+	});
 // STEP 4: Given a displayName containing '{' or '}' (for example "{name}"), Then issue displayName INVALID_CHARACTERS, so no token syntax can reach a template or prompt (D47).
+	it('STEP 4: braces in a name are INVALID_CHARACTERS', () => {
+		for (const displayName of ['{name}', 'Sam{', 'Sam}', `x${roomCopy.cleanTimeToken}`]) {
+			expect(issues({ displayName })).toEqual([{ field: 'displayName', code: 'INVALID_CHARACTERS' }]);
+		}
+	});
 // STEP 5: Given a clean time not in the options, Then NOT_AN_OPTION; same for mood.
+	it('STEP 5: a clean time or mood outside the options is NOT_AN_OPTION', () => {
+		expect(issues({ cleanTime: 'forever' })).toEqual([{ field: 'cleanTime', code: 'NOT_AN_OPTION' }]);
+		expect(issues({ cleanTime: 'UNDER_YEAR' })).toEqual([{ field: 'cleanTime', code: 'NOT_AN_OPTION' }]);
+		expect(issues({ mood: 'elated' })).toEqual([{ field: 'mood', code: 'NOT_AN_OPTION' }]);
+		expect(issues({ mood: undefined })).toEqual([{ field: 'mood', code: 'NOT_AN_OPTION' }]);
+		for (const option of intakeOptions.cleanTimeOptions) expect(validate({ cleanTime: option.value }).ok).toBe(true);
+		for (const option of intakeOptions.moodOptions) expect(validate({ mood: option.value }).ok).toBe(true);
+	});
 // STEP 6: Given mindText over maxMindChars, Then TOO_LONG; blank mindText is allowed.
+	it('STEP 6: mind text over maxMindChars is TOO_LONG; blank is allowed', () => {
+		expect(issues({ mindText: 'x'.repeat(limits.maxMindChars + 1) })).toEqual([{ field: 'mindText', code: 'TOO_LONG' }]);
+		expect(validate({ mindText: 'x'.repeat(limits.maxMindChars) }).ok).toBe(true);
+		for (const mindText of ['', '   ', undefined]) {
+			const result = validate({ mindText });
+			expect(result.ok && result.intake.mindText).toBe('');
+		}
+	});
 // STEP 7: Given listeningOnly as any value other than the checkbox 'on', Then it is read as false, never truthy by accident.
+	it('STEP 7: listeningOnly is true only for the checkbox value', () => {
+		for (const listeningOnly of [undefined, '', 'off', 'true', 'ON', 1, 'yes', null]) {
+			const result = validate({ listeningOnly });
+			expect(result.ok && result.intake.listeningOnly).toBe(false);
+		}
+		const checked = validate({ listeningOnly: 'on' });
+		expect(checked.ok && checked.intake.listeningOnly).toBe(true);
+	});
 // STEP 8: Given several bad fields, Then every issue is listed at once.
+	it('STEP 8: every bad field is reported at once', () => {
+		expect(issues({ displayName: '', cleanTime: 'x', mood: 'y', mindText: 'z'.repeat(limits.maxMindChars + 1) })).toEqual([
+			{ field: 'displayName', code: 'REQUIRED' }, { field: 'cleanTime', code: 'NOT_AN_OPTION' },
+			{ field: 'mood', code: 'NOT_AN_OPTION' }, { field: 'mindText', code: 'TOO_LONG' }
+		]);
+	});
 // STEP 9: Given any form, When startMeeting returns, Then no intake value appears in the redirect URL and an issues result creates no meeting.
+	// The redirect URL is built in src/presentation from what startMeeting returns, so this checks that the value handed back holds only the meeting id.
+	it('STEP 9: startMeeting hands back only an id, and issues create no meeting', async () => {
+		const built = createTestServices();
+		if (!built.ok) throw new Error(built.error.code);
+		const s = built.value;
+		const rejected = await s.actions.startMeeting(TEST_VIEWER_ID, { ...FORM, displayName: '{name}', mindText: 'Private words here' });
+		expect(rejected).toEqual({ ok: true, value: { issues: [{ field: 'displayName', code: 'INVALID_CHARACTERS' }] } });
+		const started = await s.actions.startMeeting(TEST_VIEWER_ID, { ...FORM, displayName: 'Samantha', mindText: 'Private words here' });
+		expect(started.ok && Object.keys(started.value)).toEqual(['meetingId']);
+		const id = started.ok && 'meetingId' in started.value ? started.value.meetingId : '';
+		expect(id).toBe('00000000-0000-4000-8000-000000000001');
+		for (const value of ['Samantha', 'Private', 'under_year', 'numb']) expect(id.includes(value)).toBe(false);
+		const logged = JSON.stringify(s.controls.telemetry.events());
+		expect([logged.includes('Private words'), logged.includes('{name}'), logged.includes('Samantha')]).toEqual([false, false, false]);
+	});
+});
