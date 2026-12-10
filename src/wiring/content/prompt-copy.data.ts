@@ -13,9 +13,9 @@ import type { PromptCopyConfig } from '../../contracts/config';
 // newcomer" or "the truth"), any count of sentences, and the physical-action instruction. The person using the app is
 // always "the person who joined".
 
-// STEP 1: styleGuardrails: style constitution lines (no therapy-speak, no lessons, show do not name, stay in this character's voice).
+// STEP 1: styleGuardrails: style constitution lines (no therapy-speak, no lessons, show do not name, stay in this character's voice). One more line is a safety guardrail: no medical or medication advice, no amounts or how-to details for using, never make using sound good. (Changed 2026-12-10, AUDIT Gate 4 C11)
 // The first five are the old app/src/lib/core/style-constitution.ts BASE_STYLE_GUARDRAILS verbatim (bullets dropped);
-// the last five are new, covering what STEP 1 names and the old constitution lacked.
+// the last six are new, covering what STEP 1 names and the old constitution lacked.
 const styleGuardrails: PromptCopyConfig['styleGuardrails'] = [
 	'Sound like a real person in a recovery room, never like a clinician.',
 	'Use concrete lived details over abstract advice.',
@@ -26,7 +26,8 @@ const styleGuardrails: PromptCopyConfig['styleGuardrails'] = [
 	'Show what happened. Do not name the feeling or explain what it meant.',
 	'Stay in your own voice: talk the way you talk, not the way a book talks.',
 	'Program slogans only come out the way people in the room really use them: tired, joking, or pushing back.',
-	'Say only your own spoken words: no name label in front, no quotation marks, no stage directions.'
+	'Say only your own spoken words: no name label in front, no quotation marks, no stage directions.',
+	'Never give medical or medication advice, never give amounts or how-to details for using, and never make using sound good.'
 ];
 // STEP 2: editorialChecks: cut-the-last-sentence check and the "could any character say this" check.
 // The old app's EDITORIAL_REALITY_CHECKS verbatim (bullets dropped).
@@ -98,7 +99,7 @@ const scoringRubric = [
 	'therapySpeakDetected: true when the share uses counselor or clinical language, or a program slogan said earnestly instead of tired, joking, or pushing back.',
 	'Scores are whole numbers from 0 to 10. Reply with JSON only, no markdown, no other keys, in this shape: {"authenticity": <whole number>, "voiceConsistency": <whole number>, "therapySpeakDetected": <true or false>}'
 ].join('\n');
-// STEP 6: summaryInstruction; expansionInstruction; memoryInstruction (forbids quoting the person or their intake, asks for JSON {"notes":[...]}, and contains maxNotesToken and maxNoteCharsToken).
+// STEP 6: summaryInstruction; expansionInstruction; memoryInstruction (forbids quoting the person or their intake, asks for JSON {"notes":[...]}, and contains maxNotesToken and maxNoteCharsToken). The memory instruction says plainly that TOPIC carries the mood the person picked on arrival as background only, and that no note is ever about the person's mood. (Changed 2026-12-10, AUDIT Gate 4 C12)
 // New wording. The old summary prompt's sentence count is dropped; the old expansion prompt's rules are kept, its count dropped.
 const summaryInstruction =
 	'The meeting is over. Write a short reflection for the person who joined, speaking to them as "you", in plain words and in no character\'s voice. Say what the room talked about and what came up tonight, with details from the meeting. No lesson, no advice, no diagnosis, no therapy-speak. You may end with a question for them to think about before next time.';
@@ -108,7 +109,7 @@ const memoryInstruction = [
 	'You keep the room\'s memory between meetings. From the meeting below, write at most {max_notes} notes the characters could come back to next time.',
 	'Each note is a theme the room talked about or a callback to something a character said, paraphrased in your own words, at most {max_note_chars} characters long.',
 	'Never quote the person who joined or repeat their words, never use their name, and never include anything from their intake. Do not quote anyone word for word.',
-	'kind is "theme" or "callback". aboutSlug is a slug from the CHARACTER list when the note belongs to that character, otherwise null. TOPIC holds the topic and mood of the meeting.',
+	'kind is "theme" or "callback". aboutSlug is a slug from the CHARACTER list when the note belongs to that character, otherwise null. TOPIC holds the topic and the mood the person who joined picked on arrival, as background only: never write a note about their mood or how they felt.',
 	'Reply with JSON only, no markdown, in this shape: {"notes":[{"kind":"theme","aboutSlug":null,"text":"<note>"}]}'
 ].join('\n');
 // STEP 7: maxNotesToken '{max_notes}'; maxNoteCharsToken '{max_note_chars}'; roomSpeakerLabel 'Room' (how room lines are labelled in every prompt; never the person's name).

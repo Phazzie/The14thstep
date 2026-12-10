@@ -55,7 +55,7 @@ export interface QualityGateConfig {
 
 export interface SafetyRule {
 	ruleId: string; // Stable id, e.g. 'crisis.kill_myself'. Logged instead of user text.
-	phrase: string; // Lowercase. Matched by substring after both phrase and user text are normalized by safety-classifier STEP 1 (lowercase, apostrophes removed, every other non-letter/digit a space, whitespace collapsed).
+	phrase: string; // Lowercase. Matched as whole words after both phrase and user text are normalized by safety-classifier STEP 1 (lowercase, apostrophes removed, every other non-letter/digit a space, whitespace collapsed, every run of one repeated character collapsed to one): ' ' + text + ' ' must contain ' ' + phrase + ' ', so a phrase never fires inside a longer word and a stem must list each word form. StyleConfig reuses this shape with its own matching (style-checker.ts). (Changed 2026-12-10, AUDIT Gate 4 C1)
 }
 
 export interface SafetyConfig {

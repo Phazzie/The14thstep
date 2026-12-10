@@ -173,7 +173,7 @@ export class InMemoryMemoryStore implements MemoryStoreSeam, FakeMemoryStoreCont
 		if (!isUuid(ownerId) || !isUuid(meetingId)) {
 			return fail('CORRUPT_RECORD', 'ownerId or meetingId is not a UUID v4');
 		}
-		if (notes.some((note) => note.ownerId !== ownerId || note.meetingId !== meetingId || !hasNoteShape(note))) {
+		if (notes.some((note) => typeof note !== 'object' || note === null || note.ownerId !== ownerId || note.meetingId !== meetingId || !hasNoteShape(note))) {
 			return fail('CORRUPT_RECORD', 'a note failed the memory_notes row shape');
 		}
 // STEP 3: Idempotency: if savedMeetings has `${ownerId}|${meetingId}`, return ok(that stored count) and write nothing.
