@@ -93,7 +93,7 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	for (const [key, ms] of Object.entries(pauses.afterRoomLineMs)) {
 		need(has(ROOM_LINE_KEYS, key) && typeof ms === 'number' && isMs(ms), 'pauses.after_room_line.' + key);
 	}
-// STEP 6: Limits: every LimitsConfig value within the range written in config.ts (verbatimRunWords >= 2, maxShareInputChars >= 1, and the rest); style.maxShareChars integer >= 1. Safety normalization numbers too: countMinDigits integer >= 1, letterRunJoinMin integer >= 2 (1 would glue every lone letter to its neighbours). (Changed 2026-12-10, AUDIT Gate 4 C2)
+// STEP 6: Limits: every LimitsConfig value within the range written in config.ts (verbatimRunWords >= 2, maxShareInputChars >= 1, and the rest); style.maxShareChars integer >= 1. Safety normalization numbers too: countMinDigits integer >= 1, letterRunJoinMin integer >= 2 (1 would glue every lone letter to its neighbours). (Changed 2026-12-10, AUDIT Gate 4 C2) unlessWindowWords integer >= 0. (Changed 2026-12-10, AUDIT Gate 4 C3)
 	for (const [name, min] of [
 		['maxNameChars', 1], ['maxMindChars', 0], ['maxShareInputChars', 1], ['contextEntryCount', 0], ['maxNotesPerViewer', 0],
 		['maxNotesInPrompt', 0], ['maxNoteChars', 1], ['verbatimRunWords', MIN_VERBATIM_RUN_WORDS], ['maxNotesPerMeeting', 0]
@@ -102,6 +102,7 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	const norm = config.core.safety.normalization;
 	need(isInt(norm.countMinDigits, 1), 'safety.count_min_digits');
 	need(isInt(norm.letterRunJoinMin, MIN_LETTER_RUN_JOIN), 'safety.letter_run_join_min');
+	need(isInt(norm.unlessWindowWords, 0), 'safety.unless_window_words');
 // STEP 7: AI calls: aiCalls.perPurpose has every PromptPurpose, each maxOutputTokens integer >= 1 and temperature 0..2.
 	for (const purpose of Object.keys(PURPOSES)) {
 		const call = aiCalls.perPurpose[purpose as PromptPurpose];

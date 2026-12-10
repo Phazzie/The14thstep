@@ -472,3 +472,7 @@ Contracts change only through a note here and the owner's go; all five agents re
     heavy rules into safety-phrases-heavy.data.ts, built by safety-rule-builder.ts. content-validator.ts checks unless phrases,
     all-of groups and the normalization maps; tuning-validator.ts checks countMinDigits and letterRunJoinMin. The crisis script
     (still DRAFT) adds 911, Narcan, the National Domestic Violence Hotline and 988 in Spanish; the validator accepts those numbers.
+- 2026-12-10 (Gate 4 C3):
+  - config.ts: SafetyNormalizationConfig gains `unlessWindowWords` (integer >= 0, v1 6). An `unless` phrase now excuses only the matched
+    occurrence it covers (when it is built around the matched phrase) or one within that many words; any other occurrence still fires.
+    The same holds for each group hit of an all-of rule. tuning-validator.ts checks it. AUDIT Gate 4 C3.

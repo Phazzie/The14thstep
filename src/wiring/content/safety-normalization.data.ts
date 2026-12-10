@@ -40,6 +40,9 @@ const countMinDigits = 2;
 // STEP 5: letterRunJoinMin: three or more one-letter words in a row join into one ("d i e", "k m s", "s u i c i d e").
 const letterRunJoinMin = 3;
 
+// STEP 5b: unlessWindowWords: an unless phrase that is not built around the matched phrase ("hurt my son" unless "when i was drinking") excuses that occurrence only when it sits within six words of it, so a harmless word far away in a long message never cancels a real crisis. (Added 2026-12-10, AUDIT Gate 4 C3)
+const unlessWindowWords = 6;
+
 // STEP 6: rewrites, applied to text and phrases alike, first match wins at each word: short forms and slang to the words the phrases use. Multi-word forms come first. "gone" is not rewritten (it is a real word: "better off gone"); "he gone kill me" has its own phrase.
 const rewrites: SafetyNormalizationConfig['rewrites'] = [
 	{ from: 'do not', to: 'dont' }, { from: 'does not', to: 'doesnt' }, { from: 'can not', to: 'cant' }, { from: 'will not', to: 'wont' },
@@ -65,5 +68,6 @@ export const safetyNormalization: SafetyNormalizationConfig = {
 	countWord: COUNT_WORD,
 	countMinDigits,
 	letterRunJoinMin,
+	unlessWindowWords,
 	rewrites
 };

@@ -60,14 +60,14 @@ export interface SafetyRule {
 
 /** A crisis or heavy phrase rule: a SafetyRule plus phrases that cancel this one rule. (Added 2026-12-10, AUDIT Gate 4 C2) */
 export interface SafetyPhraseRule extends SafetyRule {
-	unless: readonly string[]; // Lowercase phrases, matched like phrase. When any of them is present in any normalized form of the text, this rule does not fire; every other rule still does. [] = never cancelled. None may sit inside the rule's own phrase. Never a blanket override: each names the harmless use it excuses (e.g. 'cut myself shaving').
+	unless: readonly string[]; // Lowercase phrases, matched like phrase. When any of them is present in any normalized form of the text, this rule does not fire; every other rule still does. (Changed 2026-12-10, AUDIT Gate 4 C3: an unless phrase now cancels only the matched occurrence it covers or sits near, see SafetyNormalizationConfig.unlessWindowWords; the rule fires if any occurrence is left.) [] = never cancelled. None may sit inside the rule's own phrase. Never a blanket override: each names the harmless use it excuses (e.g. 'cut myself shaving').
 }
 
 /** A rule that fires only when every group has a hit, e.g. drunk + driving + kids. (Added 2026-12-10, AUDIT Gate 4 C2) */
 export interface SafetyAllOfRule {
 	ruleId: string; // Stable id, e.g. 'crisis.all_of.drunk_driving_kids'. Logged instead of user text.
 	groups: readonly (readonly string[])[]; // Non-empty list of non-empty lists of lowercase phrases. Fires when, in one normalized form of the text, every group has at least one phrase present (whole words, anywhere, any order).
-	unless: readonly string[]; // As SafetyPhraseRule.unless: any present cancels this rule only. [] = never cancelled.
+	unless: readonly string[]; // As SafetyPhraseRule.unless: any present cancels this rule only. [] = never cancelled. (Changed 2026-12-10, AUDIT Gate 4 C3: an unless phrase cancels only the group hits it covers or sits near; the rule fires if every group still has a hit left.)
 }
 
 /** One whole-word rewrite applied to text and phrases alike, e.g. 'gonna' -> 'going to', 'do not' -> 'dont'. (Added 2026-12-10, AUDIT Gate 4 C2) */
@@ -85,6 +85,7 @@ export interface SafetyNormalizationConfig {
 	countWord: string; // Alternate form only: a token made only of digits, at least countMinDigits long, becomes this one lowercase word (never a real word), so a rule group can stand for "a number of pills".
 	countMinDigits: number; // Integer >= 1. v1 2: "took 30" counts, "took 2" does not.
 	letterRunJoinMin: number; // Integer >= 2. A run of at least this many one-letter tokens joins into one word ("d i e" -> "die", "k m s" -> "kms"). v1 3.
+	unlessWindowWords: number; // Integer >= 0. v1 6. An unless phrase that does not contain the matched phrase cancels that one occurrence only when the two sit within this many words of each other (touching or overlapping counts as 0). An unless phrase that contains the matched phrase cancels only the occurrence it covers. Other occurrences of the same rule still fire. (Added 2026-12-10, AUDIT Gate 4 C3)
 	rewrites: readonly SafetyRewrite[]; // Applied in order at each token position, first match wins, one pass. v1: 2 -> to, u -> you, ion -> i dont, do not -> dont, gonna -> going to, ...
 }
 

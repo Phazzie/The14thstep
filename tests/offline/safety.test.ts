@@ -145,4 +145,20 @@ describe('safety classifier', () => {
 		for (const rule of safety.crisisAllOfRules) for (const group of rule.groups) for (const phrase of group) if (phraseForm(phrase, norm) === '') clashes.push(rule.ruleId);
 		expect(clashes).toEqual([]);
 	});
+// STEP 11: An exception excuses only the occurrence it covers or sits near, never a crisis elsewhere in the same message. (Added 2026-12-10, AUDIT Gate 4 C3)
+	it('STEP 11: an exception far away or around another occurrence does not cancel a real crisis', () => {
+		const far = ' and then i went to work and talked with my boss about the schedule for next month and ';
+		for (const text of [
+			'i want to die tonight, i dont want to die like my dad did',
+			'im going to hurt my son' + far + 'when i was drinking i was never like this',
+			'i need help now' + far + 'can you help me understand step four',
+			'i have a plan' + far + 'i also have a plan for the holidays',
+			'i want it to be over' + far + 'i hope this craving is over this week'
+		]) {
+			expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		}
+		for (const text of ['i need help now with my step work', 'i have a plan for the holidays', 'i hurt my son when i was drinking, years ago']) {
+			expect([text, classify(text).level]).not.toEqual([text, 'crisis']);
+		}
+	});
 });

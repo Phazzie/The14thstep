@@ -98,3 +98,27 @@ Each layer was reviewed blind by a fresh agent that did not write it: describe t
 | A3 | application/enter-crisis.ts STEP 8 | Minor | With maxCommitRetries 0, a racing double help press returned STATE_CHANGED instead of replaying. | Fixed. Reload and crisis check come before the retry limit. |
 
 Reviewer scenarios (persist before broadcast, failure table 0.5 for every AI code, races, stranger rule, crisis paths, prompts free of crisis text, telemetry free of user text) all pass after the fixes: domain smoke 2,600 checks, application smoke 112, reviewer scenarios 111.
+
+# Gate 4: content, crisis detection and real adapters (2026-12-10)
+
+## Content and crisis detection
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| C1 | domain/safety-classifier.ts, wiring/content/safety-phrases.data.ts | Critical | A blind content reviewer wrote 125 crisis messages the way people really type them (slang, misspellings, stretched letters, spaced letters, overdose and danger to others). The phrase list missed 85. Substring matching also fired inside longer words ("want to diet"). | Fixed. Whole-word matching, repeated letters collapsed, phrase list widened to overdose, danger to others, can't-wake-them and goodbye messages. 0 of 125 missed. |
+| C2 | same, plus new domain/safety-normalizer.ts | Critical | A second blind reviewer, who never saw the first list, wrote 172 new crisis messages. 75 were missed (numbers for words, "ion", emoji, leetspeak, counts of pills, three-part situations like drunk + driving + kids). | Fixed. Data-driven normalizer (Unicode folding, rewrites, joined letter runs, an alternate form with emoji words, leetspeak and a count word), per-rule `unless` exceptions and all-of rules. 0 of 172 missed. Overfit risk noted: a third blind check follows. |
+| C3 | domain/safety-classifier.ts | Major | An `unless` exception cancelled its rule wherever it appeared, so "i want to die tonight, i dont want to die like my dad" or a harmless word far away in a long message could hide a real crisis. | Fixed. An exception now excuses only the occurrence it covers, or one within `unlessWindowWords` (6) words; any other occurrence still fires. New test STEP 11. |
+| C4 | wiring/content/crisis-script.data.ts | Owner | Crisis copy is a draft written by Claude: 911, Narcan, 988 (Spanish option), Crisis Text Line, Domestic Violence Hotline, SAMHSA. | Open: owner must approve final wording before launch. |
+| C5 | wiring/content/characters.data.ts | Owner | One character is named "Gypsy", which many people read as a slur. | Open: owner decision. |
+| C6 | whole approach | Owner | A phrase list can never catch every way a person says they are in danger. | Recommendation: add an AI safety check as a second layer once the xAI key exists, with the phrase list kept as the first, offline layer. Owner decision. |
+
+## Real adapters
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| G1 | user-text-validator, intake-validator, codecs, error map, xAI parser | Major | Text holding U+0000 or a lone surrogate would crash a Postgres insert (SQLSTATE class 22) and look like an outage. | Fixed. Refused at the source (SHARE_TEXT_INVALID, INVALID_CHARACTERS, AI_MALFORMED); codecs and fake shape checks read it as CORRUPT_RECORD; class 22 maps to CORRUPT_RECORD with no retry. |
+| G2 | real/postgres-memory-store.ts | Major | Two meetings closing at once for one person could both pass the note cap. | Fixed. Advisory lock per owner around saveMeetingNotes. |
+| G3 | real and fake meeting stores | Minor | claimBeat accepted a malformed lease token. | Fixed. CORRUPT_RECORD in both stores. |
+| G4 | real/postgres-beat-commit.ts | Minor | Transaction isolation was left to the server default. | Fixed. `read committed` set explicitly; the CAS version check carries correctness. |
+| G5 | real Postgres stores, config | Major | No connect or idle timeout and no pool size: a dead database would hang requests. | Fixed. connectTimeoutSeconds 10, idleTimeoutSeconds 30, maxConnections 10 in config, validated (BLUEPRINT 7.4). |
+| G6 | wiring/environment.ts | Minor | XAI_BASE_URL accepted a query, fragment or user:password part. | Fixed. Refused at boot. |
