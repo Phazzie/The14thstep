@@ -9,4 +9,4 @@
 
 // STEP 1: crisisRules: SafetyRule entries (ruleId like crisis.<slug>, lowercase phrase) carried from the old app's crisis detector, then widened toward false positives (a false negative is the worse failure).
 // STEP 2: heavyRules: phrases that call for a chair acknowledgment without crisis (relapse, loss, overdose of someone else), ruleId heavy.<slug>.
-// STEP 3: Phrases are matched as substrings of lowercased, whitespace-collapsed text; ruleIds are what telemetry logs, never the text.
+// STEP 3: Phrases are matched as substrings after safety-classifier STEP 1 normalizing (lowercase, apostrophes removed, other punctuation turned to spaces, whitespace collapsed); ruleIds are what telemetry logs, never the text.

@@ -55,7 +55,7 @@ export interface QualityGateConfig {
 
 export interface SafetyRule {
 	ruleId: string; // Stable id, e.g. 'crisis.kill_myself'. Logged instead of user text.
-	phrase: string; // Lowercase. Matched against lowercased, whitespace-collapsed user text by substring.
+	phrase: string; // Lowercase. Matched by substring after both phrase and user text are normalized by safety-classifier STEP 1 (lowercase, apostrophes removed, every other non-letter/digit a space, whitespace collapsed).
 }
 
 export interface SafetyConfig {

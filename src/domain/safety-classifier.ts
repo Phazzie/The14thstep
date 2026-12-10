@@ -14,7 +14,7 @@ import type { SafetyConfig, SafetyRule } from '../contracts/config';
 
 export function classifySafety(text: string, safety: SafetyConfig): SafetyAssessment {
 
-// STEP 1: Normalize for matching only: lowercase, replace curly quotes and apostrophes with straight ones, collapse every run of whitespace to one space, trim. The stored text is never changed.
+// STEP 1: Normalize for matching only: lowercase, fold curly quotes and apostrophes to straight ones, then delete every apostrophe (so "don't" and "dont" match alike), turn every other character that is not a letter or digit into a space (so "kill-myself" and "die..." match), collapse every run of whitespace to one space, trim. Phrases get the same normalizing. The stored text is never changed. (Changed 2026-12-10, AUDIT Gate 3 D1: punctuation used to dodge crisis detection.)
 	const normalized = normalizeForMatching(text);
 // STEP 2: Match every crisisRules phrase by substring. Collect matching ruleIds in config order.
 	const crisisIds = matchRules(normalized, safety.crisisRules);
@@ -30,8 +30,8 @@ export function classifySafety(text: string, safety: SafetyConfig): SafetyAssess
 function normalizeForMatching(value: string): string {
 	return value
 		.toLowerCase()
-		.replace(/[‘’‚‛′`´]/gu, "'")
-		.replace(/[“”„‟″]/gu, '"')
+		.replace(/[‘’‚‛′`´']/gu, String())
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
 		.replace(/\s+/gu, ' ')
 		.trim();
 }
