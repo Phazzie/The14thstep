@@ -5,18 +5,95 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'telemetry' | 'catalog' | 'roomCopy' | 'crisis'> (meetings: commitBeat, loadEntry; telemetry: broadcast_dropped; catalog, roomCopy, crisis: projection only); input: CommitBeatInput whose nextState.version still equals expectedVersion (unstamped); record: MeetingRecord (pre-commit); broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<CommitBeatValue, CommitErrorCode>>; VERSION_CONFLICT, CLAIM_LOST and DUPLICATE_ENTRY are returned raw so the caller can reload, stop or replay; STATE_INVALID for a broken invariant; other storage errors map to BEAT_RETRYABLE or SERVICE_UNAVAILABLE
-// STATUS: AUDITED
+// STATUS: TRANSLATED
 // NOTE: Three storage codes come back raw on purpose; callers own the retry policy because only they can rebuild nextState.
 // NOTE: Every caller's deps Pick includes the five keys above, so a caller can always pass its own deps down.
 
 // SIGNATURE: commitThenBroadcast(deps, input, record, broadcast) -> Promise<Result<CommitBeatValue, CommitErrorCode>>
 
+import type { WorkflowDeps } from '../contracts/workflows';
+import type { MeetingRecord } from '../contracts/meeting';
+import type { TranscriptEntry } from '../contracts/transcript';
+import type { RoomEvent } from '../contracts/snapshot';
+import type { Result } from '../contracts/result';
+import type { CommitErrorCode } from '../contracts/errors';
+import type { CommitBeatInput, CommitBeatValue } from '../contracts/seams/meeting-store';
+import type { BroadcastSeam } from '../contracts/seams/broadcast';
+import { projectBeatChange, projectCrisisPanel, projectEntries } from '../domain/snapshot-projector';
+
+export type CommitDeps = Pick<WorkflowDeps, 'meetings' | 'telemetry' | 'catalog' | 'roomCopy' | 'crisis'>;
+
+export async function commitThenBroadcast(
+	deps: CommitDeps,
+	input: CommitBeatInput,
+	record: MeetingRecord,
+	broadcast: BroadcastSeam
+): Promise<Result<CommitBeatValue, CommitErrorCode>> {
+	const next = input.nextState;
 // STEP 1: Check invariants before calling storage: input.nextState.version === input.expectedVersion (domain functions never change the version, so a caller-bumped version is a fault); input.nextState.activeBeat is non-null (a finished meeting holds the 'finished' beat); 0 <= nextState.cursor <= nextState.plan.length; completeClaim and recordOutcomeWithoutClaim are not both set. A broken invariant is STATE_INVALID (a programming fault, never retried).
+	const invariantsHold =
+		next.version === input.expectedVersion &&
+		next.activeBeat !== null &&
+		next.cursor >= 0 &&
+		next.cursor <= next.plan.length &&
+		!(input.completeClaim !== null && input.recordOutcomeWithoutClaim !== null);
+	if (!invariantsHold) return fail('STATE_INVALID', null);
 // STEP 2: Stamp the version here and nowhere else: stamped = a copy of input.nextState with version = input.expectedVersion + 1. This is the one place in the app that changes MeetingState.version, exactly once per commit.
+	const stamped = { ...next, version: input.expectedVersion + 1 };
 // STEP 3: Call deps.meetings.commitBeat({ ...input, nextState: stamped }). This is the only write: entries, state, next active beat, the claim or claimless outcome and every skipOutcomes row land together or not at all.
+	const stored = await deps.meetings.commitBeat({ ...input, nextState: stamped });
 // STEP 4: On failure publish NOTHING. Return VERSION_CONFLICT, CLAIM_LOST and DUPLICATE_ENTRY raw (the caller reloads, stops, or treats a duplicate as a replay); STORAGE_TIMEOUT | STORAGE_UNAVAILABLE -> BEAT_RETRYABLE with the storage Failure's retryAfterMs; any other code -> SERVICE_UNAVAILABLE.
+	if (!stored.ok) {
+		const { code, retryAfterMs } = stored.error;
+		if (code === 'VERSION_CONFLICT' || code === 'CLAIM_LOST' || code === 'DUPLICATE_ENTRY') return fail(code, retryAfterMs);
+		if (code === 'STORAGE_TIMEOUT' || code === 'STORAGE_UNAVAILABLE') return fail('BEAT_RETRYABLE', retryAfterMs);
+		return fail('SERVICE_UNAVAILABLE', null);
+	}
+	const committed = stored.value;
 // STEP 5: On success build committedRecord = { ...record, state: committed.state } and project only from it, never from the pre-commit state: snapshot-projector.projectEntries for committed.entries (canExpand read from state.expansionAttemptedEntryIds), and snapshot-projector's beat-change projection (beat, composer, gatePromptText, topicOptions, crisisChoice copy from deps.crisis) for committed.state.activeBeat.
+	const committedRecord: MeetingRecord = { ...record, state: committed.state };
+	const version = committed.state.version;
+	const entryViews = projectEntries(committedRecord, committed.entries, deps.catalog);
+	const beatChange = projectBeatChange(committedRecord, deps.roomCopy, deps.crisis);
 // STEP 6: Expansion re-projection (D29): every id in committed.state.expansionAttemptedEntryIds that is not in record.state.expansionAttemptedEntryIds is a parent whose canExpand just turned false. Load each with deps.meetings.loadEntry(record.id, id) and project it with snapshot-projector.projectEntries. A load failure skips only that entry_updated event; the commit already stands and the next load rebuilds the room.
+	const updated: RoomEvent[] = [];
+	const attemptedBefore = record.state.expansionAttemptedEntryIds;
+	for (const parentId of committed.state.expansionAttemptedEntryIds.filter((id) => !attemptedBefore.includes(id))) {
+		const parent = await deps.meetings.loadEntry(record.id, parentId);
+		const view = parent.ok ? projectEntries(committedRecord, [parent.value], deps.catalog)[0] : undefined;
+		if (view !== undefined) updated.push({ type: 'entry_updated', version, entry: view });
+	}
 // STEP 7: Publish in this order, every event carrying committed.state.version: entries_committed (when committed.entries is non-empty); one entry_updated per parent from STEP 6; crisis_changed (when crisis.active or crisis.resourcesExpanded differs from record.state.crisis); beat_changed; then meeting_finished (when status became 'finished') with summaryText = the text of the committed 'closing_summary' entry, or null when the meeting closed without one (Stay close). Clients apply all of them because they skip only an exact (type, version) pair already applied.
+	const events: RoomEvent[] = [];
+	if (entryViews.length > 0) events.push({ type: 'entries_committed', version, entries: entryViews });
+	events.push(...updated);
+	const before = record.state.crisis;
+	const after = committed.state.crisis;
+	if (before.active !== after.active || before.resourcesExpanded !== after.resourcesExpanded) {
+		events.push({ type: 'crisis_changed', version, crisisPanel: projectCrisisPanel(committedRecord, deps.crisis) });
+	}
+	events.push({ type: 'beat_changed', version, ...beatChange });
+	if (committed.state.status === 'finished' && record.state.status !== 'finished') {
+		events.push({ type: 'meeting_finished', version, summaryText: summaryTextOf(committed.entries) });
+	}
 // STEP 8: If any publish returns CHANNEL_CLOSED, stop publishing, record telemetry 'broadcast_dropped' { eventType } with at = committed.state.lastActivityAt (no clock read; TELEMETRY_DROPPED is ignored), and still return ok. A closed channel never undoes a commit; the next load rebuilds from storage.
+	for (const event of events) {
+		const published = await broadcast.publish(event);
+		if (published.ok) continue;
+		await deps.telemetry.record({
+			name: 'broadcast_dropped', at: committed.state.lastActivityAt, meetingId: record.id, fields: { eventType: event.type }
+		});
+		break;
+	}
 // STEP 9: Return ok(committed). This is the only file in the app that calls BroadcastSeam.publish.
+	return { ok: true, value: committed };
+}
+
+/** The text of the committed closing_summary entry, or null when this commit closed the meeting without one (Stay close). */
+function summaryTextOf(entries: readonly TranscriptEntry[]): string | null {
+	return entries.find((entry) => entry.kind === 'closing_summary')?.text ?? null;
+}
+
+function fail(code: CommitErrorCode, retryAfterMs: number | null): Result<never, CommitErrorCode> {
+	return { ok: false, error: { code, message: code, retryAfterMs } };
+}
