@@ -1,0 +1,436 @@
+# BLUEPRINT.md — The 14th Step (clean rebuild)
+
+Status: Gate 2 (skeletons). Contracts locked 2026-11-05. No executable code exists yet.
+Branch: the rebuild branch only (see Section 7). Old app: `Phazzie/The14thstep`, folder `app/`, read as reference only.
+
+How to read this file: Section 0 is the system as data. Sections 1–5 list every file in each layer with one-line purpose,
+inputs and outputs. Section 6 is the dependency audit matrix. Section 7 is Phase 0 notes, assumptions and open decisions.
+Each file's own header and STEP comments are the detailed spec; this file is the index and the reasons.
+
+---
+
+## Section 0 — System as data
+
+### 0.1 Contracts (Gate 1, locked)
+
+| File | Holds |
+|---|---|
+| `result.ts` | `Result<T,E>`, `Failure<E>{code, message, retryAfterMs}` |
+| `ids.ts` | MeetingId, ViewerId, EntryId, NoteId, LeaseToken (UUID v4), MeetingSeed (64 hex), EpochMs, BeatId format |
+| `character.ts` | CoreCharacterSlug (6), VisitorSlug, CharacterProfile (schemaVersion 1, voiceExamples 3-tuple), SeatRole, RosterSeat, Roster |
+| `intake.ts` | CleanTimeChoice (8), MoodChoice (8), RawIntakeForm (all unknown), UserIntake, IntakeIssue |
+| `beat.ts` | MeetingPhase, Interaction (14), RoomLineKey (9), GatePromptKey (4), ConditionKey (3), SpeakerRule, PlannedStep, Beat, PendingHeavyAck |
+| `safety.ts` | SafetyLevel, SafetyAssessment, CrisisTrigger, CrisisState |
+| `quality.ts` | QualityScore, StyleViolation, SkipReason, GateVerdict |
+| `transcript.ts` | Speaker, EntryKind, TranscriptEntry, DraftEntry, BeatOutcome |
+| `memory.ts` | MemoryNoteKind, DraftNote, MemoryNote |
+| `prompt.ts` | PromptPurpose (5), PromptRequest |
+| `meeting.ts` | MeetingStatus, GateOutcomeFact, MeetingState, MeetingRecord, BeatClaimResult, ClaimKey |
+| `intents.ts` | UserIntent (9 kinds) |
+| `snapshot.ts` | SeatView, EntryView, ComposerMode, CrisisPanelView, RoomSnapshot, RoomEvent |
+| `errors.ts` | Storage, Ai, Clock, Random, Identity, Broadcast, Telemetry, Domain, Workflow, Boot error codes |
+| `config.ts` | Every config slice (flow, pauses, quality, safety, style, crisis, room copy, prompt copy, limits, lease, ai calls, intake options, seed hash, adapter slices) |
+| `workflows.ts` | RoomActions (the 5 bound actions), StartMeetingValue, IntentValue, ListMemoryValue, ForgetMemoryValue, WorkflowDeps |
+| `boot.ts` | AppMode, AppEnvironment, BuiltConfig, AppServices, RequestLocals |
+| `test-controls.ts` | Fixture scenario names and the fake-only control handles (TestServices) |
+| `index.ts` | Type re-exports |
+| `../app.d.ts` | SvelteKit's App.Locals = RequestLocals (framework bridge, no shape of its own) |
+| `seams/meeting-store.ts` | MeetingStoreSeam, CommitBeatInput (incl. skipOutcomes), CommitBeatValue, ClaimBeatInput |
+| `seams/memory-store.ts` | MemoryStoreSeam |
+| `seams/ai.ts` | AiSeam |
+| `seams/clock.ts` | ClockSeam |
+| `seams/random.ts` | RandomSeam |
+| `seams/identity.ts` | IdentitySeam |
+| `seams/broadcast.ts` | BroadcastSeam, BroadcastStream |
+| `seams/telemetry.ts` | TelemetrySeam, TelemetryEvent, TelemetryEventName |
+
+### 0.2 Seams (the only doors to the outside)
+
+| Seam | Methods | Fake | Real |
+|---|---|---|---|
+| MeetingStoreSeam | createMeeting, loadMeeting, loadTranscript, loadEntry, loadOutcome, claimBeat, releaseClaim, commitBeat | in-memory-meeting-store | postgres-meeting-store (+ postgres-beat-commit, postgres-row-codec) |
+| MemoryStoreSeam | listNotes, saveMeetingNotes, markNotesUsed, deleteAllNotes | in-memory-memory-store | postgres-memory-store |
+| AiSeam | generateText, scoreShare, extractNotes | fixture-ai | xai-ai (+ xai-response-parser) |
+| ClockSeam | now | fixed-clock | system-clock |
+| RandomSeam | newId, newSeed | sequence-random | crypto-random |
+| IdentitySeam | resolveViewer, issueCredential | fixed-identity | signed-cookie-identity |
+| BroadcastSeam | publish | recording-broadcast | sse-broadcast (one per HTTP request) |
+| TelemetrySeam | record | recording-telemetry | console-telemetry |
+
+### 0.3 The meeting loop (one beat per HTTP request)
+
+1. The browser POSTs an intent to `/meeting/[meetingId]/intent`. The route resolves the viewer from the cookie, opens an SSE
+   response, builds a per-request `BroadcastSeam`, and calls `RoomActions.handleIntent`.
+2. `handle-intent.ts` loads the meeting, compares `ownerId` (a stranger gets `MEETING_NOT_FOUND`), checks the intent against
+   `state.activeBeat` with `intent-guard.ts`, and routes to one workflow.
+3. For `advance`: if `activeBeat` is null, resolve the beat at the cursor and commit it first (persist before broadcast).
+   Then run it: fast beats (room lines, actions, crisis script) commit with `recordOutcomeWithoutClaim`; slow beats
+   (character shares, close summary, expansion) claim a lease, call the model, and commit with `completeClaim`.
+4. Every commit computes the next state in `beat-completion.ts`, resolves and stores the next `activeBeat` in the same
+   commit, then `commit-then-broadcast.ts` publishes `entries_committed` and `beat_changed` only after storage says ok.
+5. The browser renders, waits `beat.pauseAfterMs` (cosmetic), and POSTs `advance` with `expectedBeatId`. A user gate stops the
+   loop until the person speaks, passes, picks a topic, or asks for help.
+6. Replays (double click, second tab, lost response) find the stored outcome by `ClaimKey` and return `replayed: true`.
+
+### 0.4 The locked beat sequence (written once by `plan-builder.ts`)
+
+Square brackets mark a step that may be absent: seeded chance (decided at creation) or a runtime condition (decided when the
+cursor reaches it). `order` is the seeded speaking order of every non-chair seat: the five non-chair core seats plus
+`visitorSeatCount` visitors, `roundSeatCount` seats in all (v1 6, so `order[0..5]`, one visitor). Boot rejects any config
+where visitorSeatCount ≠ roundSeatCount − 5. Across rounds 1 to 3 every seat in `order` gives exactly one `respond_to`
+share, two per round, as the table below shows.
+Seed labels are exactly the `SeedLabel` union in `beat.ts`: speaking_order, visitors, greet_character, crosstalk,
+action_line, action_index, hard_question, asker. The asker's candidates are the non-chair seats in speaking order minus
+the speaker of the next planned step; an empty list (or empty hardQuestionSlugs) is PLAN_INVALID.
+
+| Phase | Steps |
+|---|---|
+| opening | room_line `empty_chair` → marcus `opening` → room_line `moment_of_silence` → room_line `reading_setup` → chrystal `reading` |
+| introductions | room_line `introductions_header` → each seat `introduction` (seat order), each followed by [room_line `greet_character`, 50%] → room_line `room_settles` → user_gate `introduction` (prompt `introduce`, no pass) → room_line `greet_user` → [cond `user_is_newcomer` → room_line `newcomer_nod`] |
+| topic | marcus `topic_ask` → topic_choice → marcus `topic_ack` |
+| round_1 | order[0] `respond_to` → [order[1] `crosstalk`, 40%] → [action, 30%] → order[1] `respond_to` → user_gate share `what_comes_up` |
+| round_2 | parallel_story_or(order[2]) `respond_to` → [order[3] `crosstalk`, 40%] → order[3] `respond_to` → seeded asker `question` → user_gate share `how_does_this_land` → [cond `hard_question_due` → seeded meechie/marcus `hard_question`] |
+| round_3 | order[4] `respond_to` → [action, 30%] → order[5] `respond_to` → marcus `respond_to` → user_gate share `anything_before_close` |
+| closing | [cond `user_last_turn_meaningful` → marcus `reflect_back`] → marcus `closing` → heather `goodbye` → room_line `keep_coming_back` → last_non_chair_speaker `farewell` → close_meeting → finished |
+
+Interrupts that do not change the plan:
+- **Heavy share.** A user share classified `heavy` sets `pendingHeavyAck`. The resolver serves a chair `heavy_ack` beat at
+  that cursor before the planned step, then clears it (skipped too if the chair is skipped).
+- **Crisis.** A share or intake classified `crisis`, or the `ask_for_help` intent, saves `resumeCursor`, sets status
+  `in_crisis`, and serves `crisis_support` (scripted lines from `crisis-script.data.ts`) then `crisis_choice`. Resume
+  returns to `resumeCursor`. Stay ends the meeting gently in the same commit: scripted `stayClosingLines`, status
+  `finished`, `closeReason: 'stayed_with_support'`, no AI summary and no memory extraction (default; see 7.3).
+  `resourcesExpanded` never turns off once on, and the helpline numbers are visible on every page at all times.
+  Crisis-flagged shares, crisis scripts and non-normal intake text never enter any prompt.
+  Every CrisisState field has one meaning, written in `safety.ts`; only `crisis-transition.ts` changes them.
+- **Listening only.** The introduction gate still runs (a name is required, no pass). Share gates are served with
+  `autoPass: true` and the server records `auto_passed` on the next advance; the composer never opens.
+- **Tell me more.** `expand_share{entryId}` on a character share runs once per entry under the claim key from
+  `beat-id.expansionClaimId` and adds one `expansion` entry under its parent. Added or rejected, the parent goes into
+  `expansionAttemptedEntryIds`, so the button disappears either way. Allowed only outside crisis and before `finished`.
+
+### 0.5 Failure policy for generated text
+
+| Model result | Meeting effect |
+|---|---|
+| Transient (`AI_TIMEOUT`, `AI_RATE_LIMITED`, `AI_UNAVAILABLE`) | Release the claim; return `BEAT_RETRYABLE` with `retryAfterMs`. The beat stays active. Nothing is written. |
+| `AI_REFUSED`, `AI_EMPTY`, `AI_MALFORMED`, or quality rejected after `maxCandidatesPerBeat` | Commit `character_skipped{reason}`; advance the cursor. Nothing is shown for that character. |
+| `AI_AUTH_FAILED` / `AI_BAD_REQUEST` | Release the claim; return `SERVICE_UNAVAILABLE`; record telemetry. |
+| Close summary fails or is rejected | Use `RoomCopyConfig.closeSummaryFallback`. The meeting always finishes. |
+| Memory extraction fails | Save no notes. The meeting still finishes. |
+
+### 0.6 What moved since the old app
+
+| Old app | Rebuild |
+|---|---|
+| `routes/meeting/+page.svelte` (1,295 lines) owns the sequence, timers and branching | Server owns the plan (`plan-builder`) and the next beat (`beat-resolver`); the page only renders and asks for the next beat |
+| Intake answers ride in the URL | Intake is stored with the meeting, server-side; the URL holds only the meeting id |
+| Character slug and database UUID both used as identity | Slug is the only identity; characters are data in `src/wiring/content/` |
+| Share route 1,123 lines, DB adapter 1,275 lines | No file over 250 executable lines; one responsibility each |
+| Free-text clean time | A choice list (`CleanTimeChoice`) |
+| Crisis copy partly model-written | Crisis copy is a scripted data file, reviewed by the owner |
+| Retries and double clicks could duplicate shares | Beat claims with leases, compare-and-set versions, stored outcomes |
+| Admin and character editing paths | No admin panel in v1 |
+
+---
+
+## Section 1 — Domain (Layer 1, `src/domain/`)
+
+Pure functions. Inputs are contract types and config slices; outputs are contract types or `Result<_, DomainErrorCode>`.
+No seams, no clock, no randomness except the stored seed through `seeded-choice.ts`.
+
+| File | Purpose | Inputs | Outputs |
+|---|---|---|---|
+| `seeded-choice.ts` | Derive a stable, replayable pick from the stored meeting seed. | MeetingSeed, label, SeedHashConfig, MeetingFlowConfig.chanceScale | `pickIndex`, `roll`, `shuffle` |
+| `intake-validator.ts` | Turn an untrusted setup form into a stored UserIntake or a list of field issues. | RawIntakeForm, LimitsConfig, IntakeOptionsConfig | `{intake}` or `{issues}` |
+| `user-text-validator.ts` | Validate one untrusted text field carried by a user intent. | unknown, LimitsConfig, RoomCopyConfig | Result<string, DomainErrorCode> |
+| `roster-builder.ts` | Build the fixed seating for one meeting, including its seeded speaking order. | CharacterCatalog, MeetingFlowConfig, seed, SeedHashConfig | Roster |
+| `plan-builder.ts` | Write the full ordered step list for one meeting from the locked beat sequence. | Roster, seed, listeningOnly, MeetingFlowConfig, SeedHashConfig, catalog action counts | PlannedStep[] |
+| `beat-id.ts` | Format the stable beat id for one moment of one meeting. | cursor, BeatKind, subject | BeatId |
+| `condition-evaluator.ts` | Decide whether a conditional plan step applies, using only persisted facts. | ConditionKey, MeetingRecord facts, MeetingFlowConfig | boolean |
+| `speaker-rule-resolver.ts` | Decide which seated character speaks for one speaker rule. | SpeakerRule, state, latest meaningful user text, MeetingFlowConfig, next planned speaker | CharacterSlug |
+| `beat-resolver.ts` | Resolve the step at the cursor into the one beat the room shows next. | MeetingRecord, latest meaningful user text, MeetingFlowConfig, PauseConfig | Beat |
+| `beat-completion.ts` | Compute the next meeting state after one plan beat reaches its terminal outcome. | MeetingState, Beat, BeatOutcome, new entries, now, MeetingFlowConfig | MeetingState (version unchanged; commit-then-broadcast stamps it) |
+| `crisis-transition.ts` | Apply one crisis lifecycle transition to meeting state. | MeetingState, CrisisTrigger or choice, now | MeetingState |
+| `intent-guard.ts` | Check that one user intent fits the current beat of the meeting. | UserIntent, MeetingState | Result<void, DomainErrorCode> |
+| `safety-classifier.ts` | Classify user text as normal, heavy or crisis by configured phrase rules. | text, SafetyConfig | SafetyAssessment |
+| `style-checker.ts` | List every style rule a generated share breaks before it may be scored. | text, StyleConfig | StyleViolation[] |
+| `quality-gate.ts` | Decide whether a scored, style-checked share may enter the room. | QualityScore, StyleViolation[], QualityGateConfig | GateVerdict |
+| `prompt-sections.ts` | Render titled prompt sections in a fixed order, leaving out any empty section entirely. | section map, PromptCopyConfig.sectionHeadings | string |
+| `transcript-context.ts` | Turn transcript entries into the labelled context lines a prompt may see. | TranscriptEntry[], Roster, LimitsConfig | string |
+| `character-share-prompt.ts` | Build the generation request for one character's share at one beat. | profile, interaction, context, intake facts, topic, notes, PromptCopyConfig, AiCallConfig | PromptRequest |
+| `quality-score-prompt.ts` | Build the scoring request that judges one candidate share against its character. | profile, candidate, PromptCopyConfig, AiCallConfig | PromptRequest |
+| `close-summary-prompt.ts` | Build the request for the closing reflection the person reads after the meeting. | transcript context, topic, PromptCopyConfig, AiCallConfig | PromptRequest |
+| `memory-extraction-prompt.ts` | Build the request that drafts paraphrased memory notes from a finished meeting. | transcript context (characters only + user themes), PromptCopyConfig, AiCallConfig | PromptRequest |
+| `expansion-prompt.ts` | Build the request that lets one character say more about a share they just gave. | profile, parent entry, context, PromptCopyConfig, AiCallConfig | PromptRequest |
+| `memory-note-filter.ts` | Drop drafted memory notes that quote the person or leak their intake text. | DraftNote[], user texts, UserIntake, LimitsConfig | DraftNote[] |
+| `room-line-renderer.ts` | Render one scripted room line with its name tokens filled in. | RoomLineKey, subject name, display name, RoomCopyConfig | string |
+| `introduction-composer.ts` | Compose the person's introduction line from the configured template. | UserIntake, RoomCopyConfig | string |
+| `crisis-copy-renderer.ts` | Render the owner-written crisis copy the person sees, filled with their name. | display name, CrisisState, CrisisScriptConfig | lines + CrisisPanelView |
+| `meeting-factory.ts` | Assemble a brand-new meeting record at state version 0. | ids, seed, now, UserIntake, Roster, PlannedStep[] | MeetingRecord |
+| `snapshot-projector.ts` | Project a stored meeting into the only view the browser may see. | MeetingRecord, TranscriptEntry[], CharacterCatalog, RoomCopyConfig, CrisisScriptConfig | RoomSnapshot |
+
+## Section 2 — Application (Layer 2, `src/application/`)
+
+Each workflow takes `deps: Pick<WorkflowDeps, ...>` naming only what it uses, plus a per-request `BroadcastSeam` where it
+publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
+
+| File | Purpose | Seams | Output |
+|---|---|---|---|
+| `start-meeting.ts` | Create a meeting from a validated setup form. | meetings, random, clock, telemetry | StartMeetingValue |
+| `load-room.ts` | Return the room snapshot for the meeting's owner. | meetings | RoomSnapshot |
+| `handle-intent.ts` | Route one owner-checked intent to its workflow. | meetings | IntentValue |
+| `advance-room.ts` | Run the active beat, persisting a freshly resolved beat first when none is stored. | meetings, clock | IntentValue |
+| `run-character-beat.ts` | Produce one quality-gated character share under a beat claim. | ai, meetings, memory, clock, random, telemetry | BeatOutcome + entries |
+| `run-scripted-beat.ts` | Turn a room line or action beat into transcript entries without a model. | none | BeatOutcome + entries |
+| `submit-introduction.ts` | Record the person's introduction at the introduction gate. | meetings, clock, random | IntentValue |
+| `submit-user-share.ts` | Record the person's spoken share at a share gate. | meetings, clock, random, telemetry | IntentValue |
+| `pass-user-gate.ts` | Record a pass (or listening-only auto pass) at a share gate. | meetings, clock | IntentValue |
+| `choose-topic.ts` | Record the chosen topic at the topic beat. | meetings, clock | IntentValue |
+| `enter-crisis.ts` | Move the meeting into crisis support when the person asks for help. | meetings, clock, telemetry | IntentValue |
+| `run-crisis-beat.ts` | Commit the scripted crisis support lines. | meetings, clock, random | IntentValue |
+| `resolve-crisis-choice.ts` | Apply the person's resume or stay choice after crisis support. | meetings, clock, telemetry | IntentValue |
+| `close-meeting.ts` | Finish the meeting at its close_meeting beat. | ai, meetings, memory, clock, random, telemetry | IntentValue |
+| `expand-share.ts` | Add one tell-me-more expansion under a character share. | ai, meetings, clock, random | IntentValue |
+| `beat-claim-guard.ts` | Ask storage for the right to run one slow beat. | meetings, clock, random | claim result |
+| `commit-then-broadcast.ts` | Persist one meeting change before any room event about it is published. | meetings + per-request broadcast | CommitBeatValue |
+| `list-memory.ts` | Return the memory notes one viewer may see on the memory page. | memory | ListMemoryValue |
+| `load-memory-context.ts` | Load the notes a prompt may use for one viewer. | memory | MemoryNote[] |
+| `forget-memory.ts` | Delete every memory note for one viewer. | memory, telemetry | ForgetMemoryValue |
+| `save-meeting-memory.ts` | Save the paraphrased memory notes one finished meeting leaves behind. | deps: Pick<WorkflowDeps, 'memory' | 'ai' | 'random' | 'catalog' | 'promptCopy' | 'limits' | 'aiCalls' | 'intak… | Promise<Result<{ notesSaved: number; notesRejected: number }, WorkflowErrorCode>>; never fails the caller: eve… |
+
+## Section 3 — Infrastructure (Layer 3)
+
+### 3.1 Fakes (`src/infrastructure/fakes/`)
+
+| File | Implements | Notes |
+|---|---|---|
+| `in-memory-meeting-store.ts` | MeetingStoreSeam | Same version, lease and outcome rules as Postgres; deep-copies on read and write |
+| `in-memory-memory-store.ts` | MemoryStoreSeam | Idempotent per meeting; cap per viewer |
+| `fixture-ai.ts` | AiSeam | Replays `fixtures/*.fixture.md` cases by purpose and scenario; can force any AiErrorCode |
+| `fixed-clock.ts` | ClockSeam | Manual time; `advanceBy` for lease tests |
+| `sequence-random.ts` | RandomSeam | Deterministic ids and seeds from a list |
+| `fixed-identity.ts` | IdentitySeam | One known viewer, or none |
+| `recording-broadcast.ts` | BroadcastSeam | Records events in order; can simulate CHANNEL_CLOSED |
+| `recording-telemetry.ts` | TelemetrySeam | Records events; asserts no user text in fields |
+| `fixtures/xai-generate.fixture.md` | — | Happy, edge (refusal/empty), failure (429, timeout) for text generation |
+| `fixtures/xai-score.fixture.md` | — | Happy, edge (out-of-range), failure (malformed JSON) for scoring |
+| `fixtures/xai-extract.fixture.md` | — | Happy, edge ([] notes), failure (quotes the user) for memory extraction |
+| `fixtures/postgres-meeting.fixture.md` | — | Happy commit, version conflict, expired-lease takeover |
+| `fixtures/postgres-memory.fixture.md` | — | Happy save, duplicate meeting save, delete-all |
+
+### 3.2 Real adapters (`src/infrastructure/real/`)
+
+| File | Implements | External |
+|---|---|---|
+| `postgres-meeting-store.ts` | MeetingStoreSeam (reads, claims) | `postgres` driver |
+| `postgres-beat-commit.ts` | The single commit transaction | `postgres` driver |
+| `postgres-memory-store.ts` | MemoryStoreSeam | `postgres` driver |
+| `postgres-row-codec.ts` | Row ↔ contract validation at the border | none |
+| `migrations/0001-initial-schema.sql` | Tables: meetings, transcript_entries, beat_claims, memory_notes, memory_saves (which meetings already saved notes; survives delete-all so a late retry cannot restore deleted notes) | Postgres |
+| `xai-ai.ts` | AiSeam | xAI HTTPS API via `fetch` |
+| `xai-response-parser.ts` | Response JSON ↔ contract validation at the border | none |
+| `system-clock.ts` | ClockSeam | `Date.now` |
+| `crypto-random.ts` | RandomSeam | `node:crypto` |
+| `signed-cookie-identity.ts` | IdentitySeam | `node:crypto` HMAC |
+| `sse-broadcast.ts` | BroadcastSeam | SSE `ReadableStream` controller |
+| `console-telemetry.ts` | TelemetrySeam | structured `console` lines |
+| `postgres-error-map.ts` | Helper: Translate one Postgres driver failure into a storage error result. | — |
+| `postgres-state-codec.ts` | Helper: Validate the MeetingState value held in the meetings.state jsonb column at the border. | — |
+| `uuid-shape.ts` | Helper: Decide whether a value is a lowercase UUID v4 string. | — |
+
+## Section 4 — Presentation (Layer 4, `src/presentation/`)
+
+| File | Purpose |
+|---|---|
+| `routes/+layout.svelte` | Frame every page with the always-visible crisis line. |
+| `routes/+page.svelte` | Show the setup form. |
+| `routes/+page.server.ts` | Serve the setup page. |
+| `routes/meeting/[meetingId]/+page.svelte` | Render the live meeting room. |
+| `routes/meeting/[meetingId]/+page.server.ts` | Load the owner's room snapshot. |
+| `routes/meeting/[meetingId]/intent/+server.ts` | Answer one intent request with its event stream. |
+| `routes/memory/+page.svelte` | Show what the room remembers about the person. |
+| `routes/memory/+page.server.ts` | Serve the memory page. |
+| `routes/dev/harness/+page.svelte` | Render named scenarios against the fakes in development. |
+| `routes/dev/harness/+page.server.ts` | Serve the development harness page. |
+| `components/SetupForm.svelte` | Collect the person's intake answers. |
+| `components/MeetingCircle.svelte` | Draw the meeting circle. |
+| `components/Transcript.svelte` | List the committed transcript entries. |
+| `components/EntryCard.svelte` | Render one transcript entry. |
+| `components/Composer.svelte` | Collect the person's answer at a user gate. |
+| `components/TopicPicker.svelte` | Offer the topic options. |
+| `components/CrisisBanner.svelte` | Show the crisis resources. |
+| `components/CrisisChoice.svelte` | Offer resume or stay after crisis support. |
+| `components/ReflectionPanel.svelte` | Show the closing reflection. |
+| `client/intent-client.ts` | Turn one intent into a validated reply from the intent route. |
+| `client/snapshot-store.ts` | Keep the browser's copy of the room snapshot current. |
+| `client/advance-loop.ts` | Pace the room by requesting each next beat. |
+| `harness/scenario-catalog.ts` | Name the meeting scenarios the dev harness can render. |
+| `client/crisis-panel-context.ts` | Share the live crisis panel of the open page with the root layout. |
+| `routes/+layout.server.ts` | Give the root layout the collapsed crisis panel on every page. |
+
+## Section 5 — Composition root (Layer 5, `src/wiring/`), tests and tools
+
+| File | Purpose |
+|---|---|
+| `src/wiring/environment.ts` | Turn the process environment into one validated AppEnvironment. |
+| `src/wiring/config-builder.ts` | Assemble every config slice for boot. |
+| `src/wiring/content-validator.ts` | Check the text content in the built config against its contract rules. |
+| `src/wiring/app-wiring.ts` | Bind the five RoomActions to production adapters built once per process. |
+| `src/wiring/test-wiring.ts` | Bind the five RoomActions to fresh fakes for one test or harness run. |
+| `src/wiring/hooks.server.ts` | Prepare every request's locals before any route runs. |
+| `src/wiring/content/characters.data.ts` | Hold the six core character profiles as data. |
+| `src/wiring/content/visitors.data.ts` | Hold the visitor pool the guest seats are drawn from. |
+| `src/wiring/content/room-copy.data.ts` | Hold every scripted line the room says that is not a character share. |
+| `src/wiring/content/topics.data.ts` | Hold the topic options the person picks from. |
+| `src/wiring/content/intake-options.data.ts` | Hold the setup form's option labels. |
+| `src/wiring/content/crisis-script.data.ts` | Hold the owner-reviewed crisis copy. |
+| `src/wiring/content/safety-phrases.data.ts` | Hold the phrase rules that classify user text as crisis or heavy. |
+| `src/wiring/content/style-rules.data.ts` | Hold the style blocklists every generated share is checked against. |
+| `src/wiring/content/prompt-copy.data.ts` | Hold the fixed prompt copy that domain prompt builders assemble. |
+| `src/wiring/content/flow-tuning.data.ts` | Hold every tuning value the app runs with. |
+| `svelte.config.js` | Tell SvelteKit where this six-layer layout keeps its framework entry points. |
+| `tests/offline/plan.test.ts` | Prove the plan builder writes the locked beat sequence for fixed seeds. |
+| `tests/offline/meeting-flow.test.ts` | Prove a whole meeting runs from setup to finished on the fakes. |
+| `tests/offline/idempotency.test.ts` | Prove repeated or racing requests never duplicate or lose a beat. |
+| `tests/offline/crisis.test.ts` | Prove the crisis lifecycle behaves as scripted. |
+| `tests/offline/quality-gate.test.ts` | Prove the ship-or-skip decision holds the 6/6 bar. |
+| `tests/offline/prompts.test.ts` | Prove every built prompt obeys the prompt rules. |
+| `tests/offline/safety.test.ts` | Prove the safety classifier catches every configured crisis or heavy phrase. |
+| `tests/offline/intake.test.ts` | Prove the setup form validator's verdicts. |
+| `tests/offline/memory-privacy.test.ts` | Prove the memory notes respect the person's privacy. |
+| `tests/offline/snapshot.test.ts` | Prove the browser snapshot exposes only what the person may see. |
+| `tests/parity/meeting-store.parity.test.ts` | Prove the Postgres meeting store behaves exactly like the in-memory store. |
+| `tests/parity/memory-store.parity.test.ts` | Prove the Postgres memory store behaves exactly like the in-memory store. |
+| `tests/parity/ai.parity.test.ts` | Prove the xAI adapter maps each provider response to the same result as the fixture AI. |
+| `tests/parity/small-seams.parity.test.ts` | Prove each small seam fake matches the shape of its real adapter. |
+| `tests/parity/broadcast.parity.test.ts` | Prove the SSE broadcast emits the same event sequence as the recording broadcast. |
+| `tools/check-boundaries.ts` | Fail the build on any boundary rule from AGENTS.md. |
+| `tools/count-executable-lines.ts` | Enforce the 250-executable-line ceiling for every file. |
+| `src/wiring/content/seat-assignments.data.ts` | Hold which core character takes each fixed part of the meeting. |
+| `src/wiring/dev-wiring.ts` | Attach the scenario harness to the app services in development. |
+| `src/wiring/harness-loader.ts` | Drive fresh fakes to one named meeting scenario for the dev harness. |
+| `src/wiring/tuning-validator.ts` | Check every numeric config value in the built config against its contract range. |
+| `tests/offline/snapshot-store.test.ts` | Prove the client store applies each room event exactly once. |
+
+`package.json` (JSON allows no comments, so it is specified here): scripts `dev`, `build`, `check`, `test:offline`
+(`vitest run tests/offline`), `test:parity` (`vitest run tests/parity`, needs `TEST_DATABASE_URL` and `XAI_API_KEY`),
+`check:boundaries`, `check:lines`. Dependencies: `@sveltejs/kit`, `svelte`, `postgres`, `vitest`, `typescript`.
+
+---
+
+## Section 6 — Dependency Audit Matrix
+
+### 6.1 Who may call whom
+
+| From \ To | contracts | domain | application | fakes | real | presentation | wiring |
+|---|---|---|---|---|---|---|---|
+| contracts | — | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| domain | ✓ | ✓ (same layer) | ✗ | ✗ | ✗ | ✗ | ✗ |
+| application | ✓ | ✓ | ✓ (same layer) | ✗ | ✗ | ✗ | ✗ |
+| fakes | ✓ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
+| real | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ |
+| presentation | ✓ (types) | ✗ | ✗ | ✗ | ✗ | ✓ | server files: `app-wiring` via `event.locals` only |
+| wiring | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ |
+| tests | ✓ | ✓ | ✓ | ✓ | ✓ (parity) | ✗ | `test-wiring` |
+
+### 6.2 Seam-by-workflow matrix
+
+| Workflow | meetings | memory | ai | clock | random | telemetry | broadcast |
+|---|---|---|---|---|---|---|---|
+| start-meeting | write | — | — | read | read | write | — |
+| load-room | read | — | — | — | — | — | — |
+| handle-intent | read | — | — | — | — | — | pass-through |
+| advance-room | read/write | — | — | read | — | — | via commit-then-broadcast |
+| run-character-beat | claim/write | read | read | read | read | write | via commit-then-broadcast |
+| submit-introduction / submit-user-share / pass / choose-topic | write | — | — | read | read | write (share) | via commit-then-broadcast |
+| enter-crisis / run-crisis-beat / resolve-crisis-choice | write | — | — | read | read | write | via commit-then-broadcast |
+| close-meeting | claim/write | write | read | read | read | write | via commit-then-broadcast |
+| expand-share | claim/write | — | read | read | read | write | via commit-then-broadcast |
+| list-memory | — | read | — | — | — | — | — |
+| forget-memory | — | delete | — | — | — | write | — |
+
+### 6.3 Parallel build split (Gate 3)
+
+1. Agent A: `src/domain/` (pure; tests in `tests/offline/plan|safety|quality-gate|prompts|intake|snapshot`).
+2. Agent B: `src/application/` against fakes (`tests/offline/meeting-flow|idempotency|crisis|memory-privacy`).
+3. Agent C: `src/infrastructure/fakes/` first, then `src/infrastructure/real/` with `tests/parity/*`.
+4. Agent D: `src/presentation/` against `test-wiring` and the harness.
+5. Agent E: `src/wiring/` and `tools/`; owns content data files and boot validation.
+
+Contracts change only through a note here and the owner's go; all five agents rebase on the change.
+
+---
+
+## Section 7 — Phase 0 notes, assumptions and open decisions
+
+### 7.1 Phase 0 steps that could not run here
+
+| Step | Why not | What was assumed instead |
+|---|---|---|
+| Step 1 live API probes (xAI, Postgres) | No credentials or network to the providers in this session; no code written | Fixture placeholders describe 3 cases per endpoint; responses shapes taken from the old app's adapter and xAI's OpenAI-compatible chat format |
+| Step 2 capture real fixtures | Same | `fixtures/*.fixture.md` say what to capture and where it goes |
+| Running the old app | No env, no DB | Behavior read from the old source (`app/src`) |
+| Pushing to GitHub | No push access this session | Files live in the project folder (and Drive copy) for the owner to commit |
+
+### 7.2 Assumptions (provisional; the owner can overturn any)
+
+- Stack stays SvelteKit + TypeScript on one Postgres database; Grok/xAI stays the model behind `AiSeam`.
+- Identity stays one owner per meeting via a signed HMAC cookie; there are no accounts in v1.
+- One beat per HTTP request suits serverless timeouts; the pause between beats is cosmetic on the client.
+- Seeded chances: greet 50, crosstalk 40, action 30 per 100; pauses per beat kind live in `flow-tuning.data.ts`.
+- A "meaningful" share is 24+ characters after trim; the hard question needs 2 meaningful shares.
+- Memory notes are capped (viewer, meeting, prompt) and never hold the person's words.
+
+### 7.3 Open decisions for the owner
+
+1. Where the database lives (Supabase, Neon, Vercel Postgres, other).
+2. Auth beyond the single-owner cookie (accounts, magic link, none).
+3. Abandoned meetings: expire after inactivity, or keep forever.
+4. Keep "tell me more" expansion in v1, or cut it.
+5. The chance and pause numbers in 7.2.
+6. Final wording of the crisis script, the two choice buttons and the Stay closing lines (all owner-reviewed before launch).
+7. What "Stay here with support" does. Default chosen: it ends the meeting gently with scripted lines and no summary or
+   memory. The alternative is keeping the meeting paused with a later way back in.
+8. How long the person's intake "what's on your mind" text is kept in the database (no retention rule yet).
+9. The v1 lease is 100 seconds, so a stuck beat can block the room that long before another try takes over.
+10. Visitor seats. The old app seated two visitors, which left one seat with no round share. Default chosen: one visitor,
+    so all six non-chair seats speak once across the three rounds and the meeting keeps its length. The alternative is two
+    visitors with longer rounds.
+
+### 7.4 Contract change log
+
+- 2026-11-05: Added `IntakeOptionsConfig`, `SeedHashConfig` (config.ts) and `WorkflowDeps` (workflows.ts) during Gate 2,
+  so intake validation and seeded choice hold no literals and workflows can declare narrow dependencies.
+- 2026-11-05: Closed gaps the five layer passes found:
+  - errors.ts: `AI_BAD_REQUEST` (400/404/422, surfaces as SERVICE_UNAVAILABLE, never a skip); `CommitErrorCode` for commit-then-broadcast.
+  - transcript.ts: BeatOutcome `stayed_with_support`, so a repeated "stay" press replays.
+  - safety.ts: CrisisState `supportShown`, so the resolver can tell crisis_support from crisis_choice.
+  - config.ts: `chanceScale` (no literal 100 in domain), `emptyRuleId` and `overLengthRuleId` (style), Postgres `defaultRetryAfterMs`,
+    `ClientTuningConfig` (pause, retry and body-size caps for the browser).
+  - memory.ts + workflows.ts: `MemoryNoteView`, `ListMemoryValue`, and a fifth action `listMemory` (new `src/application/list-memory.ts`).
+  - seams/broadcast.ts: `BroadcastStream`, the per-request stream the intent route gets from `locals.makeBroadcast()`.
+  - snapshot.ts: RoomEvent `intent_settled`, the route's closing frame.
+  - seams/telemetry.ts: `intake_rejected`, `crisis_stayed`.
+  - New boot.ts (environment, built config, services, request locals) and test-controls.ts (fake controls), plus src/app.d.ts.
+  - ids.ts: BeatIds are formatted only by `src/domain/beat-id.ts`.
+- 2026-11-05 (Gate 2 audit fixes, see AUDIT.md):
+  - meeting.ts: version is stamped once per commit by commit-then-broadcast only; `closeReason`, `intakeSafetyLevel`,
+    `expansionAttemptedEntryIds`; cursor moves to the resolved beat's cursor when skips are committed.
+  - seams/meeting-store.ts: `CommitBeatInput.skipOutcomes` for skipped conditionals.
+  - safety.ts: one written meaning per CrisisState field and who may change it.
+  - transcript.ts: `crisisFlagged`; one `crisis_script` entry per support beat (lines joined by newline); EntryKind `closing_summary`.
+  - beat.ts: `SeedLabel`; farewell rule and newcomer condition wording.
+  - ids.ts: crisis, skip and expansion id formats, all built by beat-id.ts.
+  - config.ts: `roundSeatCount`, `newcomerCleanTimes`, quality `scoreMin/scoreMax`, crisis `resumeLabel/stayLabel/stayClosingLines`,
+    keyed `cleanTimePhrases`, `introductionPartSeparator`, prompt section keys `candidate/parent_share/heavy_share`,
+    `roomSpeakerLabel`, memory instruction tokens, lease `aiCallsPerCandidate/leaseMarginMs`, client
+    `reducedMotionMaxPauseMs/defaultRetryAfterMs`; Postgres retry default never 0.
+  - snapshot.ts: `CrisisChoiceView` (+ on beat_changed), RoomEvent `entry_updated`, per-(type, version) event dedupe rule.
+  - boot.ts: optional env fields, `HarnessLoader`, `AppServices.harness` and `cookie`.
+  - seams/telemetry.ts: `boot_completed`, `request_failed`; crisis rule ids sent as one joined string.
+  - test-controls.ts: `MeetingScenarioName`, `FakeStoreControls.snapshot`.
+  - Later the same day: seams/identity.ts `renewCredential` (cookie renewal for the same viewer); test-controls.ts
+    `FakeMemoryStoreControls`; transcript.ts `interaction` on entries (expansions are scored against their parent's);
+    intake.ts issue code `INVALID_CHARACTERS`; config.ts v1 seats = one visitor, roundSeatCount 6; meeting.ts
+    lastNonChairSpeaker frozen during closing; safety.ts Stay sets cursor to plan.length.

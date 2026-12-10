@@ -1,0 +1,2177 @@
+{
+ "schemaVersion": 1,
+ "generatedAt": "2026-11-05T04:56:56Z",
+ "rows": [
+  {
+   "kind": "file",
+   "path": "src/app.d.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Tell SvelteKit that App.Locals has exactly the RequestLocals contract shape."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/advance-room.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 17,
+   "purpose": "Run the active beat, persisting a freshly resolved beat first when none is stored."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/beat-claim-guard.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Ask storage for the right to run one slow beat."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/choose-topic.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Record the chosen topic at the topic beat."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/close-meeting.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Finish the meeting at its close_meeting beat."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/commit-then-broadcast.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 10,
+   "purpose": "Persist one meeting change before any room event about it is published."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/enter-crisis.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Move the meeting into crisis support when the person asks for help."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/expand-share.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 15,
+   "purpose": "Add one tell-me-more expansion under a character share."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/forget-memory.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Delete every memory note for one viewer."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/handle-intent.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 9,
+   "purpose": "Route one owner-checked intent to its workflow."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/list-memory.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Return the memory notes one viewer may see on the memory page."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/load-memory-context.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Load the notes a prompt may use for one viewer."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/load-room.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Return the room snapshot for the meeting's owner."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/pass-user-gate.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Record a pass (or listening-only auto pass) at a share gate."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/resolve-crisis-choice.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Apply the person's resume or stay choice after crisis support."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/run-character-beat.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 14,
+   "purpose": "Produce one quality-gated character share under a beat claim."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/run-crisis-beat.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 9,
+   "purpose": "Commit the scripted crisis support lines."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/run-scripted-beat.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Turn a room line or action beat into transcript entries without a model."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/save-meeting-memory.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 9,
+   "purpose": "Save the paraphrased memory notes one finished meeting leaves behind."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/start-meeting.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Create a meeting from a validated setup form."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/submit-introduction.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 9,
+   "purpose": "Record the person's introduction at the introduction gate."
+  },
+  {
+   "kind": "file",
+   "path": "src/application/submit-user-share.ts",
+   "layer": "application",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Record the person's spoken share at a share gate."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/beat.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 68,
+   "stepComments": 0,
+   "purpose": "Define the shape of the meeting plan, from its planned steps to the one beat the server exposes."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/boot.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 44,
+   "stepComments": 0,
+   "purpose": "Define the shapes the composition root builds at boot so wiring holds no type definitions of its own."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/character.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 36,
+   "stepComments": 0,
+   "purpose": "Define who can sit in the room, so character identity is one slug with no second database id."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/config.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 145,
+   "stepComments": 0,
+   "purpose": "Define the scoped configuration slices that carry every number, phrase or copy line into core logic."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/errors.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 45,
+   "stepComments": 0,
+   "purpose": "List every failure code a seam, domain rule or workflow may return, so no file invents an error."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/ids.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 8,
+   "stepComments": 0,
+   "purpose": "Name every identifier shape, timestamps included, so no file invents its own."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/index.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 26,
+   "stepComments": 0,
+   "purpose": "Re-export every contract type from one import path so inner layers never reach into individual files."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/intake.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 29,
+   "stepComments": 0,
+   "purpose": "Define the setup answers exactly as the server stores them."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/intents.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 12,
+   "stepComments": 0,
+   "purpose": "Define every raw action the user can send the room, each tied to the beat it answers."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/meeting.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 51,
+   "stepComments": 0,
+   "purpose": "Define the one persisted meeting record the server owns, including its fixed plan with its cursor."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/memory.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 27,
+   "stepComments": 0,
+   "purpose": "Define what the room is allowed to remember about a person between meetings."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/prompt.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 8,
+   "stepComments": 0,
+   "purpose": "Define the vendor-neutral prompt shape that passes from domain builders to the AI seam."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/quality.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 13,
+   "stepComments": 0,
+   "purpose": "Define the verdict data that decides whether a generated share is allowed into the room."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/result.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 8,
+   "stepComments": 0,
+   "purpose": "Define the one result envelope every seam method or workflow returns instead of throwing."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/safety.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 19,
+   "stepComments": 0,
+   "purpose": "Define the safety data for user text, from its risk level to the one record of crisis progress."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/seams/ai.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 13,
+   "stepComments": 0,
+   "purpose": "Declare the vendor-neutral socket through which every model call passes."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/seams/broadcast.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 13,
+   "stepComments": 0,
+   "purpose": "Declare the socket that pushes committed room events to the open meeting page."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/seams/clock.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 6,
+   "stepComments": 0,
+   "purpose": "Declare the only source of current time, so every workflow is reproducible in tests."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/seams/identity.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 12,
+   "stepComments": 0,
+   "purpose": "Declare how a request's credential becomes a viewer id, which is the single owner check in v1."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/seams/meeting-store.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 33,
+   "stepComments": 0,
+   "purpose": "Declare the storage socket for meeting records, with atomic compare-and-set commits."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/seams/memory-store.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 10,
+   "stepComments": 0,
+   "purpose": "Declare the storage socket for the notes the room keeps about one viewer between meetings."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/seams/random.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 7,
+   "stepComments": 0,
+   "purpose": "Declare the only source of randomness, so no core file calls Math.random or crypto."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/seams/telemetry.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 27,
+   "stepComments": 0,
+   "purpose": "Declare the socket for operational counters, which never carry anything a person typed."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/snapshot.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 59,
+   "stepComments": 0,
+   "purpose": "Define the read-only room picture the presentation renders, with the events that update it."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/test-controls.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 52,
+   "stepComments": 0,
+   "purpose": "Declare the extra handles the fakes expose so tests can force failures without reaching into fake internals."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/transcript.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 31,
+   "stepComments": 0,
+   "purpose": "Define one line of the meeting transcript, with the terminal outcome a beat leaves behind."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/workflows.ts",
+   "layer": "contracts",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 39,
+   "stepComments": 0,
+   "purpose": "Declare the signatures of the bound workflow actions that wiring hands to the presentation layer."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/beat-completion.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 16,
+   "purpose": "Compute the next meeting state after one plan beat reaches its terminal outcome."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/beat-id.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Format the stable beat id for one moment of one meeting."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/beat-resolver.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 15,
+   "purpose": "Resolve the step at the cursor into the one beat the room shows next."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/character-share-prompt.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 14,
+   "purpose": "Build the generation request for one character's share at one beat."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/close-summary-prompt.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Build the request for the closing reflection the person reads after the meeting."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/condition-evaluator.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Decide whether a conditional plan step applies, using only persisted facts."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/crisis-copy-renderer.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Render the owner-written crisis copy the person sees, filled with their name."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/crisis-transition.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Apply one crisis lifecycle transition to meeting state."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/expansion-prompt.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Build the request that lets one character say more about a share they just gave."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/intake-validator.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 10,
+   "purpose": "Turn an untrusted setup form into a stored UserIntake or a list of field issues."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/intent-guard.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 12,
+   "purpose": "Check that one user intent fits the current beat of the meeting."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/introduction-composer.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Compose the person's introduction line from the configured template."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/meeting-factory.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Assemble a brand-new meeting record at state version 0."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/memory-extraction-prompt.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Build the request that drafts paraphrased memory notes from a finished meeting."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/memory-note-filter.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Drop drafted memory notes that quote the person or leak their intake text."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/plan-builder.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 18,
+   "purpose": "Write the full ordered step list for one meeting from the locked beat sequence."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/prompt-sections.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Render titled prompt sections in a fixed order, leaving out any empty section entirely."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/quality-gate.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Decide whether a scored, style-checked share may enter the room."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/quality-score-prompt.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Build the scoring request that judges one candidate share against its character."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/room-line-renderer.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Render one scripted room line with its name tokens filled in."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/roster-builder.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Build the fixed seating for one meeting, including its seeded speaking order."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/safety-classifier.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Classify user text as normal, heavy or crisis by configured phrase rules."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/seeded-choice.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Derive a stable, replayable pick from the stored meeting seed."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/snapshot-projector.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 12,
+   "purpose": "Project a stored meeting into the only view the browser may see."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/speaker-rule-resolver.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Decide which seated character speaks for one speaker rule."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/style-checker.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "List every style rule a generated share breaks before it may be scored."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/transcript-context.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Turn transcript entries into the labelled context lines a prompt may see."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/user-text-validator.ts",
+   "layer": "domain",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Validate one untrusted text field carried by a user intent."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/fixed-clock.ts",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Give tests a clock that only moves when the test moves it."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/fixed-identity.ts",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 10,
+   "purpose": "Resolve credentials to known test viewers without cookies or cryptography."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/fixture-ai.ts",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 23,
+   "purpose": "Answer model requests from recorded fixture cases so the whole meeting runs offline."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/fixtures/postgres-meeting.fixture.md",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 0,
+   "purpose": ""
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/fixtures/postgres-memory.fixture.md",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 0,
+   "purpose": ""
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/fixtures/xai-extract.fixture.md",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 0,
+   "purpose": ""
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/fixtures/xai-generate.fixture.md",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 0,
+   "purpose": ""
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/fixtures/xai-score.fixture.md",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 0,
+   "purpose": ""
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/in-memory-meeting-store.ts",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 49,
+   "purpose": "Hold every meeting record in process memory under the exact rules of the Postgres store."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/in-memory-memory-store.ts",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 22,
+   "purpose": "Hold memory notes in process memory under the exact rules of the Postgres memory store."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/recording-broadcast.ts",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 13,
+   "purpose": "Record every room event sent through per-request streams so tests can assert what the browser would have received."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/recording-telemetry.ts",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 3,
+   "purpose": "Record telemetry events so tests can prove no user text ever reaches operational logs."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/fakes/sequence-random.ts",
+   "layer": "fakes",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Hand out random values from a known list so every test run is identical."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/console-telemetry.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Write telemetry events as one structured JSON line each to the server log."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/crypto-random.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Produce random values from the platform's cryptographic source."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/migrations/0001-initial-schema.sql",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Describe the first database schema the Postgres adapters read and write."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/postgres-beat-commit.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 17,
+   "purpose": "Run the single all-or-nothing transaction that commits one beat."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/postgres-error-map.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Translate one Postgres driver failure into a storage error result."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/postgres-meeting-store.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 31,
+   "purpose": "Serve the meeting storage seam from Postgres, delegating the commit transaction to postgres-beat-commit.ts."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/postgres-memory-store.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 14,
+   "purpose": "Store one viewer's memory notes in Postgres."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/postgres-row-codec.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 23,
+   "purpose": "Convert database rows to contract values at the border, failing closed on any malformed column."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/postgres-state-codec.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 26,
+   "purpose": "Validate the MeetingState value held in the meetings.state jsonb column at the border."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/signed-cookie-identity.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 17,
+   "purpose": "Turn an HMAC-signed cookie value into a viewer id, which is the v1 owner check."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/sse-broadcast.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 12,
+   "purpose": "Write room events onto one HTTP request's Server-Sent Events stream."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/system-clock.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Read the server's wall clock as the app's only real source of time."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/uuid-shape.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 2,
+   "purpose": "Decide whether a value is a lowercase UUID v4 string."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/xai-ai.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 14,
+   "purpose": "Send prompt requests to the xAI chat completions API over HTTPS."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/xai-response-parser.ts",
+   "layer": "real",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 17,
+   "purpose": "Validate raw xAI response bodies at the border before they become contract values."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/client/advance-loop.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 13,
+   "purpose": "Pace the room by requesting each next beat."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/client/crisis-panel-context.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Share the live crisis panel of the open page with the root layout."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/client/intent-client.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Turn one intent into a validated reply from the intent route."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/client/snapshot-store.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Keep the browser's copy of the room snapshot current."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/components/Composer.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Collect the person's answer at a user gate."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/components/CrisisBanner.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Show the crisis resources."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/components/CrisisChoice.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Offer resume or stay after crisis support."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/components/EntryCard.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Render one transcript entry."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/components/MeetingCircle.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Draw the meeting circle."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/components/ReflectionPanel.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Show the closing reflection."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/components/SetupForm.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Collect the person's intake answers."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/components/TopicPicker.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Offer the topic options."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/components/Transcript.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "List the committed transcript entries."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/harness/scenario-catalog.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 3,
+   "purpose": "Name the meeting scenarios the dev harness can render."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/+layout.server.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 2,
+   "purpose": "Give the root layout the collapsed crisis panel on every page."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/+layout.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Frame every page with the always-visible crisis line."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/+page.server.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Serve the setup page."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/+page.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Show the setup form."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/dev/harness/+page.server.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Serve the development harness page."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/dev/harness/+page.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Render named scenarios against the fakes in development."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/meeting/[meetingId]/+page.server.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Load the owner's room snapshot."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/meeting/[meetingId]/+page.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Render the live meeting room."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/meeting/[meetingId]/intent/+server.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 12,
+   "purpose": "Answer one intent request with its event stream."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/memory/+page.server.ts",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Serve the memory page."
+  },
+  {
+   "kind": "file",
+   "path": "src/presentation/routes/memory/+page.svelte",
+   "layer": "presentation",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Show what the room remembers about the person."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/app-wiring.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Bind the five RoomActions to production adapters built once per process."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/config-builder.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 12,
+   "purpose": "Assemble every config slice for boot."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content-validator.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 9,
+   "purpose": "Check the text content in the built config against its contract rules."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/characters.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Hold the six core character profiles as data."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/crisis-script.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Hold the owner-reviewed crisis copy."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/flow-tuning.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Hold every tuning value the app runs with."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/intake-options.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 3,
+   "purpose": "Hold the setup form's option labels."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/prompt-copy.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Hold the fixed prompt copy that domain prompt builders assemble."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/room-copy.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Hold every scripted line the room says that is not a character share."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/safety-phrases.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 3,
+   "purpose": "Hold the phrase rules that classify user text as crisis or heavy."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/seat-assignments.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Hold which core character takes each fixed part of the meeting."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/style-rules.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Hold the style blocklists every generated share is checked against."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/topics.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 2,
+   "purpose": "Hold the topic options the person picks from."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/visitors.data.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Hold the visitor pool the guest seats are drawn from."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/dev-wiring.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 3,
+   "purpose": "Attach the scenario harness to the app services in development."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/environment.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Turn the process environment into one validated AppEnvironment."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/harness-loader.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Drive fresh fakes to one named meeting scenario for the dev harness."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/hooks.server.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Prepare every request's locals before any route runs."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/test-wiring.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Bind the five RoomActions to fresh fakes for one test or harness run."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/tuning-validator.ts",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Check every numeric config value in the built config against its contract range."
+  },
+  {
+   "kind": "file",
+   "path": "svelte.config.js",
+   "layer": "wiring",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Tell SvelteKit where this six-layer layout keeps its framework entry points."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/crisis.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 15,
+   "purpose": "Prove the crisis lifecycle behaves as scripted."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/idempotency.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 13,
+   "purpose": "Prove repeated or racing requests never duplicate or lose a beat."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/intake.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 9,
+   "purpose": "Prove the setup form validator's verdicts."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/meeting-flow.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 20,
+   "purpose": "Prove a whole meeting runs from setup to finished on the fakes."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/memory-privacy.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Prove the memory notes respect the person's privacy."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/plan.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 14,
+   "purpose": "Prove the plan builder writes the locked beat sequence for fixed seeds."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/prompts.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 13,
+   "purpose": "Prove every built prompt obeys the prompt rules."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/quality-gate.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 10,
+   "purpose": "Prove the ship-or-skip decision holds the 6/6 bar."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/safety.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Prove the safety classifier catches every configured crisis or heavy phrase."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/snapshot-store.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Prove the client store applies each room event exactly once."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/snapshot.test.ts",
+   "layer": "tests-offline",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 9,
+   "purpose": "Prove the browser snapshot exposes only what the person may see."
+  },
+  {
+   "kind": "file",
+   "path": "tests/parity/ai.parity.test.ts",
+   "layer": "tests-parity",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 8,
+   "purpose": "Prove the xAI adapter maps each provider response to the same result as the fixture AI."
+  },
+  {
+   "kind": "file",
+   "path": "tests/parity/broadcast.parity.test.ts",
+   "layer": "tests-parity",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Prove the SSE broadcast emits the same event sequence as the recording broadcast."
+  },
+  {
+   "kind": "file",
+   "path": "tests/parity/meeting-store.parity.test.ts",
+   "layer": "tests-parity",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 16,
+   "purpose": "Prove the Postgres meeting store behaves exactly like the in-memory store."
+  },
+  {
+   "kind": "file",
+   "path": "tests/parity/memory-store.parity.test.ts",
+   "layer": "tests-parity",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 5,
+   "purpose": "Prove the Postgres memory store behaves exactly like the in-memory store."
+  },
+  {
+   "kind": "file",
+   "path": "tests/parity/small-seams.parity.test.ts",
+   "layer": "tests-parity",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 6,
+   "purpose": "Prove each small seam fake matches the shape of its real adapter."
+  },
+  {
+   "kind": "file",
+   "path": "tools/check-boundaries.ts",
+   "layer": "tools",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 11,
+   "purpose": "Fail the build on any boundary rule from AGENTS.md."
+  },
+  {
+   "kind": "file",
+   "path": "tools/count-executable-lines.ts",
+   "layer": "tools",
+   "status": "audited",
+   "executableLines": 0,
+   "typeLines": 0,
+   "stepComments": 7,
+   "purpose": "Enforce the 250-executable-line ceiling for every file."
+  },
+  {
+   "kind": "step",
+   "n": 1,
+   "phase": "Phase 0",
+   "name": "Disposable prototype",
+   "status": "skipped",
+   "note": "The old app stands in as the prototype."
+  },
+  {
+   "kind": "step",
+   "n": 2,
+   "phase": "Phase 0",
+   "name": "Feature pruning and extraction",
+   "status": "done",
+   "note": "Old repo read; owner's Oct 23 decisions applied."
+  },
+  {
+   "kind": "step",
+   "n": 3,
+   "phase": "Phase 1",
+   "name": "Repository rules (AGENTS.md)",
+   "status": "done",
+   "note": "AGENTS.md written."
+  },
+  {
+   "kind": "step",
+   "n": 4,
+   "phase": "Phase 1",
+   "name": "Live API probes and fixtures",
+   "status": "blocked",
+   "note": "No provider credentials here; fixture files are placeholders."
+  },
+  {
+   "kind": "step",
+   "n": 5,
+   "phase": "Phase 1",
+   "name": "Lock contracts (Section 0)",
+   "status": "done",
+   "note": "28 contract files, updated by the audit (BLUEPRINT 7.4)."
+  },
+  {
+   "kind": "step",
+   "n": 6,
+   "phase": "Phase 1",
+   "name": "File manifest and dependency matrix",
+   "status": "done",
+   "note": "BLUEPRINT.md Sections 1 to 6."
+  },
+  {
+   "kind": "step",
+   "n": 7,
+   "phase": "Phase 2",
+   "name": "Comment-only skeletons",
+   "status": "done",
+   "note": "Every file has its header and STEP comments."
+  },
+  {
+   "kind": "step",
+   "n": 8,
+   "phase": "Phase 2",
+   "name": "Independent structural audit",
+   "status": "done",
+   "note": "Fresh reviewer found 50 issues; all fixed in the comments. See AUDIT.md."
+  },
+  {
+   "kind": "step",
+   "n": 9,
+   "phase": "Phase 3",
+   "name": "Presentation and mock harness",
+   "status": "not_started",
+   "note": ""
+  },
+  {
+   "kind": "step",
+   "n": 10,
+   "phase": "Phase 3",
+   "name": "Core engine and fakes, offline tests",
+   "status": "not_started",
+   "note": ""
+  },
+  {
+   "kind": "step",
+   "n": 11,
+   "phase": "Phase 3",
+   "name": "Real adapters, parity tests, wiring",
+   "status": "not_started",
+   "note": ""
+  },
+  {
+   "kind": "step",
+   "n": 12,
+   "phase": "Phase 4",
+   "name": "Comment-first edits and 2-strike rule",
+   "status": "not_started",
+   "note": "Ongoing once code exists."
+  },
+  {
+   "kind": "gate",
+   "n": 1,
+   "name": "Contracts and dependency matrix",
+   "status": "done",
+   "note": ""
+  },
+  {
+   "kind": "gate",
+   "n": 2,
+   "name": "Comment-only skeleton scaffolding",
+   "status": "done",
+   "note": "Audit fixes landed; every file AUDITED, 0 executable lines."
+  },
+  {
+   "kind": "gate",
+   "n": 3,
+   "name": "Presentation UI and mock harness",
+   "status": "not_started",
+   "note": ""
+  },
+  {
+   "kind": "gate",
+   "n": 4,
+   "name": "Core engine, fakes, offline tests",
+   "status": "not_started",
+   "note": ""
+  },
+  {
+   "kind": "gate",
+   "n": 5,
+   "name": "Real adapters, parity, composition root",
+   "status": "not_started",
+   "note": ""
+  },
+  {
+   "kind": "finding",
+   "n": 1,
+   "severity": "critical",
+   "resolution": "fixed",
+   "note": "Fixed. Domain never changes the version; commit-then-broadcast stamps expected + 1 once."
+  },
+  {
+   "kind": "finding",
+   "n": 2,
+   "severity": "critical",
+   "resolution": "fixed",
+   "note": "Fixed. run-crisis-beat uses markSupportShown only, one entry, one commit."
+  },
+  {
+   "kind": "finding",
+   "n": 3,
+   "severity": "critical",
+   "resolution": "fixed",
+   "note": "Fixed. One crisis_script entry per support beat, lines joined by the renderer."
+  },
+  {
+   "kind": "finding",
+   "n": 4,
+   "severity": "critical",
+   "resolution": "fixed",
+   "note": "Fixed. meeting-factory builds the in-crisis record at version 0."
+  },
+  {
+   "kind": "finding",
+   "n": 5,
+   "severity": "critical",
+   "resolution": "fixed",
+   "note": "Fixed. Client store skips only an exact (type, version) pair already applied."
+  },
+  {
+   "kind": "finding",
+   "n": 6,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. Resolver returns the finished beat at plan.length; only intent-guard returns MEETING_FINISHED."
+  },
+  {
+   "kind": "finding",
+   "n": 7,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. CommitBeatInput.skipOutcomes, skip ids from beat-id.skipBeatId, cursor moves to the resolved beat."
+  },
+  {
+   "kind": "finding",
+   "n": 8,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. After a conflict reload: stored outcome replays, a moved beat is STALE_BEAT."
+  },
+  {
+   "kind": "finding",
+   "n": 9,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. Token and outcome kept across the retry; claim released on final failure and on crisis entry."
+  },
+  {
+   "kind": "finding",
+   "n": 10,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. Stay is terminal and replays its stored outcome; every commit bumps once."
+  },
+  {
+   "kind": "finding",
+   "n": 11,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed with a default: Stay ends the meeting gently. Owner decision 7.3 item 7."
+  },
+  {
+   "kind": "finding",
+   "n": 12,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. crisisFlagged entries and non-normal intake text never enter a prompt."
+  },
+  {
+   "kind": "finding",
+   "n": 13,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. Helpline numbers always visible."
+  },
+  {
+   "kind": "finding",
+   "n": 14,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. +layout.server.ts plus a context store; banner renders on error pages."
+  },
+  {
+   "kind": "finding",
+   "n": 15,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. RoomSnapshot.crisisChoice carries the scripted prompt and both button labels from crisis-script data."
+  },
+  {
+   "kind": "finding",
+   "n": 16,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. Codec uses kind and decodes all eight outcomes; round-trip parity tests."
+  },
+  {
+   "kind": "finding",
+   "n": 17,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. Boot checks leaseMs against candidates x calls x timeout + margin; v1 lease 100 s."
+  },
+  {
+   "kind": "finding",
+   "n": 18,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. Heavy and answered share loaded, deps complete, real formatContext call, AI_BAD_REQUEST mapped."
+  },
+  {
+   "kind": "finding",
+   "n": 19,
+   "severity": "high",
+   "resolution": "fixed",
+   "note": "Fixed. Separate summary and memory contexts; new save-meeting-memory workflow; {notes:[...]} shape."
+  },
+  {
+   "kind": "finding",
+   "n": 20,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Every deps Pick covers its helpers; commit-then-broadcast narrowed."
+  },
+  {
+   "kind": "finding",
+   "n": 21,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Gate kind decides meaningfulness; heavy routing only in beat-completion."
+  },
+  {
+   "kind": "finding",
+   "n": 22,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed with a default: one visitor, six round seats, checked at boot. Owner decision 7.3 item 10."
+  },
+  {
+   "kind": "finding",
+   "n": 23,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. lastNonChairSpeaker frozen during closing; goodbye speaker excluded."
+  },
+  {
+   "kind": "finding",
+   "n": 24,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Asker candidates defined, empty list is PLAN_INVALID, SeedLabel union lists every label."
+  },
+  {
+   "kind": "finding",
+   "n": 25,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. MeetingFlowConfig.newcomerCleanTimes."
+  },
+  {
+   "kind": "finding",
+   "n": 26,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Rule ids and score range from config; expansion ids via beat-id."
+  },
+  {
+   "kind": "finding",
+   "n": 27,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Stale notes removed; Postgres retry default 1000 ms."
+  },
+  {
+   "kind": "finding",
+   "n": 28,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. One written meaning per crisis field in safety.ts; only crisis-transition changes them."
+  },
+  {
+   "kind": "finding",
+   "n": 29,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. expansionAttemptedEntryIds plus an entry_updated event."
+  },
+  {
+   "kind": "finding",
+   "n": 30,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Missing section keys, labels, tokens and separator added to config."
+  },
+  {
+   "kind": "finding",
+   "n": 31,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Real and fake return the contract BroadcastStream; intent_settled everywhere."
+  },
+  {
+   "kind": "finding",
+   "n": 32,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. One control API and one scenario list in test-controls.ts."
+  },
+  {
+   "kind": "finding",
+   "n": 33,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Env fields, cookie and harness in AppServices, eager init boot, fakes kept out of the production bundle."
+  },
+  {
+   "kind": "finding",
+   "n": 34,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Tuning fields added, every status mapped, composer clears only after settle."
+  },
+  {
+   "kind": "finding",
+   "n": 35,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Both stores return NOT_FOUND for a malformed id."
+  },
+  {
+   "kind": "finding",
+   "n": 36,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Every field required; missing or malformed is CORRUPT_RECORD."
+  },
+  {
+   "kind": "finding",
+   "n": 37,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. Eight unhappy-path tests added; levels use 'normal'."
+  },
+  {
+   "kind": "finding",
+   "n": 38,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. BLUEPRINT purposes regenerated from file headers."
+  },
+  {
+   "kind": "finding",
+   "n": 39,
+   "severity": "medium",
+   "resolution": "fixed",
+   "note": "Fixed. One-job PURPOSE lines; flow-tuning seat assignments split out."
+  },
+  {
+   "kind": "finding",
+   "n": 40,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed. Signatures match; clock read first."
+  },
+  {
+   "kind": "finding",
+   "n": 41,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed. Button disabled in flight, storage errors 503, displayName field."
+  },
+  {
+   "kind": "finding",
+   "n": 42,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed. Limit passed; aboutName; copy from the load."
+  },
+  {
+   "kind": "finding",
+   "n": 43,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed. New closing_summary entry kind."
+  },
+  {
+   "kind": "finding",
+   "n": 44,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed. cleanTimePhrases keyed by CleanTimeChoice; comment corrected."
+  },
+  {
+   "kind": "finding",
+   "n": 45,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed. ruleIds joined into one string; crisis_stayed recorded."
+  },
+  {
+   "kind": "finding",
+   "n": 46,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed. Headers match signatures and contracts."
+  },
+  {
+   "kind": "finding",
+   "n": 47,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed. Names with { or } rejected (INVALID_CHARACTERS); validator checks tokens and room copy."
+  },
+  {
+   "kind": "finding",
+   "n": 48,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed in part: cookie renewal (renewCredential), double clicks covered. mindText retention is owner decision 7.3 item 8."
+  },
+  {
+   "kind": "finding",
+   "n": 49,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed. Every contract file listed by name."
+  },
+  {
+   "kind": "finding",
+   "n": 50,
+   "severity": "low",
+   "resolution": "fixed",
+   "note": "Fixed. Migration has the full header and STEP comments."
+  }
+ ]
+}

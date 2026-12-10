@@ -1,0 +1,23 @@
+// FILE: src/domain/crisis-transition.ts
+// LAYER: 1 - Domain
+// PURPOSE: Apply one crisis lifecycle transition to meeting state.
+// ALLOWED IMPORTS: ../contracts/meeting.ts, ../contracts/safety.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts
+// FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
+// INPUTS: state: MeetingState; trigger: CrisisTrigger (enterCrisis only); now: EpochMs
+// OUTPUTS: each function -> Result<MeetingState, 'MEETING_FINISHED' | 'NOT_IN_CRISIS' | 'STATE_INVALID'>; version is copied unchanged
+// STATUS: AUDITED
+// NOTE: The four functions are the four edges of one lifecycle (contracts/safety.ts): enterCrisis -> markSupportShown -> resumeFromCrisis or stayWithSupport. This file is the only writer of CrisisState fields.
+
+// SIGNATURE: enterCrisis(state: MeetingState, trigger: CrisisTrigger, now: EpochMs): Result<MeetingState, DomainErrorCode>; markSupportShown(state: MeetingState, now: EpochMs): Result<MeetingState, DomainErrorCode>; resumeFromCrisis(state: MeetingState, now: EpochMs): Result<MeetingState, DomainErrorCode>; stayWithSupport(state: MeetingState, now: EpochMs): Result<MeetingState, DomainErrorCode>
+
+// STEP 1: No function here changes state.version. Only src/application/commit-then-broadcast.ts stamps it, once per commit; meeting-factory.ts applies enterCrisis at version 0 and the record is created at version 0.
+// STEP 2: enterCrisis guards: status 'finished' -> MEETING_FINISHED. trigger.source 'intake' when crisis.intakeHandled is true -> STATE_INVALID (stored intake never retriggers support). crisis.active already true -> return ok(state) unchanged; the caller sees crisis.active and commits nothing, so a second help press never stacks a second support beat.
+// STEP 3: enterCrisis resume point: resumeCursor = state.cursor, which by caller order is the first planned step not yet finished. share trigger: the input is the state completeBeat returned for the gate, so cursor is already the gate's cursor + 1. help trigger: activeBeat must be null or have activeBeat.cursor === state.cursor, else STATE_INVALID. intake trigger: cursor is 0 at creation.
+// STEP 4: enterCrisis otherwise: status 'in_crisis'; crisis = { active: true, trigger, resumeCursor, resourcesExpanded: true, intakeHandled unchanged, supportShown: false, supportCount unchanged }; activeBeat = null so beat-resolver serves crisis_support next; pendingHeavyAck = null (crisis outranks heavy); lastActivityAt = now.
+// STEP 5: enterCrisis knows nothing about beat claims. The workflow that enters crisis releases any live claim it holds before committing, so the interrupted beat can be claimed again after resume (contracts/safety.ts note).
+// STEP 6: markSupportShown (run-crisis-beat commits the one crisis_script entry in the same commit): requires crisis.active else NOT_IN_CRISIS; supportShown already true -> STATE_INVALID. Set supportShown = true, supportCount = supportCount + 1, intakeHandled = true when trigger.source is 'intake'; activeBeat = null so the resolver serves crisis_choice; lastActivityAt = now. Status stays 'in_crisis'.
+// STEP 7: resumeFromCrisis: requires crisis.active else NOT_IN_CRISIS; supportShown false -> STATE_INVALID (the choice comes only after support). Set crisis.active = false, resumeCursor = null; trigger, supportShown, supportCount, intakeHandled kept; resourcesExpanded stays true (monotonic). status = 'active', cursor = the saved resumeCursor, phase = plan[cursor].phase, activeBeat = null so the interrupted step is re-resolved fresh; lastActivityAt = now.
+// STEP 8: stayWithSupport (ends the meeting gently, BLUEPRINT 7.3 default): requires crisis.active else NOT_IN_CRISIS; supportShown false -> STATE_INVALID. Set crisis.active = false, resumeCursor = null, resourcesExpanded stays true; status = 'finished', closeReason = 'stayed_with_support', summaryEntryId = null, cursor = plan.length, phase = 'finished' (so beat-resolver serves the finished beat), activeBeat = null; lastActivityAt = now.
+// STEP 9: The stay commit's scripted closing entry (crisis-copy-renderer.renderStayClosing), its stayed_with_support outcome and its crisis_stayed telemetry belong to resolve-crisis-choice.ts. No AI summary and no memory extraction follow a stay.
+// STEP 10: Never touches plan, gateOutcomes or topic. The crisis copy itself is not generated here or anywhere: it comes from CrisisScriptConfig through crisis-copy-renderer.ts.
+// STEP 11: Every function returns a new object; the input state is never mutated.

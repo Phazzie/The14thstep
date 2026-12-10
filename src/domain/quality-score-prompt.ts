@@ -1,0 +1,16 @@
+// FILE: src/domain/quality-score-prompt.ts
+// LAYER: 1 - Domain
+// PURPOSE: Build the scoring request that judges one candidate share against its character.
+// ALLOWED IMPORTS: ../contracts/prompt.ts, ../contracts/character.ts (CharacterProfile), ../contracts/beat.ts (Interaction), ../contracts/config.ts (PromptCopyConfig, AiCallConfig), ./prompt-sections.ts
+// FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
+// INPUTS: profile: CharacterProfile; interaction: Interaction (the beat's interaction for a share; parent.interaction from the parent TranscriptEntry for an expansion); candidate: string (the generated share, style-checked clean); promptCopy: PromptCopyConfig (scoringRubric, interactionInstructions, sectionHeadings); aiCalls: AiCallConfig
+// OUTPUTS: PromptRequest { purpose: 'quality_score', ... }
+// STATUS: AUDITED
+
+// SIGNATURE: buildQualityScorePrompt(profile: CharacterProfile, interaction: Interaction, candidate: string, promptCopy: PromptCopyConfig, aiCalls: AiCallConfig): PromptRequest
+
+// STEP 1: system = promptCopy.scoringRubric verbatim. The copy asks for JSON {authenticity, voiceConsistency, therapySpeakDetected} with integer scores in QualityGateConfig.scoreMin..scoreMax and applies the cut-the-last-sentence test; this file writes no range and no rubric text.
+// STEP 2: user = renderSections([character: name, voiceNotes and discomfortRegister; voice_examples: the three lines; instruction: promptCopy.interactionInstructions[interaction], so the scorer knows what the share was meant to do; candidate: the candidate text]).
+// STEP 3: archetypeLabel is never read. The candidate text is passed verbatim, never trimmed or summarized.
+// STEP 4: maxOutputTokens / temperature from aiCalls.perPurpose.quality_score (low temperature for stable scores lives in config, not here).
+// STEP 5: Parsing the reply is the adapter's job (xai-response-parser.ts returns AI_MALFORMED for anything that is not three valid fields in range).

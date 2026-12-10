@@ -1,0 +1,86 @@
+-- FILE: src/infrastructure/real/migrations/0001-initial-schema.sql
+-- LAYER: 3 - Infrastructure (Real)
+-- PURPOSE: Describe the first database schema the Postgres adapters read and write.
+-- ALLOWED IMPORTS: none (SQL has no imports)
+-- FORBIDDEN IMPORTS: none (SQL has no imports)
+-- INPUTS: none (run once against an empty database by the migration runner; no parameters)
+-- OUTPUTS: tables meetings, transcript_entries, beat_claims, memory_notes, memory_saves
+-- STATUS: AUDITED (comments only; no executable SQL until Gate 3)
+-- USED BY: postgres-meeting-store.ts, postgres-beat-commit.ts, postgres-memory-store.ts, postgres-row-codec.ts, postgres-state-codec.ts
+-- RULE: Every jsonb column holds a contract value with schemaVersion 1. The codecs validate it on every read and every field is required.
+-- OPEN DECISION: where the database lives (BLUEPRINT 7.3). Nothing here depends on the host.
+
+-- STEP 1: Create TABLE meetings
+--   id               uuid PRIMARY KEY
+--   owner_id         uuid NOT NULL                    -- compared by the application; never filtered here
+--   created_at       bigint NOT NULL CHECK (> 0)      -- EpochMs from ClockSeam, not now()
+--   seed             text NOT NULL CHECK (64 lowercase hex)
+--   intake           jsonb NOT NULL                   -- UserIntake; never sent to the browser. Holds mindText in plaintext.
+--                                                     -- RETENTION: how long mindText is kept is an OPEN owner decision (BLUEPRINT 7.3 item 8).
+--                                                     -- v1 has no purge job; mindText is never copied into another column, table, log or note.
+--   roster           jsonb NOT NULL                   -- Roster
+--   state            jsonb NOT NULL                   -- MeetingState, every field required (incl. closeReason, intakeSafetyLevel,
+--                                                     -- expansionAttemptedEntryIds and all seven CrisisState fields)
+--   version          integer NOT NULL CHECK (>= 0)    -- mirrors state.version; the compare-and-set column. 0 at insert, even for a
+--                                                     -- meeting that starts in crisis at intake; +1 on every commit, never otherwise
+--   last_activity_at bigint NOT NULL CHECK (> 0)      -- mirrors state.lastActivityAt, for a future abandonment sweep (open decision)
+
+-- STEP 2: Create INDEX meetings (owner_id)
+
+-- STEP 3: Create TABLE transcript_entries
+--   id              uuid PRIMARY KEY
+--   meeting_id      uuid NOT NULL REFERENCES meetings(id) ON DELETE CASCADE
+--   beat_id         text NOT NULL
+--   sequence        integer NOT NULL CHECK (>= 1)
+--   speaker         jsonb NOT NULL                    -- { kind: 'character', slug } | { kind: 'user' } | { kind: 'room' } (contract field `kind`)
+--   kind            text NOT NULL CHECK (in the seven EntryKinds: character_share, user_share, room_line, action, crisis_script,
+--                                        expansion, closing_summary)
+--   interaction     text NULL                         -- the Interaction a character_share answered; an expansion copies its parent's;
+--                                                     -- null for every other kind. Value list checked by the row codec
+--   text            text NOT NULL CHECK (length > 0)  -- crisis_script: every responder line of one support beat joined by '\n' in ONE row
+--   crisis_flagged  boolean NOT NULL                  -- true for every crisis_script row and for a user_share classified crisis
+--   parent_entry_id uuid NULL REFERENCES transcript_entries(id)   -- set only for kind 'expansion'
+--   quality         jsonb NULL
+--   created_at      bigint NOT NULL CHECK (> 0)
+--   schema_version  smallint NOT NULL CHECK (= 1)     -- no DEFAULT: the codec always writes it, so a missing value fails closed
+
+-- STEP 4: Add constraints to transcript_entries
+--   UNIQUE (meeting_id, sequence)                     -- dense ordering
+--   UNIQUE (meeting_id, beat_id, kind)                -- idempotency: one entry of each kind per beat. A multi-line crisis script is one row,
+--                                                     -- so this key holds without a line index
+--   CHECK ((kind = 'expansion') = (parent_entry_id IS NOT NULL))
+--   CHECK ((kind IN ('character_share', 'expansion')) = (interaction IS NOT NULL))
+--   CHECK (kind <> 'crisis_script' OR crisis_flagged)
+--   CHECK (NOT crisis_flagged OR kind IN ('user_share', 'crisis_script'))
+
+-- STEP 5: Create TABLE beat_claims
+--   meeting_id       uuid NOT NULL REFERENCES meetings(id) ON DELETE CASCADE
+--   beat_id          text NOT NULL                    -- any BeatId from beat-id.ts: plan beats, crisis beats, `${cursor}:skip:${conditionKey}`
+--                                                     -- skip ids and `expand:${parentEntryId}` expansion ids
+--   lease_token      uuid NULL
+--   lease_expires_at bigint NULL                      -- caller-supplied now + leaseMs
+--   outcome          jsonb NULL                       -- BeatOutcome (one of eight kinds) once terminal; never cleared. Skip rows are
+--                                                     -- inserted with { kind: 'condition_skipped' } and no lease
+--   PRIMARY KEY (meeting_id, beat_id)
+--   CHECK (outcome IS NULL OR lease_token IS NULL)    -- a completed beat holds no lease
+--   CHECK ((lease_token IS NULL) = (lease_expires_at IS NULL))
+
+-- STEP 6: Create TABLE memory_notes
+--   id             uuid PRIMARY KEY
+--   owner_id       uuid NOT NULL
+--   meeting_id     uuid NOT NULL                      -- no FK: notes outlive a deleted meeting
+--   kind           text NOT NULL CHECK (in ('theme','callback'))
+--   about_slug     text NULL
+--   text           text NOT NULL CHECK (length > 0)   -- a paraphrase; never the person's own words or their intake text
+--   created_at     bigint NOT NULL CHECK (> 0)
+--   times_used     integer NOT NULL CHECK (>= 0)
+--   last_used_at   bigint NULL
+--   schema_version smallint NOT NULL CHECK (= 1)
+
+-- STEP 7: Create INDEX memory_notes (owner_id, created_at DESC, id)
+
+-- STEP 8: Create TABLE memory_saves                  -- idempotency marker for saveMeetingNotes; kept after deleteAllNotes
+--   owner_id    uuid NOT NULL
+--   meeting_id  uuid NOT NULL
+--   saved_count integer NOT NULL CHECK (>= 0)
+--   PRIMARY KEY (owner_id, meeting_id)

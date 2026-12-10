@@ -1,0 +1,183 @@
+// FILE: src/contracts/config.ts
+// LAYER: 0 - Contracts (Seams)
+// PURPOSE: Define the scoped configuration slices that carry every number, phrase or copy line into core logic.
+// ALLOWED IMPORTS: ./character.ts, ./intake.ts, ./beat.ts, ./prompt.ts
+// FORBIDDEN IMPORTS: every package; every non-contract layer
+// INPUTS: none (type definitions only)
+// OUTPUTS: ClientTuningConfig, MeetingFlowConfig, PauseConfig, QualityGateConfig, SafetyConfig, StyleConfig, CrisisScriptConfig, RoomCopyConfig,
+//          PromptCopyConfig, LimitsConfig, LeaseConfig, AiCallConfig, IntakeOptionsConfig, SeedHashConfig, CharacterCatalog,
+//          plus adapter-only slices
+// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// NOTE: Each workflow and domain file receives only the slice(s) it names in its INPUTS. Nothing receives a whole-app config.
+
+import type { CharacterProfile, CoreCharacterSlug } from './character';
+import type { CleanTimeChoice, MoodChoice } from './intake';
+import type { BeatKind, GatePromptKey, Interaction, RoomLineKey } from './beat';
+import type { PromptPurpose } from './prompt';
+
+export interface CharacterCatalog {
+	core: readonly CharacterProfile[]; // Exactly the six core characters, tier 'core'. Order = seat order after the chair.
+	visitorPool: readonly CharacterProfile[]; // tier 'visitor'. Length >= MeetingFlowConfig.visitorSeatCount. Every profile has three real voice examples.
+}
+
+export interface MeetingFlowConfig {
+	coreSlugs: readonly CoreCharacterSlug[]; // v1: marcus, heather, meechie, gemini, gypsy, chrystal. Order is seat order.
+	chairSlug: CoreCharacterSlug; // v1 'marcus'. Seat 0. Opens, asks topic, closes.
+	readerSlug: CoreCharacterSlug; // v1 'chrystal'. Gives the reading.
+	goodbyeSlug: CoreCharacterSlug; // v1 'heather'. Group goodbye in closing.
+	hardQuestionSlugs: readonly CoreCharacterSlug[]; // v1 ['meechie', 'marcus']. Seeded pick of one. Length >= 1.
+	visitorSeatCount: number; // Integer >= 0. v1 = 1 (was 2 in the old app; see BLUEPRINT 7.3). Boot rejects any value other than roundSeatCount - (coreSlugs.length - 1).
+	roundSeatCount: number; // Integer >= 1. Non-chair seats in the seeded speaking order. Across rounds 1 to 3 each of them gives exactly one respond_to share (order[0..roundSeatCount-1], two per round in v1). v1 6 (five core non-chair seats + one visitor).
+	newcomerCleanTimes: readonly CleanTimeChoice[]; // Clean-time answers that make user_is_newcomer true. v1 ['first_meeting', 'under_week', 'not_clean_now']. Validated at boot as known choices.
+	chanceScale: number; // Integer >= 1. The denominator for every ...ChancePer100 roll. v1 100. Held here so domain code holds no 100.
+	greetCharacterChancePer100: number; // Integer 0..100. Chance a "Hi <name>!" room line follows an introduction. 0 = never. v1 = 50.
+	crosstalkChancePer100: number; // Integer 0..100. Chance of a crosstalk step in rounds 1 and 2. v1 = 40.
+	actionLineChancePer100: number; // Integer 0..100. Chance of a nonverbal action step after round shares. v1 = 30.
+	meaningfulShareMinChars: number; // Integer >= 1. A spoken share at least this long (after trim) counts as meaningful. v1 = 24.
+	hardQuestionMinMeaningfulShares: number; // Integer >= 1. v1 = 2.
+	parallelStoryRules: readonly { ruleId: string; keywords: readonly string[]; slug: CoreCharacterSlug }[]; // Lowercase keywords; first rule with any keyword contained in the share wins. [] = never.
+}
+
+/** Cosmetic waits the renderer applies after each beat kind. The server never sleeps. */
+export interface PauseConfig {
+	afterBeatMs: Readonly<Record<BeatKind, number>>; // Milliseconds >= 0 per beat kind. 0 = advance immediately.
+	afterRoomLineMs: Readonly<Partial<Record<RoomLineKey, number>>>; // Overrides afterBeatMs.room_line for specific lines (e.g. moment_of_silence 3000). Missing key = use afterBeatMs.room_line.
+}
+
+export interface QualityGateConfig {
+	minAuthenticity: number; // Integer 0..10. A share ships only if authenticity >= this. LOCKED at 6 by owner decision 2026-10-23.
+	minVoiceConsistency: number; // Integer 0..10. LOCKED at 6.
+	maxCandidatesPerBeat: number; // Integer >= 1. Generations tried before skipping the character. v1 = 2 (one retry). Never lowered to fill silence.
+	rejectWhenModelFlagsTherapySpeak: boolean; // v1 true.
+	scoreMin: number; // Integer. Lowest score the scorer may return. v1 0. Out-of-range scores are AI_MALFORMED.
+	scoreMax: number; // Integer > scoreMin. v1 10.
+}
+
+export interface SafetyRule {
+	ruleId: string; // Stable id, e.g. 'crisis.kill_myself'. Logged instead of user text.
+	phrase: string; // Lowercase. Matched against lowercased, whitespace-collapsed user text by substring.
+}
+
+export interface SafetyConfig {
+	crisisRules: readonly SafetyRule[]; // Non-empty. Conservative: false positives are acceptable, false negatives are not.
+	heavyRules: readonly SafetyRule[]; // May be [].
+}
+
+export interface StyleConfig {
+	therapyPhrases: readonly SafetyRule[]; // Reused shape: ruleId + lowercase phrase. Any substring hit = violation.
+	lessonEndingPhrases: readonly SafetyRule[]; // Phrases that mark a moral in the LAST sentence (e.g. 'the lesson is', 'what i learned').
+	namedEmotionWords: readonly SafetyRule[]; // 'i feel <word>' style labels that name the emotion instead of showing it.
+	promptEchoPhrases: readonly SafetyRule[]; // Section headings or instructions the model must never repeat back.
+	maxShareChars: number; // Integer >= 1. Generated text longer than this is rejected, not truncated.
+	emptyRuleId: string; // Rule id reported when generated text is empty after trim, e.g. 'style.empty'.
+	overLengthRuleId: string; // Rule id reported when text exceeds maxShareChars, e.g. 'style.too_long'.
+}
+
+export interface CrisisScriptConfig {
+	responderSlug: CoreCharacterSlug; // v1 'marcus'. Speaks the scripted lines.
+	responderLines: readonly string[]; // Non-empty. Shown verbatim. Written and reviewed by the owner. Never model-written. May contain '{name}'.
+	resourceTitle: string; // e.g. "If you're in crisis".
+	resourceLines: readonly string[]; // Non-empty: 988 call/text, Crisis Text Line 741741, SAMHSA 1-800-662-4357, 911 for immediate danger.
+	choicePromptText: string; // Shown with the resume / stay choice. Projected into RoomSnapshot.crisisChoice.promptText.
+	resumeLabel: string; // Button copy, e.g. 'Go back to the meeting'. Owner-reviewed. Never hardcoded in a component.
+	stayLabel: string; // Button copy, e.g. 'Stay here with support'. Owner-reviewed.
+	stayClosingLines: readonly string[]; // Non-empty. Scripted gentle close shown when the person chooses Stay. May contain nameToken.
+	nameToken: string; // v1 '{name}'. Replaced with intake.displayName.
+}
+
+export interface RoomCopyConfig {
+	roomLines: Readonly<Record<RoomLineKey, string>>; // Every key present. greet_character and greet_user contain nameToken.
+	gatePrompts: Readonly<Record<GatePromptKey, string>>; // Every key present.
+	introductionTemplate: string; // The user's introduction, composed server-side. Contains nameToken; may contain cleanTimeToken.
+	cleanTimePhrases: Readonly<Record<CleanTimeChoice, string>>; // Every choice present, so a missing phrase fails to compile. '' = say nothing.
+	introductionPartSeparator: string; // Joins the name part and the clean-time part of the user's introduction. v1 ' '.
+	topicOptions: readonly string[]; // 1..12 options. Exact match required.
+	closeSummaryFallback: string; // Used when the summary generation fails or is rejected. Never ''.
+	nameToken: string; // v1 '{name}'.
+	cleanTimeToken: string; // v1 '{clean_time}'.
+}
+
+export type PromptSectionKey = 'character' | 'voice_examples' | 'room_so_far' | 'user_context' | 'topic' | 'memory' | 'instruction' | 'style' | 'candidate' | 'parent_share' | 'heavy_share';
+
+export interface PromptCopyConfig {
+	styleGuardrails: readonly string[]; // Lines from the style constitution. Non-empty.
+	editorialChecks: readonly string[]; // Cut-the-last-sentence etc. Non-empty.
+	interactionInstructions: Readonly<Record<Interaction, string>>; // Every key present. None may contain a fixed sentence count or 'include a physical action'.
+	sectionHeadings: Readonly<Record<PromptSectionKey, string>>; // Rendered only when the section has content.
+	scoringRubric: string; // Tells the scorer to return JSON {authenticity, voiceConsistency, therapySpeakDetected}.
+	summaryInstruction: string;
+	memoryInstruction: string; // Must forbid quoting the user. Contains maxNotesToken and maxNoteCharsToken, filled from LimitsConfig.
+	maxNotesToken: string; // v1 '{max_notes}'.
+	maxNoteCharsToken: string; // v1 '{max_note_chars}'.
+	roomSpeakerLabel: string; // How room lines are labelled in every prompt, e.g. 'Room'. Never the user's name.
+	expansionInstruction: string;
+}
+
+export interface LimitsConfig {
+	maxNameChars: number; // Integer >= 1. v1 40.
+	maxMindChars: number; // Integer >= 0. v1 1000.
+	maxShareInputChars: number; // Integer >= 1. v1 2000.
+	contextEntryCount: number; // Integer >= 0. Recent entries placed in a prompt. 0 = none.
+	maxNotesPerViewer: number; // Integer >= 0. Oldest-used notes drop first. 0 = memory off.
+	maxNotesInPrompt: number; // Integer >= 0.
+	maxNoteChars: number; // Integer >= 1.
+	verbatimRunWords: number; // Integer >= 2. A note sharing this many consecutive words with a user share is rejected.
+	maxNotesPerMeeting: number; // Integer >= 0.
+}
+
+export interface LeaseConfig {
+	leaseMs: number; // Milliseconds >= 1000. How long a claim protects slow model work before another worker may take over.
+	inProgressRetryAfterMs: number; // Milliseconds >= 0 suggested to a competing request.
+	maxCommitRetries: number; // Integer >= 0. Reload-and-retry attempts after VERSION_CONFLICT before STATE_CHANGED. v1 = 1.
+	aiCallsPerCandidate: number; // Integer >= 1. Model calls one candidate costs (generate + score). v1 2.
+	leaseMarginMs: number; // Milliseconds >= 0. Boot rejects leaseMs <= QualityGateConfig.maxCandidatesPerBeat * aiCallsPerCandidate * XaiAdapterConfig.timeoutMs + leaseMarginMs. v1 10000, so v1 leaseMs must exceed 90000.
+}
+
+export interface AiCallConfig {
+	perPurpose: Readonly<Record<PromptPurpose, { maxOutputTokens: number; temperature: number }>>; // maxOutputTokens integer >= 1; temperature 0..2.
+}
+
+/** Runtime option lists for the setup form and for intake validation. The union types alone cannot be iterated. */
+export interface IntakeOptionsConfig {
+	cleanTimeOptions: readonly { value: CleanTimeChoice; label: string }[]; // Every CleanTimeChoice exactly once, in display order.
+	moodOptions: readonly { value: MoodChoice; label: string }[]; // Every MoodChoice exactly once, in display order.
+}
+
+/** Constants for the pure FNV-1a 32-bit hash behind seeded choices, kept here so domain code holds no magic numbers. */
+export interface SeedHashConfig {
+	offsetBasis: number; // Unsigned 32-bit integer. v1 2166136261.
+	prime: number; // Unsigned 32-bit integer. v1 16777619.
+}
+
+/** Numbers the browser client needs. Sent to the page by the server load; never read from the URL. */
+export interface ClientTuningConfig {
+	maxPauseMs: number; // Milliseconds >= 0. Upper bound the client applies to any beat.pauseAfterMs.
+	maxRetryAfterMs: number; // Milliseconds >= 0. Upper bound on any retryAfterMs the client waits.
+	maxIntentBodyBytes: number; // Integer >= 1. The intent route refuses larger bodies with 413.
+	maxAutoRetries: number; // Integer >= 0. BEAT_RETRYABLE / BEAT_IN_PROGRESS retries before the client shows a manual retry.
+	reducedMotionMaxPauseMs: number; // Milliseconds >= 0. Pause cap when the browser prefers reduced motion. v1 300.
+	defaultRetryAfterMs: number; // Milliseconds >= 1. Wait used when a retryable error carries no retryAfterMs. v1 2000.
+}
+
+// ---- Adapter-only slices (read by src/infrastructure/real/* via wiring; never seen by domain or application) ----
+
+export interface XaiAdapterConfig {
+	baseUrl: string; // https URL, no trailing slash.
+	model: string; // Provider model id.
+	apiKey: string; // Secret. Never logged.
+	timeoutMs: number; // Milliseconds >= 1000.
+	defaultRetryAfterMs: number; // Milliseconds >= 0 when a 429 carries no Retry-After.
+}
+
+export interface PostgresAdapterConfig {
+	connectionString: string; // Secret. Never logged.
+	statementTimeoutMs: number; // Milliseconds >= 100.
+	defaultRetryAfterMs: number; // Milliseconds >= 1 put on STORAGE_TIMEOUT / STORAGE_UNAVAILABLE. Never 0 (0 invites a hot retry loop). v1 1000.
+}
+
+export interface CookieIdentityConfig {
+	cookieName: string;
+	signingSecret: string; // Secret, >= 32 bytes. HMAC key. Unsigned cookies are never trusted.
+	maxAgeSeconds: number; // Integer >= 60.
+	secureCookies: boolean; // true outside local development.
+}
