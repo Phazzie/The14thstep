@@ -5,14 +5,34 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: raw: unknown (the share text or the topic from the intent body); limits: LimitsConfig (maxShareInputChars); roomCopy: RoomCopyConfig (topicOptions)
 // OUTPUTS: validateShareText -> Result<string, 'SHARE_TEXT_INVALID'>; validateTopic -> Result<string, 'TOPIC_INVALID'>
-// STATUS: AUDITED
+// STATUS: TRANSLATED
 
 // SIGNATURE: validateShareText(raw: unknown, limits: LimitsConfig): Result<string, Extract<DomainErrorCode, 'SHARE_TEXT_INVALID'>>; validateTopic(raw: unknown, roomCopy: RoomCopyConfig): Result<string, Extract<DomainErrorCode, 'TOPIC_INVALID'>>
 
+import type { Result } from '../contracts/result';
+import type { DomainErrorCode } from '../contracts/errors';
+import type { LimitsConfig, RoomCopyConfig } from '../contracts/config';
+
+export function validateShareText(raw: unknown, limits: LimitsConfig): Result<string, Extract<DomainErrorCode, 'SHARE_TEXT_INVALID'>> {
+
 // STEP 1: validateShareText: if raw is not a string -> err SHARE_TEXT_INVALID.
+	if (typeof raw !== 'string') return fail('SHARE_TEXT_INVALID');
 // STEP 2: Normalize line endings to '\n', trim the ends, keep inner newlines (people write in paragraphs). Do not collapse inner whitespace; the person's words are stored as written.
+	const text = raw.replace(/\r\n?/gu, '\n').trim();
 // STEP 3: If the trimmed text is '' -> err SHARE_TEXT_INVALID. If its length > limits.maxShareInputChars -> err SHARE_TEXT_INVALID (reject, never truncate the person's words).
+	if (text.length === 0 || text.length > limits.maxShareInputChars) return fail('SHARE_TEXT_INVALID');
 // STEP 4: Return ok(trimmed). The failure message is a fixed code-only message; the person's text is never put into Failure.message.
+	return { ok: true, value: text };
+}
 // STEP 5: validateTopic: if raw is not a string -> err TOPIC_INVALID. Compare against roomCopy.topicOptions with exact string equality (no trim, no case folding: the browser sends back an option it was given).
+export function validateTopic(raw: unknown, roomCopy: RoomCopyConfig): Result<string, Extract<DomainErrorCode, 'TOPIC_INVALID'>> {
+	if (typeof raw !== 'string') return fail('TOPIC_INVALID');
+	const option = roomCopy.topicOptions.find((candidate) => candidate === raw);
 // STEP 6: No match -> err TOPIC_INVALID. Match -> ok(the configured option string), so the stored topic is always the config's own copy.
+	if (option === undefined) return fail('TOPIC_INVALID');
+	return { ok: true, value: option };
+}
 // STEP 7: retryAfterMs is always null on these failures.
+function fail<E extends Extract<DomainErrorCode, 'SHARE_TEXT_INVALID' | 'TOPIC_INVALID'>>(code: E): Result<string, E> {
+	return { ok: false, error: { code, message: code, retryAfterMs: null } };
+}

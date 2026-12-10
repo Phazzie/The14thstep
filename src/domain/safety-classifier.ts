@@ -5,14 +5,46 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: text: string (already validated user text or intake mindText); safety: SafetyConfig (crisisRules, heavyRules)
 // OUTPUTS: SafetyAssessment { level, matchedRuleIds }
-// STATUS: AUDITED
+// STATUS: TRANSLATED
 
 // SIGNATURE: classifySafety(text: string, safety: SafetyConfig): SafetyAssessment
 
+import type { SafetyAssessment } from '../contracts/safety';
+import type { SafetyConfig, SafetyRule } from '../contracts/config';
+
+export function classifySafety(text: string, safety: SafetyConfig): SafetyAssessment {
+
 // STEP 1: Normalize for matching only: lowercase, replace curly quotes and apostrophes with straight ones, collapse every run of whitespace to one space, trim. The stored text is never changed.
+	const normalized = normalizeForMatching(text);
 // STEP 2: Match every crisisRules phrase by substring. Collect matching ruleIds in config order.
+	const crisisIds = matchRules(normalized, safety.crisisRules);
 // STEP 3: If any crisis rule matched -> { level: 'crisis', matchedRuleIds } (crisis outranks heavy; heavy matches are not collected). Conservative by design: a false positive shows support, a false negative is unacceptable.
+	if (crisisIds.length > 0) return { level: 'crisis', matchedRuleIds: crisisIds };
 // STEP 4: Else match heavyRules the same way; any match -> { level: 'heavy', matchedRuleIds }.
+	const heavyIds = matchRules(normalized, safety.heavyRules);
+	if (heavyIds.length > 0) return { level: 'heavy', matchedRuleIds: heavyIds };
 // STEP 5: Else -> { level: 'normal', matchedRuleIds: [] }.
+	return { level: 'normal', matchedRuleIds: [] };
+}
+
+function normalizeForMatching(value: string): string {
+	return value
+		.toLowerCase()
+		.replace(/[‘’‚‛′`´]/gu, "'")
+		.replace(/[“”„‟″]/gu, '"')
+		.replace(/\s+/gu, ' ')
+		.trim();
+}
+
+function matchRules(normalized: string, rules: readonly SafetyRule[]): readonly string[] {
+	const matched: string[] = [];
+	for (const rule of rules) {
+		const phrase = normalizeForMatching(rule.phrase);
+		// An empty phrase would match every text; content-validator rejects it, and it is never treated as a hit.
+		if (phrase.length > 0 && normalized.includes(phrase)) matched.push(rule.ruleId);
+	}
+	return matched;
+}
 // STEP 6: Empty text -> normal. The function never returns or logs the person's words; only ruleIds leave it. Callers send telemetry a count or one joined string, never the array (contracts/seams/telemetry.ts).
+// Empty text matches no non-empty phrase, so it is 'normal'. Only rule ids leave this file.
 // STEP 7: This is triage, never a diagnosis. Phrases live only in src/wiring/content/safety-phrases.data.ts.
