@@ -2,7 +2,7 @@
 // LAYER: 3 - Infrastructure (Fake)
 // PURPOSE: Hold every meeting record in process memory under the exact rules of the Postgres store.
 // IMPLEMENTS: MeetingStoreSeam (src/contracts/seams/meeting-store.ts); FakeStoreControls (src/contracts/test-controls.ts)
-// ALLOWED IMPORTS: ../../contracts/* (types only)
+// ALLOWED IMPORTS: ../../contracts/* (types only), ./record-shape-check.ts (fake-only codec shape rules; added 2026-12-10, AUDIT Gate 3 F1)
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/real/*, every package
 // INPUTS: constructor options { initialRecords?: MeetingRecord[]; initialEntries?: TranscriptEntry[]; retryAfterMs: number }.
 //         retryAfterMs (milliseconds >= 1) goes on injected STORAGE_TIMEOUT / STORAGE_UNAVAILABLE failures; test-wiring passes
@@ -21,12 +21,12 @@
 
 import type { EntryId, EpochMs, LeaseToken, MeetingId } from '../../contracts/ids';
 import type { BeatClaimResult, ClaimKey, MeetingRecord } from '../../contracts/meeting';
-import type { BeatOutcome, DraftEntry, EntryKind, TranscriptEntry } from '../../contracts/transcript';
-import type { Interaction } from '../../contracts/beat';
+import type { BeatOutcome, TranscriptEntry } from '../../contracts/transcript';
 import type { Result } from '../../contracts/result';
 import type { StorageErrorCode } from '../../contracts/errors';
 import type { ClaimBeatInput, CommitBeatInput, CommitBeatValue, MeetingStoreSeam } from '../../contracts/seams/meeting-store';
 import type { FakeStoreControls } from '../../contracts/test-controls';
+import { isEntryShape, isMeetingRecordShape, isMeetingStateShape, isOutcomeShape } from './record-shape-check';
 
 export interface InMemoryMeetingStoreOptions {
 	initialRecords?: readonly MeetingRecord[];
@@ -36,11 +36,6 @@ export interface InMemoryMeetingStoreOptions {
 
 // Same pattern as src/infrastructure/real/uuid-shape.ts; fakes may not import it, so they keep their own copy.
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const ENTRY_KINDS = ['character_share', 'user_share', 'room_line', 'action', 'crisis_script', 'expansion', 'closing_summary'] as const satisfies readonly EntryKind[];
-const INTERACTIONS = [
-	'opening', 'reading', 'introduction', 'topic_ask', 'topic_ack', 'respond_to', 'crosstalk', 'question', 'hard_question',
-	'reflect_back', 'heavy_ack', 'closing', 'goodbye', 'farewell',
-] as const satisfies readonly Interaction[];
 
 /** One beat_claims lease. A released lease keeps its row with token and expiry null, as Postgres does (see releaseClaim). */
 interface ClaimRow {
@@ -67,19 +62,6 @@ function guarded<T>(work: () => Result<T, StorageErrorCode>): Result<T, StorageE
 	} catch {
 		return fail('CORRUPT_RECORD', 'value is not storable');
 	}
-}
-
-/** C6 for one draft: the subset of decodeEntryRow the parity suite exercises, plus the id shape the uuid column needs. */
-function hasDraftShape(draft: DraftEntry): boolean {
-	const generated = draft.kind === 'character_share' || draft.kind === 'expansion';
-	const flagAllowed = draft.kind === 'user_share' || draft.kind === 'crisis_script';
-	return draft.schemaVersion === 1 && isUuid(draft.id) && typeof draft.beatId === 'string' && draft.beatId.length >= 1
-		&& (ENTRY_KINDS as readonly string[]).includes(draft.kind)
-		&& typeof draft.text === 'string' && draft.text.length >= 1
-		&& (draft.kind === 'expansion' ? isUuid(draft.parentEntryId) : draft.parentEntryId === null)
-		&& (generated ? (INTERACTIONS as readonly unknown[]).includes(draft.interaction) : draft.interaction === null)
-		&& typeof draft.crisisFlagged === 'boolean'
-		&& (draft.kind !== 'crisis_script' || draft.crisisFlagged) && (flagAllowed || !draft.crisisFlagged);
 }
 
 export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls {
@@ -159,8 +141,13 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 				return fail('CORRUPT_RECORD', 'state.version must be 0 at creation');
 			}
 // STEP 4: If record.state.schemaVersion is not 1, return CORRUPT_RECORD.
+//         Then the whole record must pass the decodeMeetingRow rules (record-shape-check.ts), as postgres-meeting-store createMeeting
+//         STEP 3 checks before INSERT; any breach = CORRUPT_RECORD. (Changed 2026-12-10, AUDIT Gate 3 F1)
 			if (record.state.schemaVersion !== 1) {
 				return fail('CORRUPT_RECORD', 'state.schemaVersion must be 1');
+			}
+			if (!isMeetingRecordShape(record)) {
+				return fail('CORRUPT_RECORD', 'record failed the meetings row shape');
 			}
 // STEP 5: If records already has record.id, return DUPLICATE_ENTRY and change nothing.
 			if (this.records.has(record.id)) {
@@ -193,6 +180,11 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 			return fail('CORRUPT_RECORD', 'meetings row failed decoding (injected)');
 		}
 // STEP 5: Return ok with a deep copy.
+//         A stored record that fails the decodeMeetingRow rules (only possible for initialRecords) = CORRUPT_RECORD, as Postgres decodes
+//         every row it reads. (Changed 2026-12-10, AUDIT Gate 3 F1)
+		if (!isMeetingRecordShape(record)) {
+			return fail('CORRUPT_RECORD', 'meetings row failed decoding');
+		}
 		return { ok: true, value: structuredClone(record) };
 	}
 
@@ -208,7 +200,12 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 			return fail('NOT_FOUND', 'no meetings row');
 		}
 // STEP 3: Return ok with a deep copy of entries[meetingId] sorted ascending by sequence ([] for a new meeting).
+//         If any stored entry fails the decodeEntryRow rules (only possible for initialEntries), the whole call is CORRUPT_RECORD,
+//         as postgres-meeting-store loadTranscript STEP 4 says. (Changed 2026-12-10, AUDIT Gate 3 F1)
 		const list = [...(this.entries.get(meetingId) ?? [])].sort((a, b) => a.sequence - b.sequence);
+		if (!list.every(isEntryShape)) {
+			return fail('CORRUPT_RECORD', 'a transcript_entries row failed decoding');
+		}
 		return { ok: true, value: structuredClone(list) };
 	}
 
@@ -229,6 +226,10 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 			return fail('NOT_FOUND', 'no transcript_entries row');
 		}
 // STEP 4: Return ok with a deep copy.
+//         An entry that fails the decodeEntryRow rules (only possible for initialEntries) = CORRUPT_RECORD. (Changed 2026-12-10, AUDIT Gate 3 F1)
+		if (!isEntryShape(entry)) {
+			return fail('CORRUPT_RECORD', 'transcript_entries row failed decoding');
+		}
 		return { ok: true, value: structuredClone(entry) };
 	}
 
@@ -244,7 +245,12 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 			return { ok: true, value: null };
 		}
 // STEP 3: Return ok with a deep copy of outcomes[key] (skip outcomes included), or ok(null) when the beat never completed.
+//         A stored outcome that fails the decodeOutcomeJson rules = CORRUPT_RECORD: Postgres stores any outcome but decodes it on every
+//         read (postgres-meeting-store loadOutcome STEP 3). (Changed 2026-12-10, AUDIT Gate 3 F2)
 		const outcome = this.outcomes.get(keyOf(key));
+		if (outcome !== undefined && !isOutcomeShape(outcome)) {
+			return fail('CORRUPT_RECORD', 'beat_claims.outcome failed decoding');
+		}
 		return { ok: true, value: outcome === undefined ? null : structuredClone(outcome) };
 	}
 
@@ -260,8 +266,13 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 			return fail('NOT_FOUND', 'no meetings row');
 		}
 // STEP 3: If outcomes has the key, return ok { status:'completed', outcome } and grant nothing.
+//         A stored outcome that fails the decodeOutcomeJson rules = CORRUPT_RECORD (claimBeat STEP 4 there returns the decoded outcome).
+//         (Changed 2026-12-10, AUDIT Gate 3 F2)
 		const key = keyOf(input);
 		const outcome = this.outcomes.get(key);
+		if (outcome !== undefined && !isOutcomeShape(outcome)) {
+			return fail('CORRUPT_RECORD', 'beat_claims.outcome failed decoding');
+		}
 		if (outcome !== undefined) {
 			return { ok: true, value: { status: 'completed', outcome: structuredClone(outcome) } };
 		}
@@ -342,9 +353,9 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 //              parentEntryId non-null exactly when kind = 'expansion', interaction a known Interaction exactly when kind is
 //              'character_share' or 'expansion' (null for every other kind), crisisFlagged true for every 'crisis_script' entry, and
 //              crisisFlagged false for every kind other than 'user_share' and 'crisis_script'. Any breach = CORRUPT_RECORD.
-		const stateOk = nextState.schemaVersion === 1 && Array.isArray(nextState.plan) && Number.isInteger(nextState.cursor)
-			&& nextState.cursor >= 0 && nextState.cursor <= nextState.plan.length;
-		if (!stateOk || !newEntries.every(hasDraftShape)) {
+//              The fake now runs the full rules, as postgres-beat-commit STEP 5 does: decodeMeetingState for nextState and decodeEntryRow
+//              for each draft with a placeholder sequence of 1 (record-shape-check.ts). (Changed 2026-12-10, AUDIT Gate 3 F1)
+		if (!isMeetingStateShape(nextState) || !newEntries.every((draft) => isEntryShape({ ...draft, sequence: 1 }))) {
 			return fail('CORRUPT_RECORD', 'nextState or a draft entry failed the row shape');
 		}
 // STEP 7 (C7): Load records[input.meetingId]; absent = NOT_FOUND.
@@ -373,12 +384,20 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 // STEP 11 (C11): For each draft in newEntries: if entryKeys has `${meetingId}|${beatId}|${kind}` (or the batch repeats one), return DUPLICATE_ENTRY.
 //                A crisis support beat writes ONE crisis_script entry whose text holds every responder line joined by '\n', so a
 //                multi-line script never collides with itself; the uniqueness key stays (meetingId, beatId, kind).
+//                Then the foreign key parent_entry_id REFERENCES transcript_entries(id): an expansion whose parent is neither stored (in any
+//                meeting) nor an earlier draft of this batch (or itself) raises 23503, which mapDbError STEP 6 turns into STORAGE_UNAVAILABLE
+//                with retryAfterMs; nothing is written. (Changed 2026-12-10, AUDIT Gate 3 F2)
 		const batchKeys = new Set(newEntries.map((draft) => `${meetingId}|${draft.beatId}|${draft.kind}`));
 		const batchIds = new Set(newEntries.map((draft) => draft.id));
 		const collides = batchKeys.size !== newEntries.length || batchIds.size !== newEntries.length
 			|| [...batchKeys].some((key) => this.entryKeys.has(key)) || [...batchIds].some((id) => this.entryIds.has(id));
 		if (collides) {
 			return fail('DUPLICATE_ENTRY', 'transcript entry already exists');
+		}
+		const orphan = newEntries.some((draft, index) => draft.parentEntryId !== null && draft.parentEntryId !== draft.id
+			&& !this.entryIds.has(draft.parentEntryId) && !newEntries.slice(0, index).some((earlier) => earlier.id === draft.parentEntryId));
+		if (orphan) {
+			return fail('STORAGE_UNAVAILABLE', '23503 on transcript_entries', this.retryAfterMs);
 		}
 // STEP 12: Assign dense sequences: next = (highest existing sequence or 0) + 1, then +1 per draft in array order.
 		const existing = this.entries.get(meetingId) ?? [];

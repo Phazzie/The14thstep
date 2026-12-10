@@ -37,6 +37,7 @@ const visit = (node: ts.Node, fn: (n: ts.Node) => void): void => {
 };
 
 // STEP 1: Walk src/ and classify each file into its layer by directory (contracts, domain, application, fakes, real, presentation, wiring); classify tests/ and tools/ separately.
+//         Every script extension is read (.ts .mts .cts .tsx .js .mjs .cjs .jsx), not only .ts and .js. (Changed 2026-12-10, AUDIT Gate 3 B4)
 const walk = (dir: string): string[] =>
 	!existsSync(path.join(root, dir))
 		? []
@@ -51,7 +52,7 @@ const layerOf = (rel: string): Layer => {
 	return (m?.[1]?.replace('infrastructure/', '') as Layer | undefined) ?? 'other';
 };
 const allFiles = ['src', 'tests', 'tools'].flatMap(walk).sort();
-const codeFiles = allFiles.filter((rel) => /\.(ts|js|svelte|sql)$/.test(rel));
+const codeFiles = allFiles.filter((rel) => /\.([cm]?[jt]s|[jt]sx|svelte|sql)$/.test(rel));
 const fileSet = new Set(allFiles);
 
 const isTypeOnlyImport = (n: ts.ImportDeclaration): boolean => {
@@ -70,12 +71,15 @@ const importsOf = (b: Block): ImportRef[] => {
 		else if (ts.isExportDeclaration(n)) [spec, typeOnly] = [n.moduleSpecifier, n.isTypeOnly];
 		else if (dynamic) spec = n.arguments[0];
 		else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument)) [spec, typeOnly] = [n.argument.literal, true];
+		// CommonJS forms, now that .cjs/.js files are read: `import x = require('m')` and require('m'). (AUDIT Gate 3 B4)
+		else if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference)) [spec, typeOnly] = [n.moduleReference.expression, n.isTypeOnly];
+		else if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'require') spec = n.arguments[0];
 		if (spec && ts.isStringLiteralLike(spec)) out.push({ spec: spec.text, line: lineOf(b, n), typeOnly, dynamic, node: n });
 	});
 	return out;
 };
 const blocksOf = (rel: string, text: string): Block[] => {
-	const kind = rel.endsWith('.js') ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+	const kind = /\.[cm]?js$/.test(rel) ? ts.ScriptKind.JS : rel.endsWith('.jsx') ? ts.ScriptKind.JSX : rel.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
 	if (rel.endsWith('.sql')) return [];
 	if (!rel.endsWith('.svelte')) return [{ sf: ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, kind), lineOffset: 0 }];
 	const masked = text.replace(/<!--[\s\S]*?-->/g, blank);
@@ -99,6 +103,7 @@ const resolveSpec = (fromRel: string, spec: string): string | null => {
 };
 
 // STEP 2: Parse every import; fail rule import.direction when a target layer is not allowed by BLUEPRINT Section 6.1; a browser file in presentation (anything not *.server.ts) importing src/wiring is a failure; any src/presentation file importing src/contracts/test-controls.ts is a failure.
+//         `import x = require('m')` and require('m') calls count as imports too. (Changed 2026-12-10, AUDIT Gate 3 B4)
 const MAY_IMPORT: Record<Layer, Layer[]> = {
 	contracts: ['contracts'],
 	domain: ['contracts', 'domain'],
@@ -166,6 +171,8 @@ for (let rel = queue.shift(); rel !== undefined; rel = queue.shift()) {
 }
 
 // STEP 4: In domain and application: fail rule literal.string for string literals that are not error codes from errors.ts or discriminators declared in contracts; fail literal.digit for numeric literals other than 0, 1, -1.
+//         A regular expression literal is checked too: a digit 2-9 in its source outside an escape (a quantifier such as {5} or a literal
+//         digit) fails literal.digit, URL-looking text fails literal.string. (Changed 2026-12-10, AUDIT Gate 3 B6)
 const allowedStrings = new Set<string>();
 if (!files.has('src/contracts/errors.ts')) warnings.push('WARN literal.string src/contracts/errors.ts not found; no error codes are allowed');
 // A contract field typed `keyof X` declares X's property names as values too (e.g. IntakeIssue.field: keyof RawIntakeForm).
@@ -202,19 +209,56 @@ const MARKUP = /<\/?[a-zA-Z][\w-]*(\s[^<>]*)?\/?>|\{[#:/@][a-z]/;
 const show = (s: string): string => JSON.stringify(s.length > 40 ? `${s.slice(0, 40)}...` : s);
 
 // STEP 5: In domain and application: fail rule determinism for Date.now, new Date, Math.random, crypto, setTimeout, setInterval.
-const determinismHit = (n: ts.Node): string | null => {
-	if (ts.isPropertyAccessExpression(n) && n.expression.getText() === 'Math' && n.name.text === 'random') return 'Math.random';
-	if (!ts.isIdentifier(n) || !['Date', 'crypto', 'setTimeout', 'setInterval'].includes(n.text)) return null;
+//         Aliased forms count too: globalThis.Math.random, Math['random'], Date['now'], `const { random } = Math`, and Math (or a global
+//         host such as globalThis) passed on whole, after which Math.random cannot be ruled out. (Changed 2026-12-10, AUDIT Gate 3 B5)
+const HOSTS = /^(globalThis|window|self|global)$/;
+const BANNED_GLOBALS = new Set(['Date', 'crypto', 'setTimeout', 'setInterval']);
+// The key a member access reads: x.k or x['k']; null for a computed key.
+const keyOf = (n: ts.Node): string | null =>
+	ts.isPropertyAccessExpression(n) ? n.name.text : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression.text : null;
+const isAccessOf = (n: ts.Node): boolean => (ts.isPropertyAccessExpression(n.parent) || ts.isElementAccessExpression(n.parent)) && n.parent.expression === n;
+// The global a node reads as a value: `G`, `globalThis.G` or `globalThis['G']` (window, self, global alike). Names in declaration,
+// member-name, type or import positions are not reads.
+const globalRead = (n: ts.Node): string | null => {
+	if ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) && ts.isIdentifier(n.expression) && HOSTS.test(n.expression.text)) return keyOf(n);
+	if (!ts.isIdentifier(n)) return null;
 	const p = n.parent;
-	const memberName = (ts.isPropertyAccessExpression(p) && p.name === n && !/^(globalThis|window|self)$/.test(p.expression.getText())) ||
-		((ts.isPropertyAssignment(p) || ts.isPropertySignature(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p)) && p.name === n);
-	if (memberName || ts.isTypeReferenceNode(p) || ts.isImportSpecifier(p)) return null;
-	return ts.isPropertyAccessExpression(p) && p.expression === n ? p.getText() : ts.isNewExpression(p) ? `new ${n.text}` : n.text;
+	const named = ts.isPropertyAssignment(p) || ts.isPropertySignature(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p) || ts.isBindingElement(p) || ts.isVariableDeclaration(p) || ts.isParameter(p);
+	const notRead = (ts.isPropertyAccessExpression(p) && p.name === n) || (named && p.name === n) || (ts.isBindingElement(p) && p.propertyName === n) ||
+		ts.isQualifiedName(p) || ts.isTypeReferenceNode(p) || ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isTypeQueryNode(p);
+	return notRead ? null : n.text;
+};
+// What is read from a global: ['k'] for g.k / g['k'], the keys of `const { k } = g`, ['*'] for anything else (computed key, rest, alias).
+const readsFrom = (n: ts.Node): string[] => {
+	const p = n.parent;
+	if (isAccessOf(n)) return [keyOf(p) ?? '*'];
+	if (!ts.isVariableDeclaration(p) || p.initializer !== n || !ts.isObjectBindingPattern(p.name)) return ['*'];
+	return p.name.elements.map((e) => {
+		const k = e.propertyName ?? e.name;
+		return e.dotDotDotToken || !(ts.isIdentifier(k) || ts.isStringLiteral(k)) ? '*' : k.text;
+	});
+};
+// A global host read whole or destructured into one of `names` (e.g. `const { process } = globalThis`); a host before a member access is judged at that access.
+const hostLeaks = (n: ts.Node, g: string, names: (r: string) => boolean): boolean => HOSTS.test(g) && !isAccessOf(n) && readsFrom(n).some((r) => r === '*' || names(r));
+const determinismHit = (n: ts.Node): string | null => {
+	const g = globalRead(n);
+	if (g === null) return null;
+	const reads = readsFrom(n);
+	const shown = isAccessOf(n) ? n.parent.getText() : ts.isNewExpression(n.parent) ? `new ${g}` : n.parent.getText();
+	if (g === 'Math' && reads.includes('random')) return shown;
+	if (g === 'Math' && reads.includes('*')) return `${shown} (Math passed on whole, so Math.random cannot be ruled out)`;
+	if (BANNED_GLOBALS.has(g)) return isAccessOf(n) || ts.isNewExpression(n.parent) ? shown : g;
+	return hostLeaks(n, g, (r) => r === 'Math' || BANNED_GLOBALS.has(r)) ? `${shown} (a global host passed on whole or destructured)` : null;
 };
 
 // STEP 6: In domain and application: fail rule no.new for any new expression except new Map / new Set; fail rule no.markup for HTML or Svelte markup in strings.
+//         STEPs 4-6 run on every script file of domain and application, whatever its extension. (Changed 2026-12-10, AUDIT Gate 3 B4)
+// Regex escapes (\d, \p{L}, \u0041, \x41, a backreference) carry no tunable number; identity escapes such as \/ and \. read as their character.
+const regexPlain = (source: string): string =>
+	source.slice(1, source.lastIndexOf('/')).replace(/\\u\{[\da-f]+\}|\\u[\da-f]{4}|\\x[\da-f]{2}|\\c[a-z]|\\[a-z\d]/gi, '').replace(/\\(.)/g, '$1');
+const URLISH = /\b(?:https?|wss?|ftp):\/\/|\bwww\.|\b[a-z\d-]+\.(?:com|org|net|io|gov|edu|app|dev)\b/i;
 for (const f of files.values()) {
-	if ((f.layer !== 'domain' && f.layer !== 'application') || !f.rel.endsWith('.ts')) continue;
+	if (f.layer !== 'domain' && f.layer !== 'application') continue;
 	for (const b of f.blocks)
 		visit(b.sf, (n) => {
 			const text = literalText(n);
@@ -224,6 +268,10 @@ for (const f of files.values()) {
 			}
 			if ((ts.isNumericLiteral(n) || ts.isBigIntLiteral(n)) && ![0, 1].includes(Number(n.text.replace(/[_n]/g, ''))))
 				report(f.rel, lineOf(b, n), 'literal.digit', `numeric literal ${n.text} is not allowed (only 0, 1, -1); take it from a config slice`);
+			const plain = ts.isRegularExpressionLiteral(n) ? regexPlain(n.text) : '';
+			const regexDigits = [...new Set(plain.match(/[2-9]/g) ?? [])];
+			if (regexDigits.length > 0) report(f.rel, lineOf(b, n), 'literal.digit', `regular expression ${show(n.getText())} holds the digit(s) ${regexDigits.join(', ')}; take the number from a config slice`);
+			if (URLISH.test(plain)) report(f.rel, lineOf(b, n), 'literal.string', `regular expression ${show(n.getText())} holds URL-looking text; take it from a config slice`);
 			const hit = determinismHit(n);
 			if (hit) report(f.rel, lineOf(b, n), 'determinism', `${hit} is not allowed; time comes from ClockSeam, randomness from RandomSeam`);
 			if (ts.isNewExpression(n) && !/^(Map|Set)$/.test(n.expression.getText()))
@@ -232,16 +280,20 @@ for (const f of files.values()) {
 }
 
 // STEP 7: Anywhere in src/ outside src/wiring/environment.ts: fail rule env.read for process.env, import.meta.env (except the DEV check in src/wiring/hooks.server.ts) or $env imports.
+//         Aliased forms count too: process['env'], globalThis.process.env, `const { env } = process`, process or import.meta passed on
+//         whole, and `const { process } = globalThis`. (Changed 2026-12-10, AUDIT Gate 3 B5)
 for (const f of files.values()) {
 	if (!f.rel.startsWith('src/') || f.rel === 'src/wiring/environment.ts') continue;
 	for (const imp of f.imports) if (imp.spec.startsWith('$env/')) report(f.rel, imp.line, 'env.read', `imports ${imp.spec}; only src/wiring/environment.ts reads the environment`);
 	for (const b of f.blocks)
 		visit(b.sf, (n) => {
-			if (!ts.isPropertyAccessExpression(n) || n.name.text !== 'env') return;
-			const metaEnv = ts.isMetaProperty(n.expression) && n.expression.keywordToken === ts.SyntaxKind.ImportKeyword;
-			const devCheck = metaEnv && f.rel === HOOKS && ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === 'DEV';
-			if ((metaEnv && !devCheck) || n.expression.getText() === 'process')
-				report(f.rel, lineOf(b, n), 'env.read', `${n.getText()} is read outside src/wiring/environment.ts`);
+			const meta = ts.isMetaProperty(n) && n.keywordToken === ts.SyntaxKind.ImportKeyword;
+			const g = meta ? 'import.meta' : globalRead(n);
+			if (g === null) return;
+			const envRead = (g === 'process' || g === 'import.meta') && readsFrom(n).some((r) => r === 'env' || r === '*');
+			const devCheck = meta && f.rel === HOOKS && keyOf(n.parent) === 'env' && keyOf(n.parent.parent) === 'DEV';
+			if ((envRead && !devCheck) || hostLeaks(n, g, (r) => r === 'process'))
+				report(f.rel, lineOf(b, n), 'env.read', `${n.parent.getText()} is read outside src/wiring/environment.ts`);
 		});
 }
 
@@ -263,6 +315,7 @@ for (const b of promptCopy?.blocks ?? [])
 	});
 
 // STEP 9: Fail rule header.missing when a src/, tests/ or tools/ file (.ts, .js, .svelte and .sql alike) lacks FILE, LAYER, PURPOSE, ALLOWED IMPORTS, FORBIDDEN IMPORTS, INPUTS, OUTPUTS or STATUS, or has no numbered STEP comment; fail rule purpose.two_jobs when PURPOSE contains the word "and", "plus", "then" or "while".
+//         .mts .cts .tsx .mjs .cjs and .jsx files are held to the same header rule. (Changed 2026-12-10, AUDIT Gate 3 B4)
 // Header lines may sit behind //, --, * or <!-- (Svelte headers live inside one HTML comment). A hyphenated compound such as compare-and-set is not the word "and".
 const LEAD = String.raw`^[ \t]*(?:\/\/|--|\*|<!--)?[ \t]*`;
 const STEP_LINE = new RegExp(`${LEAD}STEP \\d+(?: \\([^)\\n]*\\))?:`, 'gm'); // also `STEP 2 (C3):`

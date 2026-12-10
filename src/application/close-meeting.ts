@@ -22,7 +22,7 @@ import { checkStyle } from '../domain/style-checker';
 import { completeBeat } from '../domain/beat-completion';
 import { resolveBeat } from '../domain/beat-resolver';
 import { claimSlowBeat } from './beat-claim-guard';
-import { saveMeetingMemory } from './save-meeting-memory';
+import { prepareMeetingNotes, storeMeetingNotes } from './save-meeting-memory';
 import { commitThenBroadcast } from './commit-then-broadcast';
 
 export type CloseDeps = Pick<
@@ -40,13 +40,13 @@ export async function closeMeeting(
 	broadcast: BroadcastSeam
 ): Promise<Result<IntentValue, WorkflowErrorCode>> {
 	const key: ClaimKey = { meetingId: record.id, beatId: beat.id };
-// STEP 1: Read now = deps.clock.now() (CLOCK_UNAVAILABLE -> SERVICE_UNAVAILABLE). Claim with beat-claim-guard.claimSlowBeat(deps, { meetingId: record.id, beatId: beat.id }, now): 'completed' -> ok({ version: state.version, replayed: true }); 'in_progress' -> BEAT_IN_PROGRESS with its retryAfterMs; 'claimed' -> keep the token.
+// STEP 1: Read now = deps.clock.now() (CLOCK_UNAVAILABLE -> SERVICE_UNAVAILABLE). Claim with beat-claim-guard.claimSlowBeat(deps, { meetingId: record.id, beatId: beat.id }, now): 'completed' -> ok({ version: state.version, replayed: true }); 'in_progress' -> BEAT_IN_PROGRESS with its retryAfterMs; 'claimed' -> keep the token. A replay reloads the meeting first and returns the reloaded version (the record in hand may predate the commit that stored the outcome); if that reload fails it returns the version in hand. (Changed 2026-12-10, AUDIT Gate 3 A2)
 	const clock = deps.clock.now();
 	if (!clock.ok) return fail('SERVICE_UNAVAILABLE', null);
 	const now = clock.value;
 	const claim = await claimSlowBeat(deps, key, now);
 	if (!claim.ok) return claim;
-	if (claim.value.status === 'completed') return ok(record.state.version, true);
+	if (claim.value.status === 'completed') return ok(await currentVersion(deps.meetings, record), true);
 	if (claim.value.status === 'in_progress') return fail('BEAT_IN_PROGRESS', claim.value.retryAfterMs);
 	const token = claim.value.token;
 	const release = async (code: WorkflowErrorCode, retryAfterMs: number | null): Promise<Result<never, WorkflowErrorCode>> => {
@@ -75,10 +75,11 @@ export async function closeMeeting(
 	if (!generated.ok) summaryErrorCode = generated.error.code;
 	else if (checkStyle(generated.value.text, deps.style).length !== 0) summaryErrorCode = 'QUALITY_REJECTED';
 	else text = generated.value.text;
-// STEP 6: Memory: notesResult = saveMeetingMemory(deps, record, entries, now) BEFORE the final commit. It never fails the close (it returns notesSaved 0 on any problem), it skips extraction when deps.limits.maxNotesPerViewer is 0, and saveMeetingNotes is idempotent per meeting, so a retried close never doubles notes.
-	const memory = await saveMeetingMemory(deps, record, entries, now);
-	const notesSaved = memory.ok ? memory.value.notesSaved : 0;
+// STEP 6: Memory: notesResult = saveMeetingMemory(deps, record, entries, now) BEFORE the final commit. It never fails the close (it returns notesSaved 0 on any problem), it skips extraction when deps.limits.maxNotesPerViewer is 0, and saveMeetingNotes is idempotent per meeting, so a retried close never doubles notes. Storage moved after the commit: run save-meeting-memory.prepareMeetingNotes here, and call storeMeetingNotes only once the STEP 9 commit succeeds, so a close that never commits (help pressed mid-close, then Stay) leaves no notes. outcome.notesSaved is the accepted count (saving is idempotent per meeting). (Changed 2026-12-10, AUDIT Gate 3 A1)
+	const memory = await prepareMeetingNotes(deps, record, entries, now);
+	const notesToSave = memory.ok ? memory.value.notes : [];
 	const notesRejected = memory.ok ? memory.value.notesRejected : 0;
+	let notesSaved = notesToSave.length;
 // STEP 7: Build the summary DraftEntry { id, meetingId: record.id, beatId: beat.id, speaker: { kind: 'room' }, kind: 'closing_summary', text, crisisFlagged: false, interaction: null, parentEntryId: null, quality: null, createdAt: now } and outcome { kind: 'meeting_closed', summaryEntryId: id, notesSaved }.
 	const draft: DraftEntry = {
 		schemaVersion: 1, id: summaryId.value, meetingId: record.id, beatId: beat.id, speaker: { kind: 'room' }, kind: 'closing_summary',
@@ -104,6 +105,7 @@ export async function closeMeeting(
 		}, current, broadcast);
 		if (committed.ok) {
 			version = committed.value.state.version;
+			notesSaved = await storeMeetingNotes(deps, record, notesToSave);
 			break;
 		}
 // STEP 10: VERSION_CONFLICT (D8, D9): record telemetry 'version_conflict' { beatKind: 'close_meeting' } and reload; a stored outcome for beat.id -> ok replayed; reloaded activeBeat?.id !== beat.id (for example a help request moved the room into crisis) -> STALE_BEAT; otherwise keep the summary text, notesSaved and token, redo STEPs 8-9 on the reloaded record, at most deps.lease.maxCommitRetries times, then STATE_CHANGED. CLAIM_LOST -> BEAT_IN_PROGRESS with deps.lease.inProgressRetryAfterMs. DUPLICATE_ENTRY -> reload, ok replayed. Every failed exit while the token is held calls deps.meetings.releaseClaim(key, token) first and ignores its result.
@@ -141,4 +143,9 @@ function ok(version: number, replayed: boolean): Result<IntentValue, WorkflowErr
 
 function fail(code: WorkflowErrorCode, retryAfterMs: number | null): Result<never, WorkflowErrorCode> {
 	return { ok: false, error: { code, message: code, retryAfterMs } };
+}
+
+async function currentVersion(meetings: { loadMeeting: (id: MeetingRecord['id']) => Promise<Result<MeetingRecord, string>> }, record: MeetingRecord): Promise<number> {
+	const loaded = await meetings.loadMeeting(record.id);
+	return loaded.ok ? loaded.value.state.version : record.state.version;
 }

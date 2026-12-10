@@ -59,3 +59,42 @@ Result: all 50 findings are fixed in the comments. Three were fixed by choosing 
 | 50 | src/infrastructure/real/migrations/0001-initial-schema.sql | Low | 7 | The header lacks ALLOWED IMPORTS, FORBIDDEN IMPORTS, INPUTS and OUTPUTS, and the file has no numbered STEP comments. | Add the full header (writing "none" where a field does not apply) and STEP comments, or exempt SQL files explicitly in AGENTS. | Fixed. Migration has the full header and STEP comments. |
 
 Counts: Critical 5, High 14, Medium 20, Low 11. Total 50. Fixed 50.
+# Gate 3: translation reviews (2026-12-10)
+
+Each layer was reviewed blind by a fresh agent that did not write it: describe the code first, then compare to STEP comments, AGENTS.md and the contracts, then run its own scenarios against the fakes. Severity: Critical (safety or data loss), Major (wrong behaviour a person could hit), Minor (edge case or tidiness).
+
+## Domain (two reviewers: text helpers, meeting flow)
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| D1 | domain/safety-classifier.ts | Critical | Punctuation dodged crisis detection ("i want to kill... myself", "kill-myself", "dont" vs "don't"). | Fixed. Text and phrases both normalized: lowercase, apostrophes removed, other non-letters to spaces, whitespace collapsed. Contract comment on SafetyRule.phrase updated (BLUEPRINT 7.4). |
+| T2 | domain/introduction-composer.ts | Minor | `{name}` only filled before `{clean_time}`; phrase glued after final punctuation when the template had no clean-time token. | Fixed. Every `{name}` filled; a template without `{clean_time}` leaves clean time out. Content-validator should require the token if clean time must always be spoken (wiring task). |
+| T3 | domain/room-line-renderer.ts | Minor | greet_character with no subject left a raw token. | Fixed in part: renders an empty name, never a raw token. GAP: run-scripted-beat should return PLAN_INVALID when the subject slug is missing. |
+| T4 | domain/memory-note-filter.ts | Minor | Name check was a substring ("Al" rejected "always"). | Fixed. Whole-word match, multi-word names as a run. |
+| T5 | domain/transcript-context.ts | Minor | A person named like a character or the room label is indistinguishable in prompts. | Open. GAP: needs a config field naming the user speaker. |
+| T6 | domain memory context | Minor | Memory context still holds the greet line with the person's name; the filter backstops it. | Accepted. Filter rejects any note naming the person. |
+| T7 | domain/character-share-prompt.ts, application/run-character-beat.ts | Minor | Notes about other characters dropped after capping; caller marked all loaded notes as used. | Fixed. Filter to the speaker before the cap; only notes placed in the prompt are marked used. |
+| P1 | domain/plan-builder.ts (locked sequence) | Minor (owner) | parallel_story_or can choose a seat that leaves order[2] no respond_to; round-2 asker can be the person who just spoke (102 of 400 seeds). | Owner decision, added to BLUEPRINT 7.3. Behaviour follows the locked sequence as written. |
+
+## Fakes and tools
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| F1 | fakes/in-memory-meeting-store.ts | Minor | Accepted records, states and drafts Postgres would reject. | Fixed. New fakes/record-shape-check.ts applies the Postgres codec rules. |
+| F2 | fakes/in-memory-meeting-store.ts | Minor | Expansion with a missing parent accepted; malformed outcomes not caught. | Fixed. Missing parent fails like 23503; bad outcomes read back as CORRUPT_RECORD. |
+| F3 | fakes/in-memory-memory-store.ts | Minor | Bare 'visitor-' slug accepted. | Fixed. |
+| B4 | tools/check-boundaries.ts | Minor | Skipped .mts/.cts/.tsx/.js in domain and application. | Fixed. Also treats require() as an import. |
+| B5 | tools/check-boundaries.ts | Minor | Missed aliased Math.random / process.env / Date.now forms. | Fixed. |
+| B6 | tools/check-boundaries.ts | Minor | Regex literal text unchecked. | Fixed. Digits 2-9 and URLs in regex text flagged. |
+| B7 | tools/count-executable-lines.ts | Minor | Type lines counted apart from the ceiling. | Accepted as recorded decision. |
+| B8 | tools/check-boundaries.ts | Decision | Separators and protocol values (':', newline, space, quotes, 'on', 'room', expansion and crisis id pieces) flagged as literals. | Format-token allow-list added; template-literal contract types count as discriminators. These are structure, not copy or tunables. |
+
+## Application
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| A1 | application/close-meeting.ts STEP 6, save-meeting-memory.ts | Major | Memory notes stored before the final commit. Pressing help during close, then Stay, left notes behind, breaking "Stay saves no memory". Spec fault. | Fixed. Extraction and filter run before the commit (prepareMeetingNotes); notes stored only after the commit succeeds (storeMeetingNotes). Reviewer scenario now passes. |
+| A2 | advance-room, close-meeting, expand-share | Minor | A replay after another request committed returned the version from before that commit. | Fixed. Replay reloads and returns the current version. |
+| A3 | application/enter-crisis.ts STEP 8 | Minor | With maxCommitRetries 0, a racing double help press returned STATE_CHANGED instead of replaying. | Fixed. Reload and crisis check come before the retry limit. |
+
+Reviewer scenarios (persist before broadcast, failure table 0.5 for every AI code, races, stranger rule, crisis paths, prompts free of crisis text, telemetry free of user text) all pass after the fixes: domain smoke 2,600 checks, application smoke 112, reviewer scenarios 111.

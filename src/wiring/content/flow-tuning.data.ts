@@ -5,29 +5,147 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: the numeric parts of MeetingFlowConfig (plus newcomerCleanTimes), PauseConfig, QualityGateConfig, LimitsConfig, LeaseConfig, AiCallConfig, SeedHashConfig, ClientTuningConfig, StyleConfig.maxShareChars, PostgresAdapterConfig.defaultRetryAfterMs, and the defaults environment.ts applies to absent optional variables
-// STATUS: AUDITED
+// STATUS: TRANSLATED
 // NOTE: Slug assignments live in seat-assignments.data.ts. Ranges and cross-checks are enforced by tuning-validator.ts at boot.
+
+import type {
+	AiCallConfig,
+	ClientTuningConfig,
+	LeaseConfig,
+	LimitsConfig,
+	MeetingFlowConfig,
+	PauseConfig,
+	PostgresAdapterConfig,
+	QualityGateConfig,
+	SeedHashConfig,
+	StyleConfig
+} from '../../contracts/config';
 
 // STEP 1: MeetingFlowConfig values (v1):
 //   - roundSeatCount 6 (five non-chair core seats + one visitor); visitorSeatCount 1 (must equal roundSeatCount - 5; BLUEPRINT 7.3)
 //   - newcomerCleanTimes ['first_meeting', 'under_week', 'not_clean_now']
 //   - chanceScale 100; greetCharacterChancePer100 50; crosstalkChancePer100 40; actionLineChancePer100 30
 //   - meaningfulShareMinChars 24; hardQuestionMinMeaningfulShares 2
+export const flowTuning: Omit<MeetingFlowConfig, 'coreSlugs' | 'chairSlug' | 'readerSlug' | 'goodbyeSlug' | 'hardQuestionSlugs' | 'parallelStoryRules'> = {
+	visitorSeatCount: 1, // seats
+	roundSeatCount: 6, // seats
+	newcomerCleanTimes: ['first_meeting', 'under_week', 'not_clean_now'],
+	chanceScale: 100, // denominator of every ...ChancePer100 roll
+	greetCharacterChancePer100: 50, // chances in chanceScale
+	crosstalkChancePer100: 40, // chances in chanceScale
+	actionLineChancePer100: 30, // chances in chanceScale
+	meaningfulShareMinChars: 24, // characters after trim
+	hardQuestionMinMeaningfulShares: 2 // meaningful spoken shares
+};
 // STEP 2: PauseConfig (OPEN decision 5; provisional):
 //   - afterBeatMs for all nine BeatKinds (character_share, room_line, character_action, user_gate, topic_choice, crisis_support, crisis_choice, close_meeting, finished); gates and finished are 0
 //   - afterRoomLineMs overrides, e.g. moment_of_silence 3000
+// Room-line overrides follow the waits in the old meeting page's runFreshMeeting and handleIntroduceSelf.
+export const pauseTuning: PauseConfig = {
+	afterBeatMs: {
+		character_share: 1500, // ms
+		room_line: 1200, // ms
+		character_action: 1200, // ms
+		user_gate: 0, // ms (gate)
+		topic_choice: 0, // ms (gate)
+		crisis_support: 1500, // ms
+		crisis_choice: 0, // ms (gate)
+		close_meeting: 1000, // ms
+		finished: 0 // ms
+	},
+	afterRoomLineMs: {
+		empty_chair: 2000, // ms
+		moment_of_silence: 3000, // ms
+		reading_setup: 800, // ms
+		introductions_header: 800, // ms
+		greet_character: 600, // ms
+		room_settles: 1500, // ms
+		greet_user: 1200, // ms
+		newcomer_nod: 1200, // ms
+		keep_coming_back: 1500 // ms
+	}
+};
 // STEP 3: QualityGateConfig:
 //   - minAuthenticity 6; minVoiceConsistency 6 (LOCKED)
 //   - maxCandidatesPerBeat 2; rejectWhenModelFlagsTherapySpeak true; scoreMin 0; scoreMax 10
+export const qualityTuning: QualityGateConfig = {
+	minAuthenticity: 6, // score points, LOCKED by the owner 2026-10-23
+	minVoiceConsistency: 6, // score points, LOCKED by the owner 2026-10-23
+	maxCandidatesPerBeat: 2, // generations
+	rejectWhenModelFlagsTherapySpeak: true,
+	scoreMin: 0, // score points
+	scoreMax: 10 // score points
+};
 // STEP 4: LimitsConfig:
 //   - maxNameChars 40; maxMindChars 1000; maxShareInputChars 2000
 //   - contextEntryCount, maxNotesPerViewer, maxNotesInPrompt, maxNoteChars, verbatimRunWords (>= 2), maxNotesPerMeeting: provisional values set at Gate 3 within config.ts ranges
+export const limitsTuning: LimitsConfig = {
+	maxNameChars: 40, // characters
+	maxMindChars: 1000, // characters
+	maxShareInputChars: 2000, // characters
+	contextEntryCount: 12, // transcript entries (provisional)
+	maxNotesPerViewer: 50, // notes (provisional)
+	maxNotesInPrompt: 5, // notes (provisional)
+	maxNoteChars: 200, // characters (provisional)
+	verbatimRunWords: 5, // consecutive words (provisional)
+	maxNotesPerMeeting: 5 // notes (provisional)
+};
 // STEP 5: LeaseConfig:
 //   - leaseMs 100000 (BLUEPRINT 7.3 item 9); aiCallsPerCandidate 2 (generate + score); leaseMarginMs 10000; so 2 x 2 x 20000 + 10000 = 90000 < leaseMs
 //   - inProgressRetryAfterMs (provisional); maxCommitRetries 1
+export const leaseTuning: LeaseConfig = {
+	leaseMs: 100000, // ms
+	inProgressRetryAfterMs: 3000, // ms (provisional)
+	maxCommitRetries: 1, // retries
+	aiCallsPerCandidate: 2, // model calls
+	leaseMarginMs: 10000 // ms
+};
 // STEP 6: AiCallConfig.perPurpose: maxOutputTokens and temperature for character_share, quality_score, close_summary, memory_extraction, expansion.
+// Provisional: the old app set no token caps or temperatures. Caps leave room for a reasoning model's hidden tokens.
+export const aiCallTuning: AiCallConfig = {
+	perPurpose: {
+		character_share: { maxOutputTokens: 800, temperature: 0.9 }, // tokens, temperature
+		quality_score: { maxOutputTokens: 400, temperature: 0.1 }, // tokens, temperature
+		close_summary: { maxOutputTokens: 600, temperature: 0.7 }, // tokens, temperature
+		memory_extraction: { maxOutputTokens: 800, temperature: 0.3 }, // tokens, temperature
+		expansion: { maxOutputTokens: 1200, temperature: 0.9 } // tokens, temperature
+	}
+};
 // STEP 7: SeedHashConfig: offsetBasis 2166136261; prime 16777619 (FNV-1a 32-bit).
+export const seedHashTuning: SeedHashConfig = {
+	offsetBasis: 2166136261, // unsigned 32-bit FNV-1a offset basis
+	prime: 16777619 // unsigned 32-bit FNV-1a prime
+};
 // STEP 8: StyleConfig.maxShareChars (provisional at Gate 3).
+// Sized for an expansion (the longest generated text, also style-checked); an ordinary share runs far shorter.
+export const styleTuning: Pick<StyleConfig, 'maxShareChars'> = {
+	maxShareChars: 1600 // characters (provisional)
+};
 // STEP 9: ClientTuningConfig: maxPauseMs, maxRetryAfterMs, maxIntentBodyBytes (> 4 x maxShareInputChars), maxAutoRetries (provisional); reducedMotionMaxPauseMs 300; defaultRetryAfterMs 2000.
+export const clientTuning: ClientTuningConfig = {
+	maxPauseMs: 5000, // ms (provisional; above the longest configured pause, 3000)
+	maxRetryAfterMs: 30000, // ms (provisional)
+	maxIntentBodyBytes: 16384, // bytes (provisional; > 4 x 2000 = 8000)
+	maxAutoRetries: 3, // retries (provisional)
+	reducedMotionMaxPauseMs: 300, // ms
+	defaultRetryAfterMs: 2000 // ms
+};
 // STEP 10: Adapter values: PostgresAdapterConfig.defaultRetryAfterMs 1000 (never 0). Optional-env defaults read by environment.ts: xaiTimeoutMs 20000, xaiDefaultRetryAfterMs 5000, dbStatementTimeoutMs 5000, identityCookieName 'fourteenth_viewer', identityMaxAgeSeconds 31536000 (one year).
+export const postgresTuning: Pick<PostgresAdapterConfig, 'defaultRetryAfterMs'> = {
+	defaultRetryAfterMs: 1000 // ms, never 0
+};
+/** Defaults environment.ts applies when an optional variable is absent (never when it is malformed). */
+export const environmentDefaults: {
+	readonly xaiTimeoutMs: number;
+	readonly xaiDefaultRetryAfterMs: number;
+	readonly dbStatementTimeoutMs: number;
+	readonly identityCookieName: string;
+	readonly identityMaxAgeSeconds: number;
+} = {
+	xaiTimeoutMs: 20000, // ms
+	xaiDefaultRetryAfterMs: 5000, // ms
+	dbStatementTimeoutMs: 5000, // ms
+	identityCookieName: 'fourteenth_viewer',
+	identityMaxAgeSeconds: 31536000 // seconds (one year)
+};
 // STEP 11: Every number here carries a unit comment at Gate 3; nothing in domain or application repeats any of them.

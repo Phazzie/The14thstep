@@ -66,12 +66,12 @@ export async function advanceRoom(
 	if (beat.kind === 'crisis_support') return runCrisisBeat(deps, record, beat, broadcast);
 	if (beat.kind === 'close_meeting') return closeMeeting(deps, record, beat, broadcast);
 	if (beat.kind === 'finished') return fail('STATE_INVALID', null);
-// STEP 4: character_share -> runCharacterBeat(deps, record, beat, now). It owns the claim, the model calls and the gate. replayed true -> return ok({ version: state.version, replayed: true }) and commit nothing. Its BEAT_IN_PROGRESS, BEAT_RETRYABLE, PLAN_INVALID and SERVICE_UNAVAILABLE pass through unchanged with retryAfterMs. Otherwise keep { outcome, draftEntries, claimToken, usedNoteIds }.
+// STEP 4: character_share -> runCharacterBeat(deps, record, beat, now). It owns the claim, the model calls and the gate. replayed true -> return ok({ version: state.version, replayed: true }) and commit nothing. Its BEAT_IN_PROGRESS, BEAT_RETRYABLE, PLAN_INVALID and SERVICE_UNAVAILABLE pass through unchanged with retryAfterMs. Otherwise keep { outcome, draftEntries, claimToken, usedNoteIds }. A replay reloads the meeting first and returns the reloaded version (the record in hand may predate the commit that stored the outcome); if that reload fails it returns the version in hand. (Changed 2026-12-10, AUDIT Gate 3 A2)
 	let run: BeatRun;
 	if (beat.kind === 'character_share') {
 		const character = await runCharacterBeat(deps, record, beat, now);
 		if (!character.ok) return character;
-		if (character.value.replayed) return ok(record.state.version, true);
+		if (character.value.replayed) return ok(await currentVersion(deps.meetings, record), true);
 		run = character.value;
 	} else {
 // STEP 5: room_line | character_action -> runScriptedBeat(deps, record, beat, now) for { outcome, draftEntries }; these beats never claim.
@@ -213,4 +213,9 @@ function ok(version: number, replayed: boolean): Result<IntentValue, WorkflowErr
 
 function fail(code: WorkflowErrorCode, retryAfterMs: number | null): Result<never, WorkflowErrorCode> {
 	return { ok: false, error: { code, message: code, retryAfterMs } };
+}
+
+async function currentVersion(meetings: { loadMeeting: (id: MeetingRecord['id']) => Promise<Result<MeetingRecord, string>> }, record: MeetingRecord): Promise<number> {
+	const loaded = await meetings.loadMeeting(record.id);
+	return loaded.ok ? loaded.value.state.version : record.state.version;
 }

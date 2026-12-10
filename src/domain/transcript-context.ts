@@ -38,6 +38,7 @@ export function formatContext(
 			case 'character':
 				return characterName(entry.speaker.slug, roster, catalog);
 			case 'user':
+				// GAP: when userDisplayName equals (case-insensitively) a seated character's name or roomLabel, the person's lines share that label; PromptCopyConfig needs a user-speaker label field (none exists in src/contracts/config.ts) to disambiguate. Behaviour left as STEP 5 states (AUDIT Gate 3 T5).
 				return userDisplayName;
 			case 'room':
 				return roomLabel;

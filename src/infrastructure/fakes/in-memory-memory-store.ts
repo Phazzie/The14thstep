@@ -41,8 +41,10 @@ function isPositiveInteger(value: unknown): boolean {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
+/** A CoreCharacterSlug, or 'visitor-' followed by at least one more character (postgres-state-codec ENUMS). */
 function isCharacterSlug(value: unknown): boolean {
-	return typeof value === 'string' && ((CORE_SLUGS as readonly string[]).includes(value) || value.startsWith(VISITOR_PREFIX));
+	return typeof value === 'string'
+		&& ((CORE_SLUGS as readonly string[]).includes(value) || (value.startsWith(VISITOR_PREFIX) && value.length > VISITOR_PREFIX.length));
 }
 
 /** The shape decodeNoteRow enforces in postgres-row-codec.ts. */
@@ -165,6 +167,8 @@ export class InMemoryMemoryStore implements MemoryStoreSeam, FakeMemoryStoreCont
 // STEP 2: If ownerId or meetingId is malformed, or any note.ownerId !== ownerId or note.meetingId !== meetingId, or any note fails the shape
 //         decodeNoteRow enforces (schemaVersion 1, id UUID v4, kind theme|callback, text.length >= 1, timesUsed integer >= 0),
 //         return CORRUPT_RECORD and write nothing.
+//         The shape is all of decodeNoteRow STEP 1: also createdAt > 0, lastUsedAt > 0 or null, and aboutSlug null or a CharacterSlug,
+//         where a bare 'visitor-' is not one. (Changed 2026-12-10, AUDIT Gate 3 F3)
 		// decodeNoteRow also requires createdAt > 0, lastUsedAt > 0 or null and aboutSlug a CharacterSlug or null; hasNoteShape checks those too.
 		if (!isUuid(ownerId) || !isUuid(meetingId)) {
 			return fail('CORRUPT_RECORD', 'ownerId or meetingId is not a UUID v4');

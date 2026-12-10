@@ -6,9 +6,11 @@
 // INPUTS: deps: Pick<WorkflowDeps, 'memory' | 'ai' | 'random' | 'catalog' | 'promptCopy' | 'limits' | 'aiCalls' | 'intakeOptions'>; record: MeetingRecord (the meeting being closed); entries: readonly TranscriptEntry[] (its whole transcript, already loaded by close-meeting); now: EpochMs
 // OUTPUTS: Promise<Result<{ notesSaved: number; notesRejected: number }, WorkflowErrorCode>>; never fails the caller: every problem returns ok({ notesSaved: 0, notesRejected }) (both integers >= 0)
 // STATUS: TRANSLATED
-// NOTE: Called only by close-meeting.ts, before its final commit (D19). The Stay close never calls it.
+// NOTE: Called only by close-meeting.ts (D19): prepareMeetingNotes before its final commit, storeMeetingNotes only after that commit succeeds, so a close that never commits (help pressed during close, then Stay) stores nothing. The Stay close never calls it. (Changed 2026-12-10, AUDIT Gate 3 A1)
 
 // SIGNATURE: saveMeetingMemory(deps, record, entries, now) -> Promise<Result<{ notesSaved: number; notesRejected: number }, WorkflowErrorCode>>
+// SIGNATURE: prepareMeetingNotes(deps, record, entries, now) -> Promise<Result<{ notes: MemoryNote[]; notesRejected: number }, WorkflowErrorCode>> (STEPs 1-7)
+// SIGNATURE: storeMeetingNotes(deps, record, notes) -> Promise<number> (STEP 8: notes stored; 0 on any problem)
 
 import type { WorkflowDeps } from '../contracts/workflows';
 import type { MeetingRecord } from '../contracts/meeting';
@@ -27,14 +29,30 @@ export interface SavedMemory {
 	notesRejected: number;
 }
 
+export interface PreparedNotes {
+	notes: MemoryNote[];
+	notesRejected: number;
+}
+
 export async function saveMeetingMemory(
 	deps: SaveMemoryDeps,
 	record: MeetingRecord,
 	entries: readonly TranscriptEntry[],
 	now: EpochMs
 ): Promise<Result<SavedMemory, WorkflowErrorCode>> {
+	const prepared = await prepareMeetingNotes(deps, record, entries, now);
+	if (!prepared.ok) return saved(0, 0);
+	return saved(await storeMeetingNotes(deps, record, prepared.value.notes), prepared.value.notesRejected);
+}
+
+export async function prepareMeetingNotes(
+	deps: SaveMemoryDeps,
+	record: MeetingRecord,
+	entries: readonly TranscriptEntry[],
+	now: EpochMs
+): Promise<Result<PreparedNotes, WorkflowErrorCode>> {
 // STEP 1: Memory off: if deps.limits.maxNotesPerViewer is 0 or deps.limits.maxNotesPerMeeting is 0, return ok({ notesSaved: 0, notesRejected: 0 }) with no model call and no storage call.
-	if (deps.limits.maxNotesPerViewer === 0 || deps.limits.maxNotesPerMeeting === 0) return saved(0, 0);
+	if (deps.limits.maxNotesPerViewer === 0 || deps.limits.maxNotesPerMeeting === 0) return prepared([], 0);
 // STEP 2: Character context (D19): character and room lines only, no user lines, every crisisFlagged entry dropped, room lines labelled deps.promptCopy.roomSpeakerLabel. characterLines = transcript-context.formatContext(entries, record.roster, deps.catalog, record.intake.displayName, { maxEntries: null, includeUserLines: false }, deps.promptCopy.roomSpeakerLabel); it drops crisisFlagged entries itself. The person's own words never enter this prompt.
 	const characterLines = formatContext(
 		entries, record.roster, deps.catalog, record.intake.displayName, { maxEntries: null, includeUserLines: false }, deps.promptCopy.roomSpeakerLabel
@@ -49,7 +67,7 @@ export async function saveMeetingMemory(
 	const request = buildMemoryExtractionPrompt({ characterLines, userThemeHints, seatedSlugs }, deps.promptCopy, deps.aiCalls, deps.limits);
 // STEP 5: Call deps.ai.extractNotes(request). Any AI error -> return ok({ notesSaved: 0, notesRejected: 0 }); the close goes on.
 	const extracted = await deps.ai.extractNotes(request);
-	if (!extracted.ok) return saved(0, 0);
+	if (!extracted.ok) return prepared([], 0);
 	const drafts = extracted.value;
 // STEP 6: Filter with memory-note-filter.filterNotes(drafts, userTexts, record.intake, seatedSlugs, deps.limits), where userTexts = the text of every 'user_share' entry in entries (crisis-flagged ones included, so the filter is never weaker). notesRejected = drafts.length - accepted.length. Rejected text is never logged or stored.
 	const userTexts = entries.filter((entry) => entry.kind === 'user_share').map((entry) => entry.text);
@@ -59,17 +77,25 @@ export async function saveMeetingMemory(
 	const notes: MemoryNote[] = [];
 	for (const draft of accepted) {
 		const id = deps.random.newId();
-		if (!id.ok) return saved(0, notesRejected);
+		if (!id.ok) return prepared([], notesRejected);
 		notes.push({
 			schemaVersion: 1, id: id.value, ownerId: record.ownerId, meetingId: record.id, kind: draft.kind, aboutSlug: draft.aboutSlug,
 			text: draft.text, createdAt: now, timesUsed: 0, lastUsedAt: null
 		});
 	}
-// STEP 8: When no note was accepted return ok({ notesSaved: 0, notesRejected }) without a storage call. Otherwise call deps.memory.saveMeetingNotes(record.ownerId, record.id, notes); it is idempotent per (ownerId, meetingId), so a retried close returns the stored count. Any storage error -> notesSaved 0.
-	if (notes.length === 0) return saved(0, notesRejected);
-	const stored = await deps.memory.saveMeetingNotes(record.ownerId, record.id, notes);
+	return prepared(notes, notesRejected);
+}
+
+export async function storeMeetingNotes(deps: SaveMemoryDeps, record: MeetingRecord, notes: readonly MemoryNote[]): Promise<number> {
+// STEP 8: When no note was accepted return ok({ notesSaved: 0, notesRejected }) without a storage call. Otherwise call deps.memory.saveMeetingNotes(record.ownerId, record.id, notes); it is idempotent per (ownerId, meetingId), so a retried close returns the stored count. Any storage error -> notesSaved 0. This step is storeMeetingNotes, run by close-meeting only after its final commit succeeds. (Changed 2026-12-10, AUDIT Gate 3 A1)
+	if (notes.length === 0) return 0;
+	const stored = await deps.memory.saveMeetingNotes(record.ownerId, record.id, [...notes]);
 // STEP 9: Return ok({ notesSaved, notesRejected }).
-	return saved(stored.ok ? stored.value : 0, notesRejected);
+	return stored.ok ? stored.value : 0;
+}
+
+function prepared(notes: MemoryNote[], notesRejected: number): Result<PreparedNotes, WorkflowErrorCode> {
+	return { ok: true, value: { notes, notesRejected } };
 }
 
 function saved(notesSaved: number, notesRejected: number): Result<SavedMemory, WorkflowErrorCode> {

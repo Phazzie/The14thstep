@@ -398,6 +398,10 @@ Contracts change only through a note here and the owner's go; all five agents re
     so all six non-chair seats speak once across the three rounds and the meeting keeps its length. The alternative is two
     visitors with longer rounds.
 
+11. Locked sequence edge (AUDIT Gate 3 P1): the parallel_story_or beat can choose a seat that leaves the third speaker with
+    no respond_to, and the round-two asker can be the person who just spoke (about one plan in four). The build follows the
+    locked sequence as written; changing it is the owner's call.
+
 ### 7.4 Contract change log
 
 - 2026-11-05: Added `IntakeOptionsConfig`, `SeedHashConfig` (config.ts) and `WorkflowDeps` (workflows.ts) during Gate 2,
@@ -434,3 +438,9 @@ Contracts change only through a note here and the owner's go; all five agents re
     `FakeMemoryStoreControls`; transcript.ts `interaction` on entries (expansions are scored against their parent's);
     intake.ts issue code `INVALID_CHARACTERS`; config.ts v1 seats = one visitor, roundSeatCount 6; meeting.ts
     lastNonChairSpeaker frozen during closing; safety.ts Stay sets cursor to plan.length.
+- 2026-12-10 (Gate 3 translation):
+  - config.ts: SafetyRule.phrase comment now says phrases and user text are both normalized before substring matching
+    (lowercase, apostrophes removed, other non-letters to spaces, whitespace collapsed). AUDIT Gate 3 D1.
+  - No type changes. New exports outside contracts: domain/beat-id.ts `ROOM_SUBJECT`, `roomLineSubject`;
+    domain/character-share-prompt.ts `notesForSpeaker`, `selectPromptNotes`; application/save-meeting-memory.ts
+    `prepareMeetingNotes`, `storeMeetingNotes`; fake-only src/infrastructure/fakes/record-shape-check.ts.

@@ -25,6 +25,7 @@ export function filterNotes(
 	const userWordLists = userTexts.map(words);
 	const mindWords = words(intake.mindText);
 	const lowerName = intake.displayName.toLowerCase();
+	const nameWords = nameParts(words(intake.displayName));
 	const accepted: DraftNote[] = [];
 	for (const draft of drafts) {
 
@@ -37,10 +38,10 @@ export function filterNotes(
 // STEP 3: Tokenize the note and every user text into lowercase word lists (letters, digits, apostrophes). Reject the note if it shares any run of limits.verbatimRunWords consecutive words with any user text. Crisis-flagged shares are checked too: they never reach the prompt, but the filter still guards against them.
 		const noteWords = words(text);
 		if (userWordLists.some((userWords) => sharesRun(noteWords, userWords, limits.verbatimRunWords))) continue;
-// STEP 4: Reject if intake.mindText is non-empty and the note shares a verbatimRunWords run with it. Reject if the note contains intake.displayName, compared case-insensitively (the room remembers themes, not identities).
+// STEP 4: Reject if intake.mindText is non-empty and the note shares a verbatimRunWords run with it. Reject if the note contains intake.displayName, compared case-insensitively (the room remembers themes, not identities). (Changed 2026-12-10, AUDIT Gate 3 T4) The name is matched as whole words: the name's words, split also at apostrophes, must appear as a consecutive run of the note's words split the same way (so 'Al' rejects "Al's" but not 'always'). A name with no letters or digits falls back to the plain case-insensitive substring check.
 		// A mind text shorter than verbatimRunWords is checked whole (contracts/memory.ts: a note never contains it).
 		if (mindWords.length > 0 && sharesRun(noteWords, mindWords, Math.min(limits.verbatimRunWords, mindWords.length))) continue;
-		if (lowerName.length > 0 && text.toLowerCase().includes(lowerName)) continue;
+		if (nameWords.length > 0 ? sharesRun(nameParts(noteWords), nameWords, nameWords.length) : lowerName.length > 0 && text.toLowerCase().includes(lowerName)) continue;
 // STEP 5: Reject exact or case-insensitive duplicates of an earlier accepted note.
 		const lowerText = text.toLowerCase();
 		if (accepted.some((note) => note.text.toLowerCase() === lowerText)) continue;
@@ -53,6 +54,11 @@ export function filterNotes(
 /** Lowercase word list: letters, digits and apostrophes (curly apostrophes folded to straight). */
 function words(text: string): readonly string[] {
 	return text.toLowerCase().replace(/[‘’‛′`´]/gu, "'").match(/[\p{L}\p{N}']+/gu) ?? [];
+}
+
+/** Word list split again at apostrophes, so a possessive ("al's") still yields the bare name word. */
+function nameParts(list: readonly string[]): readonly string[] {
+	return list.flatMap((word) => word.split(/'/u)).filter((part) => part.length > 0);
 }
 
 /** True when note and source share `run` consecutive words. A run below 1 never matches. */

@@ -57,14 +57,14 @@ export async function expandShare(
 	const parent = loadedParent.value;
 	if (parent.kind !== 'character_share' || parent.speaker.kind !== 'character') return fail('EXPANSION_NOT_ALLOWED', null);
 	const slug = parent.speaker.slug;
-// STEP 3: Read now = deps.clock.now(). key = { meetingId: record.id, beatId: beat-id.expansionClaimId(parent.id) }; no other file formats this id. Claim with beat-claim-guard.claimSlowBeat(deps, key, now): 'completed' -> ok replayed (one expansion per entry, ever); 'in_progress' -> BEAT_IN_PROGRESS with its retryAfterMs; 'claimed' -> keep the token.
+// STEP 3: Read now = deps.clock.now(). key = { meetingId: record.id, beatId: beat-id.expansionClaimId(parent.id) }; no other file formats this id. Claim with beat-claim-guard.claimSlowBeat(deps, key, now): 'completed' -> ok replayed (one expansion per entry, ever); 'in_progress' -> BEAT_IN_PROGRESS with its retryAfterMs; 'claimed' -> keep the token. A replay reloads the meeting first and returns the reloaded version (the record in hand may predate the commit that stored the outcome); if that reload fails it returns the version in hand. (Changed 2026-12-10, AUDIT Gate 3 A2)
 	const clock = deps.clock.now();
 	if (!clock.ok) return fail('SERVICE_UNAVAILABLE', null);
 	const now = clock.value;
 	const key: ClaimKey = { meetingId: record.id, beatId: expansionClaimId(parent.id) };
 	const claim = await claimSlowBeat(deps, key, now);
 	if (!claim.ok) return claim;
-	if (claim.value.status === 'completed') return ok(record.state.version, true);
+	if (claim.value.status === 'completed') return ok(await currentVersion(deps.meetings, record), true);
 	if (claim.value.status === 'in_progress') return fail('BEAT_IN_PROGRESS', claim.value.retryAfterMs);
 	const token = claim.value.token;
 	const release = async (code: WorkflowErrorCode, retryAfterMs: number | null): Promise<Result<never, WorkflowErrorCode>> => {
@@ -196,4 +196,9 @@ function ok(version: number, replayed: boolean): Result<IntentValue, WorkflowErr
 
 function fail(code: WorkflowErrorCode, retryAfterMs: number | null): Result<never, WorkflowErrorCode> {
 	return { ok: false, error: { code, message: code, retryAfterMs } };
+}
+
+async function currentVersion(meetings: { loadMeeting: (id: MeetingRecord['id']) => Promise<Result<MeetingRecord, string>> }, record: MeetingRecord): Promise<number> {
+	const loaded = await meetings.loadMeeting(record.id);
+	return loaded.ok ? loaded.value.state.version : record.state.version;
 }

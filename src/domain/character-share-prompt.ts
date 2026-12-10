@@ -10,7 +10,7 @@
 // SIGNATURE: buildCharacterSharePrompt(input: { profile; interaction; contextLines; intake; intakeSafetyLevel; topic; notes; heavyAckEntryText; answeredShareText }, promptCopy: PromptCopyConfig, aiCalls: AiCallConfig, roomCopy: RoomCopyConfig, intakeOptions: IntakeOptionsConfig): PromptRequest
 
 import type { PromptRequest } from '../contracts/prompt';
-import type { CharacterProfile } from '../contracts/character';
+import type { CharacterProfile, CharacterSlug } from '../contracts/character';
 import type { Interaction } from '../contracts/beat';
 import type { UserIntake } from '../contracts/intake';
 import type { SafetyLevel } from '../contracts/safety';
@@ -61,8 +61,8 @@ export function buildCharacterSharePrompt(
 	// Crisis text never arrives here: the caller never passes a crisis-classified share.
 // STEP 7: Section 'topic': the chosen topic, or omitted while topic is null.
 	const topic: readonly string[] = input.topic === null ? [] : [input.topic];
-// STEP 8: Section 'memory': each note's text as a callback line; only notes whose aboutSlug is null or equals profile.slug. No notes -> omitted.
-	const memory = input.notes.filter((note) => note.aboutSlug === null || note.aboutSlug === profile.slug).map((note) => note.text);
+// STEP 8: Section 'memory': each note's text as a callback line; only notes whose aboutSlug is null or equals profile.slug. No notes -> omitted. (Changed 2026-12-10, AUDIT Gate 3 T7) The slug filter is the exported pure helper notesForSpeaker; the caller selects its notes with selectPromptNotes (that filter first, then the maxNotesInPrompt cap) and marks exactly those ids used, so every note it marks is placed here.
+	const memory = notesForSpeaker(input.notes, profile.slug).map((note) => note.text);
 // STEP 9: Section 'instruction': promptCopy.interactionInstructions[interaction]. Section 'style': promptCopy.styleGuardrails then promptCopy.editorialChecks.
 	const instruction = promptCopy.interactionInstructions[interaction];
 	const style = [...promptCopy.styleGuardrails, ...promptCopy.editorialChecks];
@@ -91,4 +91,14 @@ export function buildCharacterSharePrompt(
 	const call = aiCalls.perPurpose.character_share;
 // STEP 14: Return the PromptRequest. Pure; cannot fail.
 	return { purpose: 'character_share', system, user, maxOutputTokens: call.maxOutputTokens, temperature: call.temperature };
+}
+
+/** STEP 8 filter: the notes this speaker may see (room-wide themes and its own callbacks), in the given order. Pure. */
+export function notesForSpeaker(notes: readonly MemoryNote[], slug: CharacterSlug): readonly MemoryNote[] {
+	return notes.filter((note) => note.aboutSlug === null || note.aboutSlug === slug);
+}
+
+/** STEP 8 selection for the caller: filter to the speaker first, then keep the first maxNotesInPrompt (a value below 1 keeps none). Pure. */
+export function selectPromptNotes(notes: readonly MemoryNote[], slug: CharacterSlug, maxNotesInPrompt: number): readonly MemoryNote[] {
+	return notesForSpeaker(notes, slug).slice(0, Math.max(0, maxNotesInPrompt));
 }

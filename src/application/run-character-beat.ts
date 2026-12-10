@@ -21,7 +21,7 @@ import type { EpochMs, LeaseToken, NoteId } from '../contracts/ids';
 import type { Result } from '../contracts/result';
 import type { AiErrorCode, WorkflowErrorCode } from '../contracts/errors';
 import { formatContext } from '../domain/transcript-context';
-import { buildCharacterSharePrompt } from '../domain/character-share-prompt';
+import { buildCharacterSharePrompt, selectPromptNotes } from '../domain/character-share-prompt';
 import { buildQualityScorePrompt } from '../domain/quality-score-prompt';
 import { checkStyle } from '../domain/style-checker';
 import { judgeShare } from '../domain/quality-gate';
@@ -83,9 +83,10 @@ export async function runCharacterBeat(
 	);
 // STEP 5: The share this beat answers (D18), taken from the loaded entries: interaction 'heavy_ack' -> the entry with id state.pendingHeavyAck.entryId; 'reflect_back' | 'hard_question' | 'question' -> the entry named by the last GateOutcomeFact with meaningful true; any other interaction -> none. A missing or crisisFlagged entry gives null; crisis text never reaches a prompt.
 	const answered = answeredShareText(record, beat, entries);
-// STEP 6: Memory: notes = loadMemoryContext(deps, record.ownerId) (at most limits.maxNotesInPrompt; a failure means no memory section, never a failed beat). usedNoteIds = their ids.
-	const memory = await loadMemoryContext(deps, record.ownerId);
-	const notes = memory.ok ? memory.value : [];
+// STEP 6: Memory: notes = loadMemoryContext(deps, record.ownerId) (at most limits.maxNotesInPrompt; a failure means no memory section, never a failed beat). usedNoteIds = their ids. (Changed 2026-12-10, AUDIT Gate 3 T7) Filter before the cap: when limits.maxNotesInPrompt > 0, load the viewer's notes through loadMemoryContext with its prompt cap widened to limits.maxNotesPerViewer, then notes = character-share-prompt.selectPromptNotes(loaded, profile.slug, limits.maxNotesInPrompt) (aboutSlug null or this speaker, then capped). usedNoteIds = the ids of exactly those notes, which are exactly the notes the builder places in the prompt.
+	const widened = { memory: deps.memory, limits: { ...deps.limits, maxNotesInPrompt: deps.limits.maxNotesPerViewer } };
+	const memory = deps.limits.maxNotesInPrompt > 0 ? await loadMemoryContext(widened, record.ownerId) : null;
+	const notes = memory !== null && memory.ok ? selectPromptNotes(memory.value, profile.slug, deps.limits.maxNotesInPrompt) : [];
 	const usedNoteIds = notes.map((note) => note.id);
 // STEP 7: Intake for the prompt (D12): pass record.intake with intakeSafetyLevel = state.intakeSafetyLevel; the builder leaves mindText out unless the level is 'normal', so heavy or crisis intake text never reaches a model.
 	const intakeSafetyLevel = state.intakeSafetyLevel;

@@ -60,11 +60,10 @@ export async function enterCrisis(
 			version = committed.value.state.version;
 			break;
 		}
-// STEP 8: VERSION_CONFLICT: record telemetry 'version_conflict' { beatKind: 'crisis_support' }, reload with deps.meetings.loadMeeting and re-run from STEP 2 (a reloaded crisis.active true -> ok replayed), at most deps.lease.maxCommitRetries times, then STATE_CHANGED. Other commit errors return as commit-then-broadcast mapped them.
+// STEP 8: VERSION_CONFLICT: record telemetry 'version_conflict' { beatKind: 'crisis_support' }, reload with deps.meetings.loadMeeting and re-run from STEP 2 (a reloaded crisis.active true -> ok replayed), at most deps.lease.maxCommitRetries times, then STATE_CHANGED. Other commit errors return as commit-then-broadcast mapped them. The reload and the crisis.active check come before the retry limit, so a racing double press replays even when maxCommitRetries is 0. (Changed 2026-12-10, AUDIT Gate 3 A3)
 		const { code, retryAfterMs } = committed.error;
 		if (code !== 'VERSION_CONFLICT') return fail(code === 'CLAIM_LOST' || code === 'DUPLICATE_ENTRY' ? 'SERVICE_UNAVAILABLE' : code, retryAfterMs);
 		await deps.telemetry.record({ name: 'version_conflict', at: now, meetingId: record.id, fields: { beatKind: support.kind } });
-		if (attempt >= deps.lease.maxCommitRetries) return fail('STATE_CHANGED', null);
 		const reloaded = await deps.meetings.loadMeeting(record.id);
 		if (!reloaded.ok) {
 			const transient = reloaded.error.code === 'STORAGE_TIMEOUT' || reloaded.error.code === 'STORAGE_UNAVAILABLE';
@@ -72,6 +71,7 @@ export async function enterCrisis(
 			return transient ? fail('BEAT_RETRYABLE', reloaded.error.retryAfterMs) : fail('SERVICE_UNAVAILABLE', null);
 		}
 		if (reloaded.value.state.crisis.active) return ok(reloaded.value.state.version, true);
+		if (attempt >= deps.lease.maxCommitRetries) return fail('STATE_CHANGED', null);
 		current = reloaded.value;
 	}
 // STEP 9: Telemetry 'crisis_entered' { source: 'help_request', ruleCount: 0, ruleIds: '' } with at = now. Return ok({ version: committed.state.version, replayed: false }).
