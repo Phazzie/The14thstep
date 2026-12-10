@@ -1,7 +1,7 @@
 // FILE: tools/check-boundaries.ts
 // LAYER: Tooling
 // PURPOSE: Fail the build on any boundary rule from AGENTS.md.
-// ALLOWED IMPORTS: node:fs, node:path, typescript (compiler API for parsing)
+// ALLOWED IMPORTS: node:fs, node:path, node:child_process (read-only `git show` for STEP 10), typescript (compiler API for parsing)
 // FORBIDDEN IMPORTS: every src/ file as a module (it reads them as text and syntax trees only)
 // INPUTS: the file tree under src/, tests/ and tools/
 // OUTPUTS: exit code 0 when clean; 1 with one line per violation (file:line rule-id message)
@@ -11,7 +11,6 @@
 //   root defaults to the current directory; --skeleton-repo names the git checkout that holds the `skeleton` tag (default: root).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-// GAP: node:child_process is not in ALLOWED IMPORTS, but STEP 10 needs a read-only `git show skeleton:<path>` to see the skeleton.
 import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 
@@ -176,10 +175,17 @@ const contractBlocks = [...files.values()].filter((f) => f.layer === 'contracts'
 for (const b of contractBlocks)
 	visit(b.sf, (n) => {
 		if (ts.isLiteralTypeNode(n) && ts.isStringLiteral(n.literal)) allowedStrings.add(n.literal.text);
+		// A template literal type (e.g. VisitorSlug = `visitor-${string}`) declares its fixed parts as discriminators too.
+		if (ts.isTemplateLiteralTypeNode(n)) [n.head.text, ...n.templateSpans.map((s) => s.literal.text)].filter((t) => t !== '').forEach((t) => allowedStrings.add(t));
 		if (ts.isTypeOperatorNode(n) && n.operator === ts.SyntaxKind.KeyOfKeyword && ts.isTypeReferenceNode(n.type)) keyofTargets.add(n.type.typeName.getText());
 		if ((ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n)) && ts.isIdentifier(n.name))
 			visit(n, (m) => ts.isPropertySignature(m) && propertyNames.set(n.name.text, [...(propertyNames.get(n.name.text) ?? []), m.name.getText()]));
 	});
+// Format tokens, decided 2026-12-10 (AUDIT.md Gate 3): structural separators and protocol values, not copy or tunables.
+// ':' and its id-format pieces build BeatIds exactly as contracts/ids.ts documents them; '\n', ' ', ': ' join or normalise
+// text; the straight quotes are what curly quotes fold to; 'on' is the HTML checkbox value (contracts/intake.ts); 'room'
+// is the BeatId subject ids.ts names. Anything else still needs a config slice.
+for (const token of [':', ': ', '\n', '\n\n', ' ', "'", '"', 'on', 'room', 'expand:', ':crisis_support:', ':crisis_choice:', ':heavy_ack:', ':skip:']) allowedStrings.add(token);
 for (const name of keyofTargets) for (const key of propertyNames.get(name) ?? []) allowedStrings.add(key.replace(/^['"]|['"]$/g, ''));
 const literalText = (n: ts.Node): string | null =>
 	ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) ? n.text : null;

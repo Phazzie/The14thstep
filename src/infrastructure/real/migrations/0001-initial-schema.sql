@@ -1,6 +1,6 @@
 -- FILE: src/infrastructure/real/migrations/0001-initial-schema.sql
 -- LAYER: 3 - Infrastructure (Real)
--- PURPOSE: Describe the first database schema the Postgres adapters read and write.
+-- PURPOSE: Describe the first database schema the Postgres adapters use.
 -- ALLOWED IMPORTS: none (SQL has no imports)
 -- FORBIDDEN IMPORTS: none (SQL has no imports)
 -- INPUTS: none (run once against an empty database by the migration runner; no parameters)
