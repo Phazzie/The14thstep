@@ -11,6 +11,9 @@
 // RULE: Every contract field is required. A missing or malformed column or field = CORRUPT_RECORD whose message names the column or field
 //       path, never its value. Nothing defaults, nothing is coerced. schemaVersion other than 1 = CORRUPT_RECORD until a migration step is
 //       added here and noted in BLUEPRINT 0. Unknown extra keys inside jsonb are not carried over, so decode(encode(x)) equals x exactly.
+//       Every string field (text, jsonb string, slug) holding U+0000 or a lone UTF-16 surrogate = CORRUPT_RECORD, because Postgres refuses
+//       both (22021 in text, 22P05 / 22P02 in jsonb); the encoders' callers run decode(encode(x)) first, so such text never reaches a query.
+//       (Changed 2026-12-10, AUDIT Gate 4 G1)
 // ENUMS: local readonly lists per contract union (EntryKind, Interaction, SeatRole, CleanTimeChoice, MoodChoice, SkipReason, BeatOutcome kind,
 //        MemoryNoteKind), each typed with `satisfies readonly Union[]` so a new contract member fails to compile here.
 // INTEGERS: bigint columns (created_at, last_used_at, last_activity_at) may arrive as number, bigint or numeric string; each must parse to a
@@ -40,6 +43,8 @@ const SEED_HEX = /^[0-9a-f]{64}$/;
 const INTEGER_TEXT = /^(?:0|-?[1-9][0-9]*)$/;
 const VOICE_EXAMPLE_COUNT = 3;
 const QUALITY_MAX = 10;
+// U+0000 or a lone UTF-16 surrogate (General_Category Cs matches only unpaired halves in a /u pattern). (AUDIT Gate 4 G1)
+const UNSTORABLE = /[\u0000\p{Cs}]/u;
 const ENTRY_KINDS = [
 	'character_share', 'user_share', 'room_line', 'action', 'crisis_script', 'expansion', 'closing_summary',
 ] as const satisfies readonly EntryKind[];
@@ -96,13 +101,15 @@ const int = (value: unknown, path: string, min: number, max: number = Number.MAX
 const epoch = (value: unknown, path: string, min: number): number =>
 	int(typeof value === 'bigint' || (typeof value === 'string' && INTEGER_TEXT.test(value)) ? Number(value) : value, path, min);
 const bool: Decode<boolean> = (value, path) => (typeof value === 'boolean' ? value : bad(path));
-const str: Decode<string> = (value, path) => (typeof value === 'string' ? value : bad(path));
-const text: Decode<string> = (value, path) => (typeof value === 'string' && value.length >= 1 ? value : bad(path));
+/** A string Postgres can store: no U+0000 and no lone surrogate (RULE, AUDIT Gate 4 G1). */
+const isStorable = (value: unknown): value is string => typeof value === 'string' && !UNSTORABLE.test(value);
+const str: Decode<string> = (value, path) => (isStorable(value) ? value : bad(path));
+const text: Decode<string> = (value, path) => (isStorable(value) && value.length >= 1 ? value : bad(path));
 const uuid: Decode<string> = (value, path) => (typeof value === 'string' && isLowercaseUuidV4(value) ? value : bad(path));
 const oneOf = <U extends string>(list: readonly U[], value: unknown, path: string): U =>
 	(list as readonly unknown[]).includes(value) ? (value as U) : bad(path);
 const slug: Decode<CharacterSlug> = (value, path) =>
-	typeof value === 'string' && ((CORE_SLUGS as readonly string[]).includes(value) || (value.startsWith(VISITOR_PREFIX) && value.length > VISITOR_PREFIX.length))
+	isStorable(value) && ((CORE_SLUGS as readonly string[]).includes(value) || (value.startsWith(VISITOR_PREFIX) && value.length > VISITOR_PREFIX.length))
 		? (value as CharacterSlug)
 		: bad(path);
 const orNull = <T>(value: unknown, path: string, decode: Decode<T>): T | null => (value === null ? null : decode(value, path));
@@ -173,6 +180,7 @@ export function decodeMeetingRow(row: unknown): Result<MeetingRecord, 'CORRUPT_R
 		const createdAt = epoch(r.created_at, 'meetings.created_at', 1);
 // STEP 3: intake: schemaVersion 1; displayName string of length >= 1; cleanTime a known CleanTimeChoice; mood a known MoodChoice
 //         (unknown values are CORRUPT_RECORD, never coerced); mindText string ('' allowed); listeningOnly boolean.
+//         displayName or mindText holding U+0000 or a lone surrogate = CORRUPT_RECORD (RULE). (Changed 2026-12-10, AUDIT Gate 4 G1)
 		const intake = decodeIntake(r.intake);
 // STEP 4: roster: schemaVersion 1; seats array of { slug CharacterSlug, seatOrder integer >= 0 strictly ascending, role chair|reader|member|visitor },
 //         slugs unique, exactly one chair at seatOrder 0; visitorProfiles array, each a full CharacterProfile (every field of
@@ -215,6 +223,7 @@ export function decodeEntryRow(row: unknown): Result<TranscriptEntry, 'CORRUPT_R
 		const createdAt = epoch(r.created_at, 'transcript_entries.created_at', 1);
 // STEP 3: kind one of the seven EntryKinds ('character_share', 'user_share', 'room_line', 'action', 'crisis_script', 'expansion',
 //         'closing_summary'); text string of length >= 1 ('crisis_script' text may hold '\n' between responder lines; it is not split here).
+//         text or beat_id holding U+0000 or a lone surrogate = CORRUPT_RECORD (RULE). (Changed 2026-12-10, AUDIT Gate 4 G1)
 		const kind = oneOf(ENTRY_KINDS, r.kind, 'transcript_entries.kind');
 		const entryText = text(r.text, 'transcript_entries.text');
 // STEP 4: crisis_flagged boolean; must be true for kind 'crisis_script' and false for every kind other than 'user_share' and 'crisis_script'.
@@ -289,6 +298,7 @@ export function decodeNoteRow(row: unknown): Result<MemoryNote, 'CORRUPT_RECORD'
 	return decoded('memory_notes', () => {
 // STEP 1: Require id, owner_id, meeting_id (all UUID v4), kind theme|callback, about_slug CharacterSlug or null, text string of length >= 1,
 //         created_at integer > 0, times_used integer >= 0, last_used_at integer > 0 or null, schema_version 1.
+//         text holding U+0000 or a lone surrogate = CORRUPT_RECORD (RULE). (Changed 2026-12-10, AUDIT Gate 4 G1)
 		const r = obj(row, 'memory_notes');
 		const note: MemoryNote = {
 			schemaVersion: one(r.schema_version, 'memory_notes.schema_version'), id: uuid(r.id, 'memory_notes.id'),

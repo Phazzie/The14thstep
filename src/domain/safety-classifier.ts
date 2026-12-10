@@ -1,53 +1,59 @@
 // FILE: src/domain/safety-classifier.ts
 // LAYER: 1 - Domain
 // PURPOSE: Classify user text as normal, heavy or crisis by configured phrase rules.
-// ALLOWED IMPORTS: ../contracts/safety.ts, ../contracts/config.ts (SafetyConfig, SafetyRule)
+// ALLOWED IMPORTS: ../contracts/safety.ts, ../contracts/config.ts (SafetyConfig, SafetyPhraseRule, SafetyAllOfRule), ./safety-normalizer.ts (textForms, phraseForm; added 2026-12-10, AUDIT Gate 4 C2)
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
-// INPUTS: text: string (already validated user text or intake mindText); safety: SafetyConfig (crisisRules, heavyRules)
+// INPUTS: text: string (already validated user text or intake mindText); safety: SafetyConfig (crisisRules, crisisAllOfRules, heavyRules, normalization)
 // OUTPUTS: SafetyAssessment { level, matchedRuleIds }
 // STATUS: TRANSLATED
 
 // SIGNATURE: classifySafety(text: string, safety: SafetyConfig): SafetyAssessment
 
 import type { SafetyAssessment } from '../contracts/safety';
-import type { SafetyConfig, SafetyRule } from '../contracts/config';
+import type { SafetyAllOfRule, SafetyConfig, SafetyNormalizationConfig, SafetyPhraseRule } from '../contracts/config';
+import { phraseForm, textForms } from './safety-normalizer';
 
 export function classifySafety(text: string, safety: SafetyConfig): SafetyAssessment {
 
-// STEP 1: Normalize for matching only: lowercase, fold curly quotes and apostrophes to straight ones, then delete every apostrophe (so "don't" and "dont" match alike), turn every other character that is not a letter or digit into a space (so "kill-myself" and "die..." match), collapse every run of whitespace to one space, trim. Phrases get the same normalizing. The stored text is never changed. (Changed 2026-12-10, AUDIT Gate 3 D1: punctuation used to dodge crisis detection.) Last, collapse every run of the same character to one character, so "killll myselfff", "kil myself" and "diiie" match "kill myself" and "die"; phrases get this identical normalizing, so a phrase written "kill myself" is compared as "kil myself" on both sides. (Changed 2026-12-10, AUDIT Gate 4 C1)
-	const normalized = normalizeForMatching(text);
-// STEP 2: Match every crisisRules phrase by substring. Collect matching ruleIds in config order. The substring must be whole words: ' ' + normalized text + ' ' contains ' ' + normalized phrase + ' ', so a word edge (start, end or space) sits on both sides and a phrase never fires inside a longer word ("want to die" no longer hits "want to diet", "end my life" no longer hits "spend my life", "jail" no longer hits "jailbreak", "got high" no longer hits "got higher"). A phrase that needs a stem must list each word form (suicide, suicidal, ...). (Changed 2026-12-10, AUDIT Gate 4 C1)
-	const crisisIds = matchRules(normalized, safety.crisisRules);
+// STEP 1: Normalize for matching only: lowercase, fold curly quotes and apostrophes to straight ones, then delete every apostrophe (so "don't" and "dont" match alike), turn every other character that is not a letter or digit into a space (so "kill-myself" and "die..." match), collapse every run of whitespace to one space, trim. Phrases get the same normalizing. The stored text is never changed. (Changed 2026-12-10, AUDIT Gate 3 D1: punctuation used to dodge crisis detection.) Last, collapse every run of the same character to one character, so "killll myselfff", "kil myself" and "diiie" match "kill myself" and "die"; phrases get this identical normalizing, so a phrase written "kill myself" is compared as "kil myself" on both sides. (Changed 2026-12-10, AUDIT Gate 4 C1) The normalizing now lives in safety-normalizer.ts and is driven by safety.normalization: Unicode folding with combining marks stripped, data-driven deleted characters, whole-word rewrites (2 -> to, u -> you, ion -> i dont, do not -> dont, gonna -> going to), runs of single letters joined ("d i e"), letter runs collapsed (digits kept, so 100 stays 100), and a second, alternate form of the text with emoji read as words, leetspeak decoded and long numbers read as one count word. A phrase or group is present when it is present in either form; phrases are normalized once into the plain form. (Changed 2026-12-10, AUDIT Gate 4 C2)
+	const forms = textForms(text, safety.normalization).map((form) => ' ' + form + ' ');
+// STEP 2: Match every crisisRules phrase by substring. Collect matching ruleIds in config order. The substring must be whole words: ' ' + normalized text + ' ' contains ' ' + normalized phrase + ' ', so a word edge (start, end or space) sits on both sides and a phrase never fires inside a longer word ("want to die" no longer hits "want to diet", "end my life" no longer hits "spend my life", "jail" no longer hits "jailbreak", "got high" no longer hits "got higher"). A phrase that needs a stem must list each word form (suicide, suicidal, ...). (Changed 2026-12-10, AUDIT Gate 4 C1) A rule whose unless phrases include one present in either form does not fire (the exception cancels that rule only, never another). Then match crisisAllOfRules: one fires when, in one form, every group has at least one phrase present, unless one of its own unless phrases is present; its id follows the phrase-rule ids. (Changed 2026-12-10, AUDIT Gate 4 C2)
+	const crisisIds = [...matchPhraseRules(forms, safety.crisisRules, safety.normalization), ...matchAllOfRules(forms, safety.crisisAllOfRules, safety.normalization)];
 // STEP 3: If any crisis rule matched -> { level: 'crisis', matchedRuleIds } (crisis outranks heavy; heavy matches are not collected). Conservative by design: a false positive shows support, a false negative is unacceptable.
 	if (crisisIds.length > 0) return { level: 'crisis', matchedRuleIds: crisisIds };
 // STEP 4: Else match heavyRules the same way; any match -> { level: 'heavy', matchedRuleIds }.
-	const heavyIds = matchRules(normalized, safety.heavyRules);
+	const heavyIds = matchPhraseRules(forms, safety.heavyRules, safety.normalization);
 	if (heavyIds.length > 0) return { level: 'heavy', matchedRuleIds: heavyIds };
 // STEP 5: Else -> { level: 'normal', matchedRuleIds: [] }.
 	return { level: 'normal', matchedRuleIds: [] };
 }
 
-function normalizeForMatching(value: string): string {
-	return value
-		.toLowerCase()
-		.replace(/[‘’‚‛′`´']/gu, String())
-		.replace(/[^\p{L}\p{N}]+/gu, ' ')
-		.replace(/\s+/gu, ' ')
-		.replace(/(.)\1+/gu, (run) => run.charAt(0))
-		.trim();
+/** Whole-word presence in one padded form. An empty phrase is never a hit (content-validator rejects it). */
+function presentIn(padded: string, phrase: string, norm: SafetyNormalizationConfig): boolean {
+	const form = phraseForm(phrase, norm);
+	return form.length > 0 && padded.includes(' ' + form + ' ');
 }
 
-function matchRules(normalized: string, rules: readonly SafetyRule[]): readonly string[] {
+function cancelled(forms: readonly string[], unless: readonly string[], norm: SafetyNormalizationConfig): boolean {
+	return unless.some((phrase) => forms.some((padded) => presentIn(padded, phrase, norm)));
+}
+
+function matchPhraseRules(forms: readonly string[], rules: readonly SafetyPhraseRule[], norm: SafetyNormalizationConfig): readonly string[] {
 	const matched: string[] = [];
-	// Word edges: pad both sides with one space, so ' phrase ' can only sit on whole words.
-	const padded = ' ' + normalized + ' ';
 	for (const rule of rules) {
-		const phrase = normalizeForMatching(rule.phrase);
-		// An empty phrase would match every text; content-validator rejects it, and it is never treated as a hit.
-		if (phrase.length > 0 && padded.includes(' ' + phrase + ' ')) matched.push(rule.ruleId);
+		if (forms.some((padded) => presentIn(padded, rule.phrase, norm)) && !cancelled(forms, rule.unless, norm)) matched.push(rule.ruleId);
+	}
+	return matched;
+}
+
+function matchAllOfRules(forms: readonly string[], rules: readonly SafetyAllOfRule[], norm: SafetyNormalizationConfig): readonly string[] {
+	const matched: string[] = [];
+	for (const rule of rules) {
+		const fires = rule.groups.length > 0 && forms.some((padded) => rule.groups.every((group) => group.some((phrase) => presentIn(padded, phrase, norm))));
+		if (fires && !cancelled(forms, rule.unless, norm)) matched.push(rule.ruleId);
 	}
 	return matched;
 }
 // STEP 6: Empty text -> normal. The function never returns or logs the person's words; only ruleIds leave it. Callers send telemetry a count or one joined string, never the array (contracts/seams/telemetry.ts).
-// Empty text matches no non-empty phrase, so it is 'normal'. Only rule ids leave this file.
-// STEP 7: This is triage, never a diagnosis. Phrases live only in src/wiring/content/safety-phrases.data.ts.
+// Empty text gives empty forms, which match no non-empty phrase, so it is 'normal'. Only rule ids leave this file.
+// STEP 7: This is triage, never a diagnosis. Phrases live only in src/wiring/content/safety-phrases.data.ts. That file now assembles the phrases from its sibling safety-phrases-*.data.ts files, and the normalization maps live in src/wiring/content/safety-normalization.data.ts. (Changed 2026-12-10, AUDIT Gate 4 C2)

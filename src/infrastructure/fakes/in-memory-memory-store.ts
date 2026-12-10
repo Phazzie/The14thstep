@@ -32,6 +32,8 @@ export interface InMemoryMemoryStoreOptions {
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const CORE_SLUGS = ['marcus', 'heather', 'meechie', 'gemini', 'gypsy', 'chrystal'] as const satisfies readonly CoreCharacterSlug[];
 const VISITOR_PREFIX = 'visitor-';
+// U+0000 or a lone UTF-16 surrogate (General_Category Cs matches only unpaired halves in a /u pattern): decodeNoteRow refuses both. (AUDIT Gate 4 G1)
+const UNSTORABLE = /[\u0000\p{Cs}]/u;
 
 function isUuid(value: unknown): value is string {
 	return typeof value === 'string' && UUID_V4.test(value);
@@ -43,14 +45,14 @@ function isPositiveInteger(value: unknown): boolean {
 
 /** A CoreCharacterSlug, or 'visitor-' followed by at least one more character (postgres-state-codec ENUMS). */
 function isCharacterSlug(value: unknown): boolean {
-	return typeof value === 'string'
+	return typeof value === 'string' && !UNSTORABLE.test(value)
 		&& ((CORE_SLUGS as readonly string[]).includes(value) || (value.startsWith(VISITOR_PREFIX) && value.length > VISITOR_PREFIX.length));
 }
 
 /** The shape decodeNoteRow enforces in postgres-row-codec.ts. */
 function hasNoteShape(note: MemoryNote): boolean {
 	return note.schemaVersion === 1 && isUuid(note.id) && (note.kind === 'theme' || note.kind === 'callback')
-		&& typeof note.text === 'string' && note.text.length >= 1
+		&& typeof note.text === 'string' && note.text.length >= 1 && !UNSTORABLE.test(note.text)
 		&& typeof note.timesUsed === 'number' && Number.isSafeInteger(note.timesUsed) && note.timesUsed >= 0
 		&& isPositiveInteger(note.createdAt) && (note.lastUsedAt === null || isPositiveInteger(note.lastUsedAt))
 		&& (note.aboutSlug === null || isCharacterSlug(note.aboutSlug));
@@ -169,6 +171,7 @@ export class InMemoryMemoryStore implements MemoryStoreSeam, FakeMemoryStoreCont
 //         return CORRUPT_RECORD and write nothing.
 //         The shape is all of decodeNoteRow STEP 1: also createdAt > 0, lastUsedAt > 0 or null, and aboutSlug null or a CharacterSlug,
 //         where a bare 'visitor-' is not one. (Changed 2026-12-10, AUDIT Gate 3 F3)
+//         text or aboutSlug holding U+0000 or a lone surrogate also fails the shape, as decodeNoteRow refuses it. (Changed 2026-12-10, AUDIT Gate 4 G1)
 		// decodeNoteRow also requires createdAt > 0, lastUsedAt > 0 or null and aboutSlug a CharacterSlug or null; hasNoteShape checks those too.
 		if (!isUuid(ownerId) || !isUuid(meetingId)) {
 			return fail('CORRUPT_RECORD', 'ownerId or meetingId is not a UUID v4');

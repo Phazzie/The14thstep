@@ -714,6 +714,16 @@
   },
   {
    "kind": "file",
+   "path": "src/domain/safety-normalizer.ts",
+   "layer": "domain",
+   "status": "translated",
+   "executableLines": 75,
+   "typeLines": 5,
+   "stepComments": 9,
+   "purpose": "Turn user text or a safety phrase into the word forms the safety classifier matches against."
+  },
+  {
+   "kind": "file",
    "path": "src/domain/seeded-choice.ts",
    "layer": "domain",
    "status": "audited",
@@ -1401,6 +1411,66 @@
    "typeLines": 0,
    "stepComments": 3,
    "purpose": "Hold the phrase rules that classify user text as crisis or heavy."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/safety-rule-builder.ts",
+   "layer": "wiring",
+   "status": "translated",
+   "executableLines": 6,
+   "typeLines": 1,
+   "stepComments": 2,
+   "purpose": "Build safety rules with stable ids from plain phrase lists."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/safety-phrases-heavy.data.ts",
+   "layer": "wiring",
+   "status": "translated",
+   "executableLines": 14,
+   "typeLines": 1,
+   "stepComments": 1,
+   "purpose": "Hold the heavy rules that call for a chair acknowledgment without the crisis script."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/safety-phrases-harm.data.ts",
+   "layer": "wiring",
+   "status": "translated",
+   "executableLines": 51,
+   "typeLines": 1,
+   "stepComments": 4,
+   "purpose": "Hold the crisis rules for self-harm with the means people name for it."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/safety-phrases-emergency.data.ts",
+   "layer": "wiring",
+   "status": "translated",
+   "executableLines": 118,
+   "typeLines": 1,
+   "stepComments": 5,
+   "purpose": "Hold the crisis rules for an overdose or a medical emergency happening now."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/safety-phrases-danger.data.ts",
+   "layer": "wiring",
+   "status": "translated",
+   "executableLines": 51,
+   "typeLines": 1,
+   "stepComments": 4,
+   "purpose": "Hold the crisis rules for danger to or from another person right now."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/safety-normalization.data.ts",
+   "layer": "wiring",
+   "status": "translated",
+   "executableLines": 40,
+   "typeLines": 1,
+   "stepComments": 7,
+   "purpose": "Hold the maps the safety classifier uses to normalize user text before matching."
   },
   {
    "kind": "file",

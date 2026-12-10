@@ -20,6 +20,7 @@ const CAP = 4;
 const T0 = 1_800_000_000_000;
 let counter = 0;
 const uuid = (): string => `fedcba00-0000-4000-8000-${(counter += 1).toString(16).padStart(12, '0')}`;
+const code = (r: { ok: boolean; error?: { code: string } }): string => (r.ok ? 'ok' : (r.error as { code: string }).code);
 const value = <T>(r: { ok: true; value: T } | { ok: false; error: { code: string } }): T => {
 	if (!r.ok) throw new Error(`expected ok, got ${r.error.code}`);
 	return r.value;
@@ -44,7 +45,7 @@ beforeAll(async () => {
 	if (PG_SKIP_REASON !== null) return;
 	schema = await openSchema();
 	const { PostgresMemoryStore } = await import('../../src/infrastructure/real/postgres-memory-store');
-	realStore = new PostgresMemoryStore({ connectionString: schema.connectionString, statementTimeoutMs: 5000, defaultRetryAfterMs: RETRY }, CAP);
+	realStore = new PostgresMemoryStore({ connectionString: schema.connectionString, statementTimeoutMs: 5000, defaultRetryAfterMs: RETRY, connectTimeoutSeconds: 10, idleTimeoutSeconds: 30, maxConnections: 10 }, CAP);
 });
 afterAll(async () => {
 	await schema?.drop();
@@ -122,6 +123,36 @@ for (const side of sides) {
 			expect(left).toEqual([old0.id, ...later.map((n) => n.id)].sort());
 			expect(left).not.toContain(old1.id);
 			expect(left).not.toContain(old2.id);
+		});
+
+// STEP 6: Given a note whose text or aboutSlug holds U+0000 or a lone surrogate, Then saveMeetingNotes is CORRUPT_RECORD on both sides and nothing is stored. (Added 2026-12-10, AUDIT Gate 4 G1)
+		it('STEP 6: NUL or a lone surrogate in a note is CORRUPT_RECORD and stores nothing', async () => {
+			const { store } = side.make();
+			const owner = uuid();
+			for (const bad of ['a\u0000b', 'a\ud800b', 'a\udc00b']) {
+				const meetingId = uuid();
+				const notes = [note(owner, meetingId, T0), note(owner, meetingId, T0 + 1, { text: bad })];
+				expect(code(await store.saveMeetingNotes(owner, meetingId, notes))).toBe('CORRUPT_RECORD');
+				const slugged = [note(owner, meetingId, T0, { aboutSlug: `visitor-${bad}` as MemoryNote['aboutSlug'] })];
+				expect(code(await store.saveMeetingNotes(owner, meetingId, slugged))).toBe('CORRUPT_RECORD');
+			}
+			expect(await all(store, owner)).toEqual([]);
+		});
+
+// STEP 7: Given several saveMeetingNotes calls for one owner and different meetings running at the same time, Then the owner ends with exactly maxNotesPerViewer notes, the newest ones, on both sides (the Postgres side serializes them with a per-owner advisory lock). (Added 2026-12-10, AUDIT Gate 4 G2)
+		it('STEP 7: concurrent saves for one owner never leave the owner over the cap', async () => {
+			const { store } = side.make();
+			for (let round = 0; round < 3; round += 1) {
+				const owner = uuid();
+				const batches = Array.from({ length: 5 }, (_, b) => {
+					const meetingId = uuid();
+					return { meetingId, notes: [note(owner, meetingId, T0 + b * 10 + 1), note(owner, meetingId, T0 + b * 10 + 2)] };
+				});
+				const results = await Promise.all(batches.map((b) => store.saveMeetingNotes(owner, b.meetingId, b.notes)));
+				expect(results.map((r) => code(r))).toEqual(batches.map(() => 'ok'));
+				const newest = newestFirst(batches.flatMap((b) => b.notes)).slice(0, CAP).map((n) => n.id).sort();
+				expect((await all(store, owner)).map((n) => n.id).sort()).toEqual(newest);
+			}
 		});
 	});
 }

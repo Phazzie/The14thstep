@@ -12,6 +12,9 @@
 import type { CleanTimeChoice, IntakeIssue, MoodChoice, RawIntakeForm, UserIntake } from '../contracts/intake';
 import type { IntakeOptionsConfig, LimitsConfig, RoomCopyConfig } from '../contracts/config';
 
+// U+0000 or a lone UTF-16 surrogate (General_Category Cs matches only unpaired halves in a /u pattern): Postgres stores neither.
+const UNSTORABLE = /[\u0000\p{Cs}]/u;
+
 export function validateIntake(
 	form: RawIntakeForm,
 	limits: LimitsConfig,
@@ -24,6 +27,7 @@ export function validateIntake(
 // STEP 2: displayName: if not a string -> REQUIRED. Trim and collapse internal runs of whitespace to one space. If '' -> REQUIRED. If longer than limits.maxNameChars -> TOO_LONG (reject, never truncate).
 	const displayName = readDisplayName(form.displayName, limits, roomCopy, issues);
 // STEP 3: displayName token guard: the token delimiters are the first and the last character of roomCopy.nameToken and of roomCopy.cleanTimeToken (v1 '{' and '}'); content-validator checks that every configured token uses the same delimiters. A name containing any delimiter -> INVALID_CHARACTERS, so a name can never inject a template or prompt token. No delimiter is written in this file.
+//         A name holding U+0000 or a lone surrogate -> INVALID_CHARACTERS too, because Postgres cannot store either in the intake jsonb. (Changed 2026-12-10, AUDIT Gate 4 G1)
 	// Implemented in hasTokenDelimiter below; readDisplayName applies it after the REQUIRED and TOO_LONG checks.
 // STEP 4: cleanTime: must be a string equal to one options.cleanTimeOptions[].value exactly (case-sensitive) -> else NOT_AN_OPTION (missing also NOT_AN_OPTION, because the form always posts one of the radios).
 	const cleanTime: CleanTimeChoice | null = matchOption(form.cleanTime, options.cleanTimeOptions);
@@ -32,6 +36,7 @@ export function validateIntake(
 	const mood: MoodChoice | null = matchOption(form.mood, options.moodOptions);
 	if (mood === null) issues.push({ field: 'mood', code: 'NOT_AN_OPTION' });
 // STEP 6: mindText is optional: undefined or null -> ''. Any other non-string -> NOT_AN_OPTION. Trim. If longer than limits.maxMindChars -> TOO_LONG. '' is valid and means the person chose not to say.
+//         mindText holding U+0000 or a lone surrogate -> INVALID_CHARACTERS (checked after TOO_LONG), for the same reason as STEP 3. (Changed 2026-12-10, AUDIT Gate 4 G1)
 	const mindText = readMindText(form.mindText, limits, issues);
 // STEP 7: listeningOnly: true only when the value is exactly 'on' or the boolean true; anything else (undefined, '', 'off') is false. Never an issue.
 	const listeningOnly = form.listeningOnly === 'on' || form.listeningOnly === true;
@@ -47,7 +52,7 @@ function readDisplayName(raw: unknown, limits: LimitsConfig, roomCopy: RoomCopyC
 	const name = raw.trim().replace(/\s+/gu, ' ');
 	if (name.length === 0) return addIssue(issues, 'displayName', 'REQUIRED');
 	if (name.length > limits.maxNameChars) return addIssue(issues, 'displayName', 'TOO_LONG');
-	if (hasTokenDelimiter(name, roomCopy)) return addIssue(issues, 'displayName', 'INVALID_CHARACTERS');
+	if (hasTokenDelimiter(name, roomCopy) || UNSTORABLE.test(name)) return addIssue(issues, 'displayName', 'INVALID_CHARACTERS');
 	return name;
 }
 
@@ -71,6 +76,7 @@ function readMindText(raw: unknown, limits: LimitsConfig, issues: IntakeIssue[])
 	if (typeof raw !== 'string') return addIssue(issues, 'mindText', 'NOT_AN_OPTION');
 	const text = raw.trim();
 	if (text.length > limits.maxMindChars) return addIssue(issues, 'mindText', 'TOO_LONG');
+	if (UNSTORABLE.test(text)) return addIssue(issues, 'mindText', 'INVALID_CHARACTERS');
 	return text;
 }
 

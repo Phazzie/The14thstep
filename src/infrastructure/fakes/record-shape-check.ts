@@ -12,6 +12,8 @@
 //         Fakes may not import src/infrastructure/real/*, so the rules are restated here; a codec STEP change must be copied here too.
 // RULE: Unknown extra keys are ignored (the codecs drop them). Nothing is coerced: a number must already be a safe integer.
 // ADDED: 2026-12-10, AUDIT Gate 3 F1/F2 (the fake stores accepted values Postgres rejects).
+// TEXT RULE: every string field (text, slug, beat id, topic, intake and profile text) holding U+0000 or a lone UTF-16 surrogate is false,
+//            as the codecs answer CORRUPT_RECORD for it (Postgres refuses both). (Changed 2026-12-10, AUDIT Gate 4 G1)
 
 import type { CharacterProfile, CoreCharacterSlug, SeatRole } from '../../contracts/character';
 import type { CleanTimeChoice, MoodChoice } from '../../contracts/intake';
@@ -33,6 +35,8 @@ const SEED_HEX = /^[0-9a-f]{64}$/;
 const VISITOR_PREFIX = 'visitor-';
 const VOICE_EXAMPLE_COUNT = 3;
 const QUALITY_MAX = 10;
+// U+0000 or a lone UTF-16 surrogate (General_Category Cs matches only unpaired halves in a /u pattern). (AUDIT Gate 4 G1)
+const UNSTORABLE = /[\u0000\p{Cs}]/u;
 const CORE_SLUGS: Members<CoreCharacterSlug> = { marcus: true, heather: true, meechie: true, gemini: true, gypsy: true, chrystal: true };
 const CLEAN_TIMES: Members<CleanTimeChoice> = {
 	first_meeting: true, under_week: true, not_clean_now: true, under_month: true, under_year: true, one_to_five_years: true,
@@ -71,11 +75,13 @@ const isObj = (value: unknown): value is Obj => typeof value === 'object' && val
 const isMember = (table: Members<string>, value: unknown): boolean => typeof value === 'string' && Object.hasOwn(table, value);
 const isInt = (value: unknown, min: number, max: number = Number.MAX_SAFE_INTEGER): value is number =>
 	typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
-const isText = (value: unknown): value is string => typeof value === 'string' && value.length >= 1;
+/** TEXT RULE: a string Postgres can store (no U+0000, no lone surrogate). */
+const isString = (value: unknown): value is string => typeof value === 'string' && !UNSTORABLE.test(value);
+const isText = (value: unknown): value is string => isString(value) && value.length >= 1;
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean';
 const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID_V4.test(value);
 const isSlug = (value: unknown): value is string =>
-	typeof value === 'string' && (isMember(CORE_SLUGS, value) || (value.startsWith(VISITOR_PREFIX) && value.length > VISITOR_PREFIX.length));
+	isString(value) && (isMember(CORE_SLUGS, value) || (value.startsWith(VISITOR_PREFIX) && value.length > VISITOR_PREFIX.length));
 const orNull = (check: Check): Check => (value) => value === null || check(value);
 // Spreading turns array holes into undefined, which every check rejects (JSON would store them as null).
 const isListOf = (value: unknown, check: Check): value is readonly unknown[] => Array.isArray(value) && [...value].every((item) => check(item));
@@ -119,9 +125,9 @@ const isGateOutcome: Check = (value) => isObj(value) && isInt(value.cursor, 0) &
 	&& (value.outcome === 'spoken' ? isUuid(value.entryId) : value.entryId === null) && isBool(value.meaningful)
 	&& (value.outcome === 'spoken' || value.meaningful === false);
 const isProfile: Check = (value) => isObj(value) && value.schemaVersion === 1 && isSlug(value.slug) && value.tier === 'visitor'
-	&& PROFILE_TEXT_FIELDS.every((field) => typeof value[field] === 'string')
+	&& PROFILE_TEXT_FIELDS.every((field) => isString(value[field]))
 	&& isListOf(value.voiceExamples, isText) && value.voiceExamples.length === VOICE_EXAMPLE_COUNT
-	&& isListOf(value.actionLines, (line) => typeof line === 'string');
+	&& isListOf(value.actionLines, isString);
 const isSeat: Check = (value) => isObj(value) && isSlug(value.slug) && isInt(value.seatOrder, 0) && isMember(SEAT_ROLES, value.role);
 const SPEAKERS: Fields<Speaker['kind']> = { character: (s) => isSlug(s.slug), user: () => true, room: () => true };
 const isQuality: Check = (value) => isObj(value) && isInt(value.authenticity, 0, QUALITY_MAX) && isInt(value.voiceConsistency, 0, QUALITY_MAX)
@@ -139,7 +145,7 @@ export function isMeetingStateShape(value: unknown): boolean {
 // STEP 4: activeBeat: null, or a beat.
 	if (!orNull(isBeat)(s.activeBeat)) return false;
 // STEP 5: topic: string or null. hardQuestionAsked: boolean.
-	if (!orNull((topic) => typeof topic === 'string')(s.topic) || !isBool(s.hardQuestionAsked)) return false;
+	if (!orNull(isString)(s.topic) || !isBool(s.hardQuestionAsked)) return false;
 // STEP 6: gateOutcomes: each { cursor >= 0, outcome, entryId UUID v4 when spoken else null, meaningful false unless spoken }, strictly ascending by cursor.
 	if (!isListOf(s.gateOutcomes, isGateOutcome)) return false;
 	const cursors = s.gateOutcomes.map((fact) => (fact as Obj).cursor as number);
@@ -165,9 +171,10 @@ export function isMeetingRecordShape(value: unknown): boolean {
 // STEP 2: id and ownerId lowercase UUID v4; seed 64 lowercase hex; createdAt integer > 0.
 	if (!isUuid(value.id) || !isUuid(value.ownerId) || typeof value.seed !== 'string' || !SEED_HEX.test(value.seed) || !isInt(value.createdAt, 1)) return false;
 // STEP 3: intake: schemaVersion 1, displayName length >= 1, known cleanTime and mood, mindText string ('' allowed), listeningOnly boolean.
+//         displayName or mindText holding U+0000 or a lone surrogate is false (TEXT RULE). (Changed 2026-12-10, AUDIT Gate 4 G1)
 	const intake = value.intake;
 	if (!isObj(intake) || intake.schemaVersion !== 1 || !isText(intake.displayName) || !isMember(CLEAN_TIMES, intake.cleanTime)
-		|| !isMember(MOODS, intake.mood) || typeof intake.mindText !== 'string' || !isBool(intake.listeningOnly)) return false;
+		|| !isMember(MOODS, intake.mood) || !isString(intake.mindText) || !isBool(intake.listeningOnly)) return false;
 // STEP 4: roster: schemaVersion 1; seats with unique slugs and strictly ascending seatOrder, exactly one chair at seatOrder 0;
 //         visitorProfiles each a full visitor profile seated in a visitor seat; speakingOrder every non-chair seat slug exactly once.
 	const roster = value.roster;
@@ -195,6 +202,7 @@ export function isEntryShape(value: unknown): boolean {
 	if (!isUuid(value.id) || !isUuid(value.meetingId) || !isText(value.beatId) || !isInt(value.sequence, 1)) return false;
 	if (value.schemaVersion !== 1 || !isInt(value.createdAt, 1)) return false;
 // STEP 3: kind one of the seven EntryKinds; text length >= 1.
+//         text or beatId holding U+0000 or a lone surrogate is false (TEXT RULE). (Changed 2026-12-10, AUDIT Gate 4 G1)
 	if (!isMember(ENTRY_KINDS, value.kind) || !isText(value.text)) return false;
 // STEP 4: crisisFlagged boolean; true for 'crisis_script', false for every kind other than 'user_share' and 'crisis_script'.
 	const flagAllowed = value.kind === 'user_share' || value.kind === 'crisis_script';

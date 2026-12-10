@@ -17,6 +17,7 @@ const SQLSTATE = /^[0-9A-Z]{5}$/; // Five characters, digits or uppercase letter
 const SYMBOLIC_ERRNO = /^[A-Z][A-Z0-9_]{0,63}$/; // Node errno names (ECONNREFUSED) and driver connection codes (CONNECT_TIMEOUT).
 const NUMERIC_ERRNO = /^-?[0-9]{1,6}$/;
 const CONNECTION_CLASS = '08';
+const DATA_EXCEPTION_CLASS = '22'; // 22021 character_not_in_repertoire, 22P02 invalid_text_representation, 22P05 untranslatable_character, ...
 
 /** A label that is safe to log: an exact SQLSTATE or errno shape, never free text from the error. */
 function readLabel(value: unknown, shape: RegExp): string | null {
@@ -38,7 +39,9 @@ export function mapDbError(error: unknown, table: string, retryAfterMs: number):
 		return failure('DUPLICATE_ENTRY', null);
 	}
 // STEP 3: 23514 check_violation and 23502 not_null_violation → CORRUPT_RECORD, retryAfterMs null (a value broke a schema rule the codec missed).
-	if (sqlstate === '23514' || sqlstate === '23502') {
+//         Every SQLSTATE of class 22 (data exception, e.g. 22021 a NUL byte in text, 22P05 / 22P02 a NUL or lone surrogate in jsonb) →
+//         CORRUPT_RECORD, retryAfterMs null too: the same value fails the same way on every retry. (Changed 2026-12-10, AUDIT Gate 4 G1)
+	if (sqlstate === '23514' || sqlstate === '23502' || sqlstate?.startsWith(DATA_EXCEPTION_CLASS) === true) {
 		return failure('CORRUPT_RECORD', null);
 	}
 // STEP 4: 57014 query_canceled (statement timeout) → STORAGE_TIMEOUT, retryAfterMs = the given value.

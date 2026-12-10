@@ -6,7 +6,7 @@
 //                  `postgres` (porsager driver)
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*, any other DB client or ORM
 // INPUTS: constructor (config: PostgresAdapterConfig) — connectionString (secret, never logged), statementTimeoutMs, defaultRetryAfterMs
-//         (milliseconds >= 1, v1 1000, never 0)
+//         (milliseconds >= 1, v1 1000, never 0); connectTimeoutSeconds, idleTimeoutSeconds, maxConnections (pool settings, AUDIT Gate 4 G5)
 // OUTPUTS: a MeetingStoreSeam object; close() for graceful shutdown
 // STATUS: TRANSLATED
 // PARITY: tests/parity/meeting-store.parity.test.ts must pass against this file and in-memory-meeting-store.ts unchanged.
@@ -33,6 +33,8 @@ import { isLowercaseUuidV4 } from './uuid-shape';
 type ClaimAnswer = Result<BeatClaimResult, StorageErrorCode>;
 
 const INTEGER_TEXT = /^(?:0|-?[1-9][0-9]*)$/;
+/** sql.begin options: every transaction states its isolation level instead of inheriting a server or role default (AUDIT Gate 4 G4). */
+const READ_COMMITTED = 'isolation level read committed';
 
 function fail<T>(code: StorageErrorCode, message: string): Result<T, StorageErrorCode> {
 	return { ok: false, error: { code, message, retryAfterMs: null } };
@@ -75,7 +77,12 @@ export class PostgresMeetingStore implements MeetingStoreSeam {
 // SIGNATURE: constructor(config: PostgresAdapterConfig)
 	constructor(config: PostgresAdapterConfig) {
 // STEP 1: Create one pooled `postgres(connectionString, { connection: { statement_timeout: statementTimeoutMs } })` client.
-		this.sql = postgres(config.connectionString, { connection: { statement_timeout: config.statementTimeoutMs } });
+//         The pool also gets connect_timeout = connectTimeoutSeconds, idle_timeout = idleTimeoutSeconds (both in SECONDS, as the driver
+//         reads them) and max = maxConnections from PostgresAdapterConfig. (Changed 2026-12-10, AUDIT Gate 4 G5)
+		this.sql = postgres(config.connectionString, {
+			connection: { statement_timeout: config.statementTimeoutMs },
+			connect_timeout: config.connectTimeoutSeconds, idle_timeout: config.idleTimeoutSeconds, max: config.maxConnections,
+		});
 		this.retryAfterMs = config.defaultRetryAfterMs;
 // STEP 2: Never log or echo config.connectionString, even on a connection error.
 		// It goes to the driver only and is not kept on this object; every failure message is built by mapDbError (codes and table names).
@@ -197,12 +204,20 @@ export class PostgresMeetingStore implements MeetingStoreSeam {
 // SIGNATURE: claimBeat(input: ClaimBeatInput): Promise<Result<BeatClaimResult, StorageErrorCode>>
 	async claimBeat(input: ClaimBeatInput): Promise<Result<BeatClaimResult, StorageErrorCode>> {
 // STEP 1: Malformed input.meetingId → NOT_FOUND without a query.
+//         Then an input.newToken that is not a lowercase UUID v4 (as releaseClaim checks its token) → CORRUPT_RECORD, retryAfterMs null,
+//         without a query, so it never reaches the uuid lease_token column; in-memory-meeting-store claimBeat STEP 2 answers the same.
+//         (Changed 2026-12-10, AUDIT Gate 4 G3)
 		if (!isLowercaseUuidV4(input.meetingId)) {
 			return fail('NOT_FOUND', 'no meetings row');
 		}
+		if (!isLowercaseUuidV4(input.newToken)) {
+			return fail('CORRUPT_RECORD', 'lease token is not a UUID v4');
+		}
 		const { meetingId, beatId, now } = input;
-		return this.guard('beat_claims', () => this.sql.begin(async (tx): Promise<ClaimAnswer> => {
+		return this.guard('beat_claims', () => this.sql.begin(READ_COMMITTED, async (tx): Promise<ClaimAnswer> => {
 // STEP 2: In one transaction, confirm the meeting row exists (NOT_FOUND otherwise).
+//         The transaction runs at an explicit READ COMMITTED isolation level (sql.begin(READ_COMMITTED, ...)), so the lock-based
+//         reasoning in STEPs 3-6 never depends on a server or role default. (Changed 2026-12-10, AUDIT Gate 4 G4)
 			// FOR KEY SHARE takes the meeting lock before the claim row, the same order commitBeat uses, so the two never deadlock.
 			const meeting = await tx`SELECT id FROM meetings WHERE id = ${meetingId} FOR KEY SHARE`;
 			if (meeting.length === 0) {

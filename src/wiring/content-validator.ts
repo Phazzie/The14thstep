@@ -13,7 +13,7 @@
 
 import type { BuiltConfig } from '../contracts/boot';
 import type { CharacterProfile, CoreCharacterSlug } from '../contracts/character';
-import type { PromptSectionKey, SafetyRule, StyleConfig } from '../contracts/config';
+import type { PromptSectionKey, SafetyNormalizationConfig, SafetyRule, StyleConfig } from '../contracts/config';
 import type { GatePromptKey, Interaction, RoomLineKey } from '../contracts/beat';
 import type { CleanTimeChoice, MoodChoice } from '../contracts/intake';
 import type { BootErrorCode } from '../contracts/errors';
@@ -61,7 +61,10 @@ const DELIMITER = /[{}]/;
 const SENTENCE_COUNT = /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|single|couple|few)[\s-]+sentences?\b/i;
 const PHYSICAL_ACTION = /physical action/i;
 const FORBIDS_QUOTING = /\b(?:never|do not|don't|must not)\s+quote\b/i;
-const HELPLINES = ['988', '741741', '1-800-662-4357', '911'];
+const HELPLINES = ['988', '741741', '1-800-662-4357', '911', '1-800-799-7233', '88788'];
+const LOWER_LETTER = /^\p{Ll}$/u;
+const LOWER_LETTERS = /^\p{Ll}+$/u;
+const LOWER_WORDS = /^\p{Ll}+(?: \p{Ll}+)*$/u;
 
 const filled = (text: string): boolean => text.trim() !== '';
 const has = <K extends string>(set: Readonly<Record<K, true>>, key: string): boolean => Object.hasOwn(set, key);
@@ -239,6 +242,7 @@ function checkPromptCopy(core: Core, need: Need): void {
 //   - responderSlug is core; responderLines, resourceLines and stayClosingLines are non-empty lists of non-empty lines
 //   - no responderLines or stayClosingLines entry contains '\n' (each support beat stores its lines joined by '\n' and the renderer splits on '\n')
 //   - resourceLines together contain "988", "741741", "1-800-662-4357" and "911"
+//   - (Changed 2026-12-10, AUDIT Gate 4 D) they also contain the National Domestic Violence Hotline "1-800-799-7233" and its text line "88788"
 //   - resourceTitle, choicePromptText, resumeLabel and stayLabel are non-empty; resumeLabel differs from stayLabel
 function checkCrisis(core: Core, need: Need): void {
 	const c = core.crisis;
@@ -256,6 +260,12 @@ function checkCrisis(core: Core, need: Need): void {
 // STEP 7: Safety and style:
 //   - crisisRules non-empty; every rule phrase lowercase and non-empty; ruleIds unique across safety and style
 //   - emptyRuleId and overLengthRuleId non-empty and distinct from every other style ruleId
+//   - (Changed 2026-12-10, AUDIT Gate 4 C2) every unless phrase and every all-of group phrase lowercase and non-empty, every all-of rule
+//     has at least one group and no empty group, crisisAllOfRules ids join the uniqueness check, and no unless phrase sits inside its
+//     own rule's phrase (that rule could never fire)
+//   - (Changed 2026-12-10, AUDIT Gate 4 C2) normalization: deletedCharacters and alternateCharacters keys are single characters,
+//     alternateCharacters values single lowercase letters, symbolWords keys non-empty and values lowercase words, countWord one
+//     lowercase word (letters only), every rewrite's from and to lowercase and non-empty with to never containing from
 function checkSafetyAndStyle(core: Core, need: Need): void {
 	const { safety, style } = core;
 	need(safety.crisisRules.length > 0, 'safety.crisis_rules');
@@ -264,10 +274,30 @@ function checkSafetyAndStyle(core: Core, need: Need): void {
 		...style.namedEmotionWords, ...style.promptEchoPhrases
 	];
 	for (const rule of rules) need(filled(rule.phrase) && rule.phrase === rule.phrase.toLowerCase() && filled(rule.ruleId), 'rules.phrase.' + rule.ruleId);
-	const ids = rules.map((rule) => rule.ruleId);
+	const lower = (text: string): boolean => filled(text) && text === text.toLowerCase();
+	for (const rule of [...safety.crisisRules, ...safety.heavyRules]) {
+		need(rule.unless.every(lower), 'safety.unless.' + rule.ruleId);
+		need(rule.unless.every((phrase) => !(' ' + rule.phrase + ' ').includes(' ' + phrase.trim() + ' ')), 'safety.unless_inside_phrase.' + rule.ruleId);
+	}
+	for (const rule of safety.crisisAllOfRules) {
+		need(filled(rule.ruleId) && rule.groups.length > 0 && rule.groups.every((group) => group.length > 0 && group.every(lower)), 'safety.all_of.' + rule.ruleId);
+		need(rule.unless.every(lower), 'safety.unless.' + rule.ruleId);
+	}
+	checkNormalization(safety.normalization, need);
+	const ids = [...rules.map((rule) => rule.ruleId), ...safety.crisisAllOfRules.map((rule) => rule.ruleId)];
 	need(unique(ids), 'rules.ids_unique');
 	need(filled(style.emptyRuleId) && filled(style.overLengthRuleId) && style.emptyRuleId !== style.overLengthRuleId, 'style.fixed_rule_ids');
 	need(!ids.includes(style.emptyRuleId) && !ids.includes(style.overLengthRuleId), 'style.fixed_rule_ids_distinct');
+}
+
+function checkNormalization(norm: SafetyNormalizationConfig, need: Need): void {
+	const oneChar = (text: string): boolean => [...text].length === 1;
+	need(norm.deletedCharacters.every(oneChar), 'safety.normalization.deleted_characters');
+	need(Object.entries(norm.alternateCharacters).every(([from, to]) => oneChar(from) && LOWER_LETTER.test(to)), 'safety.normalization.alternate_characters');
+	need(Object.entries(norm.symbolWords).every(([symbol, word]) => filled(symbol) && LOWER_WORDS.test(word)), 'safety.normalization.symbol_words');
+	need(LOWER_LETTERS.test(norm.countWord), 'safety.normalization.count_word');
+	const okRewrite = (from: string, to: string): boolean => filled(from) && filled(to) && from === from.toLowerCase() && to === to.toLowerCase();
+	need(norm.rewrites.every((rw) => okRewrite(rw.from, rw.to) && !(' ' + rw.to + ' ').includes(' ' + rw.from + ' ')), 'safety.normalization.rewrites');
 }
 
 // STEP 8: Intake options: cleanTimeOptions lists every CleanTimeChoice exactly once and moodOptions every MoodChoice exactly once, each label non-empty.

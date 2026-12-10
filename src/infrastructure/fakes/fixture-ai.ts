@@ -52,6 +52,8 @@ const HAPPY_OF_FAMILY: Readonly<Record<Family, FixtureScenarioName>> = {
 const SCORE_MIN = 0;
 const SCORE_MAX = 10;
 const DOTS_ONLY = /^[.…]+$/; // '.' and the ellipsis character '…', the same placeholder rule as xai-response-parser.
+// U+0000 or a lone UTF-16 surrogate, the same AI_MALFORMED rule as xai-response-parser (AUDIT Gate 4 G1).
+const UNSTORABLE = /[\u0000\p{Cs}]/u;
 
 function fail<T>(code: AiErrorCode, message: string, retryAfterMs: number | null = null): Result<T, AiErrorCode> {
 	return { ok: false, error: { code, message, retryAfterMs } };
@@ -73,6 +75,9 @@ function checkText(value: unknown): Result<GeneratedText, AiErrorCode> {
 	if (text === '' || DOTS_ONLY.test(text)) {
 		return fail('AI_EMPTY', 'fixture text is empty or placeholder');
 	}
+	if (UNSTORABLE.test(text)) {
+		return fail('AI_MALFORMED', 'fixture text holds a NUL or a lone surrogate');
+	}
 	return { ok: true, value: { text } };
 }
 
@@ -93,7 +98,8 @@ function checkNotes(value: unknown): Result<readonly DraftNote[], AiErrorCode> {
 			return fail('AI_MALFORMED', 'fixture note has an unknown kind');
 		}
 		const aboutSlug = item.aboutSlug;
-		if (!(aboutSlug === null || typeof aboutSlug === 'string') || typeof item.text !== 'string' || item.text.trim() === '') {
+		const storable = typeof item.text === 'string' && !UNSTORABLE.test(item.text) && (typeof aboutSlug !== 'string' || !UNSTORABLE.test(aboutSlug));
+		if (!(aboutSlug === null || typeof aboutSlug === 'string') || typeof item.text !== 'string' || item.text.trim() === '' || !storable) {
 			return fail('AI_MALFORMED', 'fixture note has a bad aboutSlug or empty text');
 		}
 		// Built from checked fields only, with trimmed text, exactly as the parser returns drafts (a fresh object is the deep copy).
@@ -173,6 +179,7 @@ export class FixtureAi implements AiSeam, FixtureAiControls {
 // STEP 5: Take result number served[scenario] mod length, then served[scenario] += 1.
 		const result = this.next(request, 'generate');
 // STEP 6: Validate a success the same way xai-response-parser does: trim; '' or dots-only = AI_EMPTY. Return ok { text } or the case's error unchanged.
+//         Text holding U+0000 or a lone surrogate = AI_MALFORMED, as the parser answers. (Changed 2026-12-10, AUDIT Gate 4 G1)
 		return result.ok ? checkText(result.value) : result;
 	}
 
@@ -198,6 +205,7 @@ export class FixtureAi implements AiSeam, FixtureAiControls {
 		const result = this.next(request, 'extract');
 // STEP 6: Validate each draft like the parser (kind theme|callback, aboutSlug string|null, text non-empty after trim). Drop nothing silently:
 //         one invalid draft makes the whole result AI_MALFORMED. [] is a valid success.
+//         A text or aboutSlug holding U+0000 or a lone surrogate makes a draft invalid, as in the parser. (Changed 2026-12-10, AUDIT Gate 4 G1)
 // STEP 7: Return deep copies.
 		return result.ok ? checkNotes(result.value) : result;
 	}

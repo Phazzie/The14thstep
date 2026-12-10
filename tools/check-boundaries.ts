@@ -218,14 +218,14 @@ const keyOf = (n: ts.Node): string | null =>
 	ts.isPropertyAccessExpression(n) ? n.name.text : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression.text : null;
 const isAccessOf = (n: ts.Node): boolean => (ts.isPropertyAccessExpression(n.parent) || ts.isElementAccessExpression(n.parent)) && n.parent.expression === n;
 // The global a node reads as a value: `G`, `globalThis.G` or `globalThis['G']` (window, self, global alike). Names in declaration,
-// member-name, type or import positions are not reads.
+// member-name, type, import or `declare global` positions are not reads.
 const globalRead = (n: ts.Node): string | null => {
 	if ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) && ts.isIdentifier(n.expression) && HOSTS.test(n.expression.text)) return keyOf(n);
 	if (!ts.isIdentifier(n)) return null;
 	const p = n.parent;
 	const named = ts.isPropertyAssignment(p) || ts.isPropertySignature(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p) || ts.isBindingElement(p) || ts.isVariableDeclaration(p) || ts.isParameter(p);
 	const notRead = (ts.isPropertyAccessExpression(p) && p.name === n) || (named && p.name === n) || (ts.isBindingElement(p) && p.propertyName === n) ||
-		ts.isQualifiedName(p) || ts.isTypeReferenceNode(p) || ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isTypeQueryNode(p);
+		ts.isQualifiedName(p) || ts.isTypeReferenceNode(p) || ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isTypeQueryNode(p) || ts.isModuleDeclaration(p);
 	return notRead ? null : n.text;
 };
 // What is read from a global: ['k'] for g.k / g['k'], the keys of `const { k } = g`, ['*'] for anything else (computed key, rest, alias).

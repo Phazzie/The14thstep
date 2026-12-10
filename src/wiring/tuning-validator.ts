@@ -3,7 +3,7 @@
 // PURPOSE: Check every numeric config value in the built config against its contract range.
 // ALLOWED IMPORTS: src/contracts/boot.ts (BuiltConfig), src/contracts/config.ts, src/contracts/beat.ts (BeatKind), src/contracts/intake.ts (CleanTimeChoice), src/contracts/prompt.ts (PromptPurpose), src/contracts/errors.ts, src/contracts/result.ts
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
-// INPUTS: BuiltConfig from config-builder.ts (core.flow numbers, core.pauses, core.quality, core.limits, core.lease, core.aiCalls, core.seedHash, core.style.maxShareChars, xai, postgres, cookie, clientTuning)
+// INPUTS: BuiltConfig from config-builder.ts (core.flow numbers, core.pauses, core.quality, core.limits, core.lease, core.aiCalls, core.seedHash, core.style.maxShareChars, core.safety.normalization numbers, xai, postgres, cookie, clientTuning)
 // OUTPUTS: Result<void, BootErrorCode>; on failure code CONTENT_INVALID and a message listing every rule id that failed
 // STATUS: TRANSLATED
 
@@ -42,6 +42,7 @@ const MIN_XAI_TIMEOUT_MS = 1000;
 const MIN_STATEMENT_TIMEOUT_MS = 100;
 const MIN_COOKIE_MAX_AGE_SECONDS = 60;
 const MIN_VERBATIM_RUN_WORDS = 2;
+const MIN_LETTER_RUN_JOIN = 2;
 const MAX_TEMPERATURE = 2;
 const MAX_UINT32 = 0xffffffff;
 const UTF8_MAX_BYTES_PER_CHAR = 4;
@@ -92,12 +93,15 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	for (const [key, ms] of Object.entries(pauses.afterRoomLineMs)) {
 		need(has(ROOM_LINE_KEYS, key) && typeof ms === 'number' && isMs(ms), 'pauses.after_room_line.' + key);
 	}
-// STEP 6: Limits: every LimitsConfig value within the range written in config.ts (verbatimRunWords >= 2, maxShareInputChars >= 1, and the rest); style.maxShareChars integer >= 1.
+// STEP 6: Limits: every LimitsConfig value within the range written in config.ts (verbatimRunWords >= 2, maxShareInputChars >= 1, and the rest); style.maxShareChars integer >= 1. Safety normalization numbers too: countMinDigits integer >= 1, letterRunJoinMin integer >= 2 (1 would glue every lone letter to its neighbours). (Changed 2026-12-10, AUDIT Gate 4 C2)
 	for (const [name, min] of [
 		['maxNameChars', 1], ['maxMindChars', 0], ['maxShareInputChars', 1], ['contextEntryCount', 0], ['maxNotesPerViewer', 0],
 		['maxNotesInPrompt', 0], ['maxNoteChars', 1], ['verbatimRunWords', MIN_VERBATIM_RUN_WORDS], ['maxNotesPerMeeting', 0]
 	] as const) need(isInt(limits[name], min), 'limits.' + name);
 	need(isInt(style.maxShareChars, 1), 'style.max_share_chars');
+	const norm = config.core.safety.normalization;
+	need(isInt(norm.countMinDigits, 1), 'safety.count_min_digits');
+	need(isInt(norm.letterRunJoinMin, MIN_LETTER_RUN_JOIN), 'safety.letter_run_join_min');
 // STEP 7: AI calls: aiCalls.perPurpose has every PromptPurpose, each maxOutputTokens integer >= 1 and temperature 0..2.
 	for (const purpose of Object.keys(PURPOSES)) {
 		const call = aiCalls.perPurpose[purpose as PromptPurpose];
@@ -108,10 +112,14 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	need(isUint32(seedHash.offsetBasis), 'seed_hash.offset_basis');
 	need(isUint32(seedHash.prime), 'seed_hash.prime');
 // STEP 9: Adapters: xai.timeoutMs >= 1000 and defaultRetryAfterMs >= 0; postgres.statementTimeoutMs >= 100 and defaultRetryAfterMs >= 1 (never 0); cookie.maxAgeSeconds >= 60 and cookieName non-empty.
+//         postgres.connectTimeoutSeconds, idleTimeoutSeconds and maxConnections are integers >= 1. (Changed 2026-12-10, AUDIT Gate 4 G5)
 	need(isInt(config.xai.timeoutMs, MIN_XAI_TIMEOUT_MS), 'xai.timeout_ms');
 	need(isMs(config.xai.defaultRetryAfterMs), 'xai.default_retry_after_ms');
 	need(isInt(config.postgres.statementTimeoutMs, MIN_STATEMENT_TIMEOUT_MS), 'postgres.statement_timeout_ms');
 	need(isMs(config.postgres.defaultRetryAfterMs) && config.postgres.defaultRetryAfterMs >= 1, 'postgres.default_retry_after_ms');
+	need(isInt(config.postgres.connectTimeoutSeconds, 1), 'postgres.connect_timeout_seconds');
+	need(isInt(config.postgres.idleTimeoutSeconds, 1), 'postgres.idle_timeout_seconds');
+	need(isInt(config.postgres.maxConnections, 1), 'postgres.max_connections');
 	need(isInt(config.cookie.maxAgeSeconds, MIN_COOKIE_MAX_AGE_SECONDS), 'cookie.max_age_seconds');
 	need(config.cookie.cookieName.trim() !== '', 'cookie.cookie_name');
 // STEP 10: Client tuning: maxPauseMs, maxRetryAfterMs, reducedMotionMaxPauseMs >= 0 with reducedMotionMaxPauseMs <= maxPauseMs; defaultRetryAfterMs >= 1 and <= maxRetryAfterMs; maxIntentBodyBytes > limits.maxShareInputChars * 4 (UTF-8 worst case), so a valid share is never refused with 413; maxAutoRetries integer >= 0.

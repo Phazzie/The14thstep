@@ -65,6 +65,8 @@ export function parseEnvironment(raw: RawEnv): Result<AppEnvironment, BootErrorC
 	const dbStatementTimeoutMs = integer(raw, 'DB_STATEMENT_TIMEOUT_MS', MIN_STATEMENT_TIMEOUT_MS, environmentDefaults.dbStatementTimeoutMs, failed);
 	const identityMaxAgeSeconds = integer(raw, 'IDENTITY_MAX_AGE_SECONDS', MIN_MAX_AGE_SECONDS, environmentDefaults.identityMaxAgeSeconds, failed);
 // STEP 4: Check URL shapes: XAI_BASE_URL must parse as https with no trailing slash; DATABASE_URL must start with postgres:// or postgresql://; failure is ENV_INVALID.
+//         XAI_BASE_URL must also have no search ('?'), no hash ('#') and no userinfo ('user:pass@'), even an empty one, because the adapter
+//         appends paths to it and a key or query there would leak into every request or break it. (Changed 2026-12-10, AUDIT Gate 4 G6)
 	if (xaiBaseUrl !== '' && !isHttpsBase(xaiBaseUrl)) failed('XAI_BASE_URL', 'ENV_INVALID');
 	if (databaseUrl !== '' && !DATABASE_URL_PREFIXES.some((prefix) => databaseUrl.startsWith(prefix))) failed('DATABASE_URL', 'ENV_INVALID');
 // STEP 5: Collect every failure before returning, so one boot log lists all bad variables at once; never log any value, only names and codes.
@@ -114,7 +116,11 @@ function integer(raw: RawEnv, name: string, min: number, fallback: number, faile
 
 function isHttpsBase(value: string): boolean {
 	if (!URL.canParse(value) || value.endsWith('/')) return false;
-	return new URL(value).protocol === 'https:';
+	const url = new URL(value);
+	// The parser drops an empty '?', '#' or 'user@', so the raw text is checked too: '?' and '#' anywhere, '@' in the authority.
+	const authority = value.slice(value.indexOf('//') + 2).split('/')[0] ?? '';
+	const bare = url.search === '' && url.hash === '' && url.username === '' && url.password === '';
+	return url.protocol === 'https:' && bare && !value.includes('?') && !value.includes('#') && !authority.includes('@');
 }
 // STEP 7: The caller (app-wiring boot) halts startup on failure; nothing here retries, defaults a required value, or reads env a second time.
 // Nothing here retries or caches: readEnvironment reads $env once per call, and app-wiring memoizes its boot.

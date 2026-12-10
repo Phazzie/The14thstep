@@ -81,7 +81,7 @@ beforeAll(async () => {
 	if (PG_SKIP_REASON !== null) return;
 	schema = await openSchema();
 	const { PostgresMeetingStore } = await import('../../src/infrastructure/real/postgres-meeting-store');
-	realStore = new PostgresMeetingStore({ connectionString: schema.connectionString, statementTimeoutMs: 5000, defaultRetryAfterMs: RETRY });
+	realStore = new PostgresMeetingStore({ connectionString: schema.connectionString, statementTimeoutMs: 5000, defaultRetryAfterMs: RETRY, connectTimeoutSeconds: 10, idleTimeoutSeconds: 30, maxConnections: 10 });
 });
 afterAll(async () => {
 	await realStore?.close();
@@ -289,6 +289,35 @@ for (const side of sides) {
 			expect(s.fake.snapshot(id)).toEqual(record(id));
 			expect(value(await s.store.loadTranscript(id))).toEqual([]);
 			expect(code(await s.store.commitBeat(commitInput(id, 0)))).toBe('ok');
+		});
+
+// STEP 17: Given text Postgres cannot store (U+0000 or a lone surrogate) in an intake field, an entry's text or beatId, or nextState.topic, Then createMeeting and commitBeat are CORRUPT_RECORD on both sides and nothing is written (never a retryable STORAGE_UNAVAILABLE). (Added 2026-12-10, AUDIT Gate 4 G1)
+		it('STEP 17: NUL or a lone surrogate in stored text is CORRUPT_RECORD on both sides and writes nothing', async () => {
+			for (const bad of ['a\u0000b', 'a\ud800b', 'a\udc00b']) {
+				const fresh = uuid();
+				const base = record(fresh);
+				expect(code(await s.store.createMeeting({ ...base, intake: { ...base.intake, displayName: bad } }))).toBe('CORRUPT_RECORD');
+				expect(code(await s.store.createMeeting({ ...base, intake: { ...base.intake, mindText: bad } }))).toBe('CORRUPT_RECORD');
+				expect(code(await s.store.loadMeeting(fresh))).toBe('NOT_FOUND');
+				expect(code(await s.store.commitBeat(commitInput(id, 0, { newEntries: [draft(id, '2:intro', 'user_share', { text: bad })] })))).toBe('CORRUPT_RECORD');
+				expect(code(await s.store.commitBeat(commitInput(id, 0, { newEntries: [draft(id, bad, 'room_line')] })))).toBe('CORRUPT_RECORD');
+				expect(code(await s.store.commitBeat(commitInput(id, 0, { nextState: { ...state(1), topic: bad } })))).toBe('CORRUPT_RECORD');
+			}
+			expect(value(await s.store.loadMeeting(id))).toEqual(record(id));
+			expect(value(await s.store.loadTranscript(id))).toEqual([]);
+			// Text with a well-formed surrogate pair (an emoji) is storable and round-trips.
+			const emoji = draft(id, '2:intro', 'user_share', { text: 'still here \u{1F642}' });
+			expect(value(await s.store.commitBeat(commitInput(id, 0, { newEntries: [emoji] }))).entries[0]?.text).toBe(emoji.text);
+		});
+
+// STEP 18: Given claimBeat with a newToken that is not a lowercase UUID v4, Then CORRUPT_RECORD on both sides and nothing is claimed (a malformed meetingId is still NOT_FOUND first); a well-formed token then claims normally. (Added 2026-12-10, AUDIT Gate 4 G3)
+		it('STEP 18: a malformed newToken is CORRUPT_RECORD and claims nothing', async () => {
+			for (const token of ['not-a-uuid', uuid().toUpperCase(), '', 'abcdef00-0000-1000-8000-000000000001']) {
+				expect(code(await claim('0:empty_chair', T0, token))).toBe('CORRUPT_RECORD');
+			}
+			expect(code(await s.store.claimBeat({ meetingId: 'not-a-uuid', beatId: '0:empty_chair', now: T0, leaseMs: LEASE, newToken: 'bad' }))).toBe('NOT_FOUND');
+			const token = uuid();
+			expect(value(await claim('0:empty_chair', T0, token))).toEqual({ status: 'claimed', token, expiresAt: T0 + LEASE });
 		});
 	});
 }

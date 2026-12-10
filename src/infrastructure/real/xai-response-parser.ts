@@ -22,6 +22,8 @@ const DOTS_ONLY = /^[.…]+$/; // '.' and the ellipsis character '…'; the same
 // One fence around the whole content: an opening ``` (optionally tagged json) and a closing ``` at the very end.
 const FENCED = /^```(?:json)?[ \t]*\r?\n?([\s\S]*?)\r?\n?[ \t]*```$/i;
 const CONTENT_FILTER = 'content_filter';
+// U+0000 or a lone UTF-16 surrogate (General_Category Cs matches only unpaired halves in a /u pattern): Postgres stores neither. (AUDIT Gate 4 G1)
+const UNSTORABLE = /[\u0000\p{Cs}]/u;
 
 function fail<T>(code: AiErrorCode, message: string): Result<T, AiErrorCode> {
 	return { ok: false, error: { code, message, retryAfterMs: null } };
@@ -65,9 +67,14 @@ function readContent(body: unknown): Result<string, AiErrorCode> {
 		return fail('AI_MALFORMED', 'message content is not a string');
 	}
 // STEP 4: Trim. '' → AI_EMPTY. finish_reason 'length' with content is still returned (the style checker and maxShareChars decide later).
+//         Content holding U+0000 or a lone surrogate → AI_MALFORMED: it is rejected, never stripped (the parser does not repair content),
+//         because Postgres cannot store it and the beat would fail on every retry. (Changed 2026-12-10, AUDIT Gate 4 G1)
 	const trimmed = content.trim();
 	if (trimmed === '') {
 		return fail('AI_EMPTY', 'message content is blank');
+	}
+	if (UNSTORABLE.test(trimmed)) {
+		return fail('AI_MALFORMED', 'message content holds a NUL or a lone surrogate');
 	}
 // STEP 5: Return ok(trimmed content).
 	return { ok: true, value: trimmed };
@@ -135,6 +142,7 @@ export function parseDraftNotes(body: unknown): Result<readonly DraftNote[], AiE
 	}
 // STEP 3: Require { notes: array }. Each element: kind 'theme'|'callback', aboutSlug string|null, text string non-empty after trim.
 //         One bad element → AI_MALFORMED for the whole body (no silent dropping). [] → ok([]).
+//         A text or aboutSlug that JSON-decodes to U+0000 or a lone surrogate (a \u escape) is a bad element → AI_MALFORMED. (Changed 2026-12-10, AUDIT Gate 4 G1)
 	if (!isRecord(parsed.value) || !Array.isArray(parsed.value.notes)) {
 		return fail('AI_MALFORMED', 'body is not an object with a notes array');
 	}
@@ -144,7 +152,8 @@ export function parseDraftNotes(body: unknown): Result<readonly DraftNote[], AiE
 			return fail('AI_MALFORMED', 'note has an unknown kind');
 		}
 		const aboutSlug = item.aboutSlug;
-		if (!(aboutSlug === null || typeof aboutSlug === 'string') || typeof item.text !== 'string' || item.text.trim() === '') {
+		const storable = typeof item.text === 'string' && !UNSTORABLE.test(item.text) && (typeof aboutSlug !== 'string' || !UNSTORABLE.test(aboutSlug));
+		if (!(aboutSlug === null || typeof aboutSlug === 'string') || typeof item.text !== 'string' || item.text.trim() === '' || !storable) {
 			return fail('AI_MALFORMED', 'note has a bad aboutSlug or empty text');
 		}
 // STEP 4: Return ok(drafts with trimmed text). Content judgement (quoting the user) belongs to src/domain/memory-note-filter.ts, not here.

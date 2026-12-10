@@ -56,6 +56,8 @@ const BODY_CASES: BodyCase[] = [
 	{ step: 2, label: 'null content is AI_EMPTY', purpose: 'close_summary', scenario: 'generate.refusal', body: chat(null), fake: { ok: true, value: { text: '' } }, want: fails('AI_EMPTY') },
 	{ step: 2, label: 'whitespace content is AI_EMPTY', purpose: 'character_share', scenario: 'generate.refusal', body: chat('  \n '), fake: { ok: true, value: { text: '   ' } }, want: fails('AI_EMPTY') },
 	{ step: 2, label: 'dots-only content is AI_EMPTY, never "..."', purpose: 'character_share', scenario: 'generate.refusal', body: chat('...'), fake: { ok: true, value: { text: '...' } }, want: fails('AI_EMPTY') },
+	{ step: 2, label: 'content holding U+0000 is AI_MALFORMED', purpose: 'character_share', scenario: 'generate.refusal', body: chat('I kept\u0000 going.'), fake: { ok: true, value: { text: 'I kept\u0000 going.' } }, want: fails('AI_MALFORMED') },
+	{ step: 2, label: 'content holding a lone surrogate is AI_MALFORMED', purpose: 'expansion', scenario: 'generate.refusal', body: chat('I kept \ud83d going.'), fake: { ok: true, value: { text: 'I kept \ud83d going.' } }, want: fails('AI_MALFORMED') },
 	{ step: 5, label: 'score JSON is a QualityScore', purpose: 'quality_score', scenario: 'score.happy', body: chat(SCORE_JSON), fake: { ok: true, value: SCORE }, want: { ok: true, value: SCORE } },
 	{ step: 5, label: 'one json fence is stripped', purpose: 'quality_score', scenario: 'score.happy', body: chat('```json\n' + SCORE_JSON + '\n```'), fake: { ok: true, value: SCORE }, want: { ok: true, value: SCORE } },
 	{ step: 5, label: 'a score of 11 is AI_MALFORMED', purpose: 'quality_score', scenario: 'score.out_of_range', body: chat(SCORE_JSON.replace('8', '11')), fake: { ok: true, value: { ...SCORE, authenticity: 11 } }, want: fails('AI_MALFORMED') },
@@ -67,6 +69,8 @@ const BODY_CASES: BodyCase[] = [
 	{ step: 6, label: 'an empty notes list is success with []', purpose: 'memory_extraction', scenario: 'extract.empty', body: chat('{"notes":[]}'), fake: { ok: true, value: [] }, want: { ok: true, value: [] } },
 	{ step: 6, label: 'a bare array body is AI_MALFORMED', purpose: 'memory_extraction', scenario: 'extract.happy', body: chat('[{"kind":"theme","aboutSlug":null,"text":"Driving"}]'), fake: { ok: true, value: [{ kind: 'mood', aboutSlug: null, text: 'Driving' }] } as unknown as FixtureCaseResult, want: fails('AI_MALFORMED') },
 	{ step: 6, label: 'an unknown kind is AI_MALFORMED', purpose: 'memory_extraction', scenario: 'extract.happy', body: chat(notes('x').replace('theme', 'mood')), fake: { ok: true, value: [{ kind: 'mood', aboutSlug: null, text: 'x' }] } as unknown as FixtureCaseResult, want: fails('AI_MALFORMED') },
+	{ step: 6, label: 'a note text escaping U+0000 is AI_MALFORMED', purpose: 'memory_extraction', scenario: 'extract.happy', body: chat(notes('Driving\\u0000routes')), fake: { ok: true, value: [{ kind: 'theme', aboutSlug: null, text: 'Driving\u0000routes' }] }, want: fails('AI_MALFORMED') },
+	{ step: 6, label: 'a note text escaping a lone surrogate is AI_MALFORMED', purpose: 'memory_extraction', scenario: 'extract.happy', body: chat(notes('Driving \\udc00 routes')), fake: { ok: true, value: [{ kind: 'theme', aboutSlug: null, text: 'Driving \udc00 routes' }] }, want: fails('AI_MALFORMED') },
 	{ step: 6, label: 'a blank note text is AI_MALFORMED', purpose: 'memory_extraction', scenario: 'extract.happy', body: chat(notes('   ')), fake: { ok: true, value: [{ kind: 'theme', aboutSlug: null, text: '   ' }] }, want: fails('AI_MALFORMED') },
 	{ step: 6, label: 'a note quoting the user still parses', purpose: 'memory_extraction', scenario: 'extract.quotes_user', body: chat(notes(USER_LINE)), fake: { ok: true, value: [{ kind: 'theme', aboutSlug: null, text: USER_LINE }] }, want: { ok: true, value: [{ kind: 'theme', aboutSlug: null, text: USER_LINE }] } }
 ];
@@ -157,6 +161,7 @@ describe('ai parity: provider responses', () => {
 	});
 
 // STEP 2: Given generate.refusal, Then AI_REFUSED; given empty content, Then AI_EMPTY (never '...').
+//         Given content holding U+0000 or a lone surrogate, Then AI_MALFORMED on the fake, the parser and the HTTP adapter (rejected, never stripped). (Added 2026-12-10, AUDIT Gate 4 G1)
 	bodyCases(2);
 
 // STEP 3: Given generate.rate_limited (HTTP 429 with Retry-After), Then AI_RATE_LIMITED with that retryAfterMs; without the header, Then XaiAdapterConfig.defaultRetryAfterMs.
@@ -182,6 +187,7 @@ describe('ai parity: provider responses', () => {
 	});
 
 // STEP 6: Given extract.happy (body {"notes":[...]}), Then DraftNote[]; given extract.empty ({"notes":[]}), Then success with []; given a bare array or malformed notes, Then AI_MALFORMED. extract.quotes_user parses fine (the filter, not the parser, drops it).
+//         Given a note whose JSON text escapes U+0000 or a lone surrogate, Then AI_MALFORMED on all three. (Added 2026-12-10, AUDIT Gate 4 G1)
 	bodyCases(6);
 });
 

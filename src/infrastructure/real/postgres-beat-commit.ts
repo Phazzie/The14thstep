@@ -48,6 +48,9 @@ function fail(code: StorageErrorCode, message: string): Result<CommitBeatValue, 
 /** Contract values are plain JSON data (checked by the codecs before this point); the driver serialises them for jsonb. */
 const asJson = (value: unknown): JSONValue => value as JSONValue;
 
+/** sql.begin options: the transaction states its isolation level instead of inheriting a server or role default (AUDIT Gate 4 G4). */
+const READ_COMMITTED = 'isolation level read committed';
+
 // SIGNATURE: runBeatCommit(sql, input: CommitBeatInput, retryAfterMs: number): Promise<Result<CommitBeatValue, StorageErrorCode>>
 export async function runBeatCommit(sql: Sql, input: CommitBeatInput, retryAfterMs: number): Promise<Result<CommitBeatValue, StorageErrorCode>> {
 	let state: MeetingState;
@@ -103,8 +106,10 @@ export async function runBeatCommit(sql: Sql, input: CommitBeatInput, retryAfter
 	const outcomeKey = completeClaim?.key ?? recordOutcomeWithoutClaim?.key ?? null;
 	let table = 'meetings';
 	try {
-		const entries = await sql.begin(async (tx) => {
+		const entries = await sql.begin(READ_COMMITTED, async (tx) => {
 // STEP 6 (C7): BEGIN. SELECT version FROM meetings WHERE id FOR UPDATE. No row → rollback, NOT_FOUND.
+//              BEGIN states READ COMMITTED explicitly (sql.begin(READ_COMMITTED, ...)), so the lock-and-recheck reasoning of STEPs 6-11 never
+//              depends on a server or role default. (Changed 2026-12-10, AUDIT Gate 4 G4)
 			const locked = (await tx`SELECT version FROM meetings WHERE id = ${meetingId} FOR UPDATE`)[0];
 			if (locked === undefined) stop('NOT_FOUND', 'no meetings row');
 // STEP 7 (C8): Version compare-and-set: stored version !== expectedVersion → rollback, VERSION_CONFLICT.

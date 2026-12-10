@@ -154,6 +154,7 @@ No seams, no clock, no randomness except the stored seed through `seeded-choice.
 | `crisis-transition.ts` | Apply one crisis lifecycle transition to meeting state. | MeetingState, CrisisTrigger or choice, now | MeetingState |
 | `intent-guard.ts` | Check that one user intent fits the current beat of the meeting. | UserIntent, MeetingState | Result<void, DomainErrorCode> |
 | `safety-classifier.ts` | Classify user text as normal, heavy or crisis by configured phrase rules. | text, SafetyConfig | SafetyAssessment |
+| `safety-normalizer.ts` | Turn user text or a safety phrase into the word forms the safety classifier matches against. | text, SafetyNormalizationConfig | text forms |
 | `style-checker.ts` | List every style rule a generated share breaks before it may be scored. | text, StyleConfig | StyleViolation[] |
 | `quality-gate.ts` | Decide whether a scored, style-checked share may enter the room. | QualityScore, StyleViolation[], QualityGateConfig | GateVerdict |
 | `prompt-sections.ts` | Render titled prompt sections in a fixed order, leaving out any empty section entirely. | section map, PromptCopyConfig.sectionHeadings | string |
@@ -286,6 +287,12 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 | `src/wiring/content/intake-options.data.ts` | Hold the setup form's option labels. |
 | `src/wiring/content/crisis-script.data.ts` | Hold the owner-reviewed crisis copy. |
 | `src/wiring/content/safety-phrases.data.ts` | Hold the phrase rules that classify user text as crisis or heavy. |
+| `src/wiring/content/safety-phrases-harm.data.ts` | Hold the crisis rules for self-harm with the means people name for it. |
+| `src/wiring/content/safety-phrases-emergency.data.ts` | Hold the crisis rules for an overdose or a medical emergency happening now. |
+| `src/wiring/content/safety-phrases-danger.data.ts` | Hold the crisis rules for danger to or from another person right now. |
+| `src/wiring/content/safety-phrases-heavy.data.ts` | Hold the heavy rules that call for a chair acknowledgment without the crisis script. |
+| `src/wiring/content/safety-normalization.data.ts` | Hold the maps the safety classifier uses to normalize user text before matching. |
+| `src/wiring/content/safety-rule-builder.ts` | Build safety rules with stable ids from plain phrase lists. |
 | `src/wiring/content/style-rules.data.ts` | Hold the style blocklists every generated share is checked against. |
 | `src/wiring/content/prompt-copy.data.ts` | Hold the fixed prompt copy that domain prompt builders assemble. |
 | `src/wiring/content/flow-tuning.data.ts` | Hold every tuning value the app runs with. |
@@ -444,3 +451,24 @@ Contracts change only through a note here and the owner's go; all five agents re
   - No type changes. New exports outside contracts: domain/beat-id.ts `ROOM_SUBJECT`, `roomLineSubject`;
     domain/character-share-prompt.ts `notesForSpeaker`, `selectPromptNotes`; application/save-meeting-memory.ts
     `prepareMeetingNotes`, `storeMeetingNotes`; fake-only src/infrastructure/fakes/record-shape-check.ts.
+- 2026-12-10 (Gate 4 adapter fixes):
+  - config.ts: PostgresAdapterConfig gains `connectTimeoutSeconds` (integer >= 1, v1 10), `idleTimeoutSeconds` (integer >= 1, v1 30) and
+    `maxConnections` (integer >= 1 per pool, v1 10). Values live in flow-tuning.data.ts `postgresTuning`, config-builder.ts copies them,
+    tuning-validator.ts checks them, and both Postgres stores pass them to the driver as connect_timeout, idle_timeout (SECONDS) and max.
+    AUDIT Gate 4 G5.
+  - No other type changes. Behaviour notes: user and AI text holding U+0000 or a lone surrogate is refused at the source
+    (SHARE_TEXT_INVALID, intake INVALID_CHARACTERS, AI_MALFORMED) and by the codecs and fake shape checks (CORRUPT_RECORD); SQLSTATE
+    class 22 maps to CORRUPT_RECORD (G1). claimBeat refuses a malformed newToken with CORRUPT_RECORD in both stores (G3).
+- 2026-12-10 (Gate 4 safety round 3):
+  - config.ts: new `SafetyPhraseRule` (SafetyRule plus `unless`, phrases that cancel only that rule), `SafetyAllOfRule` (`ruleId`,
+    `groups` of phrases where one phrase from every group must appear in the same text form, `unless`), `SafetyRewrite` and
+    `SafetyNormalizationConfig` (`unicodeForm`, `deletedCharacters`, `symbolWords`, `alternateCharacters`, `countWord`,
+    `countMinDigits`, `letterRunJoinMin`, `rewrites`). SafetyConfig is now `crisisRules` and `heavyRules` as SafetyPhraseRule,
+    plus `crisisAllOfRules` and `normalization`. StyleConfig keeps plain SafetyRule. AUDIT Gate 4 C2.
+  - New domain/safety-normalizer.ts exports `textForms` (plain form plus an alternate form with symbol words, leetspeak and a
+    count word for digit runs) and `phraseForm`. safety-classifier.ts matches a rule when any form holds the phrase and no form
+    holds one of its `unless` phrases; crisis ids list phrase rules first, then all-of rules.
+  - Wiring: maps live in safety-normalization.data.ts; crisis rules are split into safety-phrases-harm/-emergency/-danger.data.ts,
+    heavy rules into safety-phrases-heavy.data.ts, built by safety-rule-builder.ts. content-validator.ts checks unless phrases,
+    all-of groups and the normalization maps; tuning-validator.ts checks countMinDigits and letterRunJoinMin. The crisis script
+    (still DRAFT) adds 911, Narcan, the National Domestic Violence Hotline and 988 in Spanish; the validator accepts those numbers.

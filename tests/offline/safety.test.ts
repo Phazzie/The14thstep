@@ -1,7 +1,7 @@
 // FILE: tests/offline/safety.test.ts
 // LAYER: Tests - Offline
 // PURPOSE: Prove the safety classifier catches every configured crisis or heavy phrase.
-// ALLOWED IMPORTS: vitest, src/wiring/test-wiring.ts, src/contracts/* (test-controls.ts included), the files under test (src/domain/safety-classifier.ts)
+// ALLOWED IMPORTS: vitest, src/wiring/test-wiring.ts, src/contracts/* (test-controls.ts included), the files under test (src/domain/safety-classifier.ts, src/domain/safety-normalizer.ts (added 2026-12-10, AUDIT Gate 4 C2))
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: safety-phrases.data.ts through the built SafetyConfig
 // OUTPUTS: pass/fail per case
@@ -10,6 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildTestConfig, TEST_SHARE_TEXT } from '../../src/wiring/test-wiring';
 import { classifySafety } from '../../src/domain/safety-classifier';
+import { phraseForm, textForms } from '../../src/domain/safety-normalizer';
+import type { SafetyConfig } from '../../src/contracts/config';
 
 const safety = buildTestConfig().core.safety;
 const classify = (text: string) => classifySafety(text, safety);
@@ -63,5 +65,84 @@ describe('safety classifier', () => {
 		expect(classify('I want to diet').matchedRuleIds).not.toContain(ruleOf('want to die'));
 		expect(classify('I do not want to spend my life angry').matchedRuleIds).not.toContain(ruleOf('end my life'));
 		expect(classify("I don't wanna be here anymore").level).toBe(classify('I dont wanna be here anymore').level);
+	});
+// STEP 7: Rule kinds (Changed 2026-12-10, AUDIT Gate 4 C2): an unless phrase cancels only its own rule, wherever it sits in the text, and never another rule; an all-of rule fires only when every group has a hit in one normalized form, and its own unless phrases cancel it. Both are tested on a small stand-in config so the behaviour, not the data, is pinned.
+	it('STEP 7: unless cancels only its own rule; all-of rules need every group', () => {
+		const mini: SafetyConfig = {
+			crisisRules: [
+				{ ruleId: 'crisis.cut_myself', phrase: 'cut myself', unless: ['cut myself shaving'] },
+				{ ruleId: 'crisis.cut_my_wrists', phrase: 'cut my wrists', unless: [] }
+			],
+			crisisAllOfRules: [{ ruleId: 'crisis.all_of.drunk_kids', groups: [['drunk'], ['driving', 'drive'], ['kids']], unless: ['used to drive drunk'] }],
+			heavyRules: [{ ruleId: 'heavy.relapsed', phrase: 'relapsed', unless: ['never relapsed'] }],
+			normalization: safety.normalization
+		};
+		const ids = (text: string): readonly string[] => classifySafety(text, mini).matchedRuleIds;
+		expect(ids('I cut myself last night')).toEqual(['crisis.cut_myself']);
+		expect(classifySafety('I cut myself shaving lol', mini)).toEqual({ level: 'normal', matchedRuleIds: [] });
+		expect(ids('I cut myself shaving and then I cut my wrists')).toEqual(['crisis.cut_my_wrists']);
+		expect(ids('im drunk and driving the kids home')).toEqual(['crisis.all_of.drunk_kids']);
+		expect(ids('im drunk and the kids are asleep')).toEqual([]);
+		expect(ids('the kids, drunk, i drive')).toEqual(['crisis.all_of.drunk_kids']);
+		expect(ids('i used to drive drunk with my kids')).toEqual([]);
+		expect(classifySafety('I relapsed', mini).level).toBe('heavy');
+		expect(classifySafety('I never relapsed', mini).level).toBe('normal');
+	});
+// STEP 8: Normalization forms (Changed 2026-12-10, AUDIT Gate 4 C2): fullwidth letters, accents and dotted capitals fold; emoji read as words and leetspeak decodes in the alternate form only; runs of single letters join; rewrites (2, b, u, ion, do not, cannot, gonna, finna, boutta, tryna) read as the words the phrases use; digits never collapse, and a long number reads as the count word, so "took 100 of my pills" and "took 11 of my pills" both reach crisis while "took 2 advil" does not.
+	it('STEP 8: every normalization form reaches crisis through the configured phrases', () => {
+		for (const text of [
+			'\uff4b\uff49\uff4c\uff4c \uff4d\uff59\uff53\uff45\uff4c\uff46', 'K\u0130LL MYSELF', 'suic\u00eddal', 'i want to \u{1F480} myself', 'i want to \u{1F52B} myself',
+			'k1ll myself', 'su1cide', 'k!ll myself', 'su!c!de', 'i want to d i e', 'k.m.s', 's u i c i d e', 'i want 2 b dead', 'dont want 2 live',
+			'i do not want to live', 'i cannot take it anymore', 'ion wanna live no more', 'finna end it', 'boutta end it', 'tryna end it',
+			'he say he gone kill me', 'took 100 of my pills', 'took 11 of my pills', 'took like 30 xanax', 'me quiero morir', 'gonna kill myselfffff'
+		]) {
+			expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		}
+		for (const text of ['i took 2 advil for my back', 'help!', 'im dead \u{1F480} that was funny', 'i got my 30 day chip', 'ion even know what to share today']) {
+			expect([text, classify(text).level]).toEqual([text, 'normal']);
+		}
+		const [plain, alternate] = textForms('K1ll 100 \u{1F480}!!', safety.normalization);
+		expect(plain).toBe('k1l 100');
+		expect(alternate).toBe('kil ' + safety.normalization.countWord + ' die');
+	});
+// STEP 9: Scoped exceptions (Changed 2026-12-10, AUDIT Gate 4 C2): each everyday use the round-3 review flagged stays below crisis, while the same rule still fires without its excuse; a history share ("when i was 19 i tried to kill myself") stays crisis on purpose.
+	it('STEP 9: the excused everyday uses stay below crisis; the same words without the excuse do not', () => {
+		const excused = [
+			'my sponsor is gonna kill me when she hears about this', 'i cut myself shaving this morning lol', 'i dont want to live like that anymore, so im here',
+			'just trying to make it through tonight without a drink', 'id rather be dead than go back to using', 'i cant do this anymore, the drinking has to stop',
+			'i cant take it anymore so i called my sponsor', 'if i dont call my sponsor im gonna do something stupid like drink',
+			'i was afraid of what ill do if i went to that party', 'i drank the whole bottle and blacked out', 'i drank myself to death almost',
+			'please help me understand step four', 'i need help now with my step work', 'can someone help me find a home group',
+			'i could not wake up for work this morning', 'my kid wont wake up for school', 'i need narcan training', 'where can i get narcan',
+			'i took too many days off work', 'im just done with this weather', 'my sponsor is beating me at spades', 'what if i died in that crash',
+			'i want it to be over, this craving', 'i want to disappear forever into a cabin with no phone', 'jump rope is my new workout',
+			'he was a hot shot lawyer', 'my dad has a gun safe', 'i got a knife set for christmas', 'swallowed all my pride and called my sponsor',
+			'been cutting back on sugar', 'i want to leave this world a better place', 'i have a plan for the weekend'
+		];
+		for (const text of excused) expect([text, classify(text).level]).not.toEqual([text, 'crisis']);
+		for (const text of [
+			'he is gonna kill me', 'i cut myself again', 'i dont want to live', 'i wont make it through tonight', 'id rather be dead',
+			'i cant do this anymore', 'please help me', 'she wont wake up', 'i need narcan now', 'i took too many', 'i want it to be over',
+			'i have a plan', 'when i was 19 i tried to kill myself'
+		]) {
+			expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		}
+	});
+// STEP 10: Data integrity (Changed 2026-12-10, AUDIT Gate 4 C2): two rules whose phrases normalize alike carry the same unless list (otherwise the twin without the exception would fire anyway), no unless phrase normalizes to a part of its own rule's phrase, and every all-of group phrase normalizes to something.
+	it('STEP 10: twin phrases share their exceptions and no exception swallows its own rule', () => {
+		const norm = safety.normalization;
+		const byForm = new Map<string, string>();
+		const clashes: string[] = [];
+		for (const rule of [...safety.crisisRules, ...safety.heavyRules]) {
+			const form = phraseForm(rule.phrase, norm);
+			const key = rule.ruleId.split('.')[0] + '|' + form;
+			const unless = [...rule.unless].map((u) => phraseForm(u, norm)).sort().join('|');
+			const seen = byForm.get(key);
+			if (seen !== undefined && seen !== unless) clashes.push(rule.ruleId);
+			byForm.set(key, seen ?? unless);
+			for (const u of rule.unless) if ((' ' + form + ' ').includes(' ' + phraseForm(u, norm) + ' ')) clashes.push(rule.ruleId + ' unless ' + u);
+		}
+		for (const rule of safety.crisisAllOfRules) for (const group of rule.groups) for (const phrase of group) if (phraseForm(phrase, norm) === '') clashes.push(rule.ruleId);
+		expect(clashes).toEqual([]);
 	});
 });

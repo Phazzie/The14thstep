@@ -262,7 +262,16 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 			return injected;
 		}
 // STEP 2: A malformed input.meetingId, or one records does not hold, = NOT_FOUND.
-		if (!isUuid(input.meetingId) || !this.records.has(input.meetingId)) {
+//         Between those two checks, an input.newToken that is not a lowercase UUID v4 = CORRUPT_RECORD (retryAfterMs null) and grants
+//         nothing: beat_claims.lease_token is a uuid column, and postgres-meeting-store claimBeat STEP 1 refuses the same token with the
+//         same code before any query. Before this change the fake granted a malformed token. (Changed 2026-12-10, AUDIT Gate 4 G3)
+		if (!isUuid(input.meetingId)) {
+			return fail('NOT_FOUND', 'no meetings row');
+		}
+		if (!isUuid(input.newToken)) {
+			return fail('CORRUPT_RECORD', 'lease token is not a UUID v4');
+		}
+		if (!this.records.has(input.meetingId)) {
 			return fail('NOT_FOUND', 'no meetings row');
 		}
 // STEP 3: If outcomes has the key, return ok { status:'completed', outcome } and grant nothing.

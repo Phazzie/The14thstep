@@ -10,6 +10,8 @@
 // RULE: Every MeetingState field is required. A missing, extra-typed or malformed field = CORRUPT_RECORD whose message names the field path,
 //       never its value. No field has a default; the codec never coerces, rounds or repairs. Semantic rules beyond shape and the ranges the
 //       contracts state belong to domain (STATE_INVALID), not here.
+//       A string field (topic, beat id, slug) holding U+0000 or a lone UTF-16 surrogate = CORRUPT_RECORD: Postgres refuses both in jsonb
+//       (22P05 / 22P02). (Changed 2026-12-10, AUDIT Gate 4 G1)
 // ENUMS: one local readonly list per contract union (MeetingStatus, MeetingPhase, Interaction, RoomLineKey, GatePromptKey, ConditionKey,
 //        Beat kind, SafetyLevel, closeReason), each typed with `satisfies readonly Union[]` so a new contract member fails to compile here.
 //        A CharacterSlug is a CoreCharacterSlug or a string starting 'visitor-' with at least one more character.
@@ -31,6 +33,8 @@ type Covers<L extends readonly string[], U extends string> = [Exclude<U, L[numbe
 
 const CORE_SLUGS = ['marcus', 'heather', 'meechie', 'gemini', 'gypsy', 'chrystal'] as const satisfies readonly CoreCharacterSlug[];
 const VISITOR_PREFIX = 'visitor-';
+// U+0000 or a lone UTF-16 surrogate (General_Category Cs matches only unpaired halves in a /u pattern). (AUDIT Gate 4 G1)
+const UNSTORABLE = /[\u0000\p{Cs}]/u;
 const STATUSES = ['active', 'in_crisis', 'finished'] as const satisfies readonly MeetingStatus[];
 const PHASES = ['opening', 'introductions', 'topic', 'round_1', 'round_2', 'round_3', 'closing', 'finished'] as const satisfies readonly MeetingPhase[];
 const INTERACTIONS = [
@@ -81,12 +85,14 @@ const obj: Decode<Obj> = (value, path) => (typeof value === 'object' && value !=
 const int = (value: unknown, path: string, min: number, max: number = Number.MAX_SAFE_INTEGER): number =>
 	typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : bad(path);
 const bool: Decode<boolean> = (value, path) => (typeof value === 'boolean' ? value : bad(path));
-const str: Decode<string> = (value, path) => (typeof value === 'string' ? value : bad(path));
+/** A string Postgres can store in jsonb: no U+0000 and no lone surrogate (RULE, AUDIT Gate 4 G1). */
+const isStorable = (value: unknown): value is string => typeof value === 'string' && !UNSTORABLE.test(value);
+const str: Decode<string> = (value, path) => (isStorable(value) ? value : bad(path));
 const uuid: Decode<string> = (value, path) => (typeof value === 'string' && isLowercaseUuidV4(value) ? value : bad(path));
 const oneOf = <U extends string>(list: readonly U[], value: unknown, path: string): U =>
 	(list as readonly unknown[]).includes(value) ? (value as U) : bad(path);
 const slug: Decode<CharacterSlug> = (value, path) =>
-	typeof value === 'string' && ((CORE_SLUGS as readonly string[]).includes(value) || (value.startsWith(VISITOR_PREFIX) && value.length > VISITOR_PREFIX.length))
+	isStorable(value) && ((CORE_SLUGS as readonly string[]).includes(value) || (value.startsWith(VISITOR_PREFIX) && value.length > VISITOR_PREFIX.length))
 		? (value as CharacterSlug)
 		: bad(path);
 const orNull = <T>(value: unknown, path: string, decode: Decode<T>): T | null => (value === null ? null : decode(value, path));
@@ -118,6 +124,7 @@ export function decodeMeetingState(value: unknown): Result<MeetingState, 'CORRUP
 // STEP 4: activeBeat: null, or decodeBeat.
 		const activeBeat = orNull(s.activeBeat, 'state.activeBeat', decodeBeat);
 // STEP 5: topic: string or null. hardQuestionAsked: boolean.
+//         A topic holding U+0000 or a lone surrogate = CORRUPT_RECORD (RULE). (Changed 2026-12-10, AUDIT Gate 4 G1)
 		const topic = orNull(s.topic, 'state.topic', str);
 		const hardQuestionAsked = bool(s.hardQuestionAsked, 'state.hardQuestionAsked');
 // STEP 6: gateOutcomes: array, each { cursor integer >= 0, outcome 'spoken' | 'passed' | 'auto_passed', entryId UUID v4 when spoken else null,
@@ -218,8 +225,9 @@ function decodePlannedStep(value: unknown, path: string, depth: 0 | 1): PlannedS
 // (Implemented as decodeBeat(value, path): Beat; a bad field throws Corrupt, which decodeMeetingState reports.)
 function decodeBeat(value: unknown, path: string): Beat {
 // STEP 1: Require id non-empty string, cursor integer >= 0, a known phase, pauseAfterMs integer >= 0, and kind one of the nine Beat kinds.
+//         An id holding U+0000 or a lone surrogate = CORRUPT_RECORD (RULE). (Changed 2026-12-10, AUDIT Gate 4 G1)
 	const b = obj(value, path);
-	const id = typeof b.id === 'string' && b.id.length >= 1 ? b.id : bad(`${path}.id`);
+	const id = isStorable(b.id) && b.id.length >= 1 ? b.id : bad(`${path}.id`);
 	const base = { id, cursor: int(b.cursor, `${path}.cursor`, 0), phase: oneOf(PHASES, b.phase, `${path}.phase`), pauseAfterMs: int(b.pauseAfterMs, `${path}.pauseAfterMs`, 0) };
 	const kind = oneOf(BEAT_KINDS, b.kind, `${path}.kind`);
 	switch (kind) {

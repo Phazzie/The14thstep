@@ -13,6 +13,9 @@ import type { Result } from '../contracts/result';
 import type { DomainErrorCode } from '../contracts/errors';
 import type { LimitsConfig, RoomCopyConfig } from '../contracts/config';
 
+// U+0000 or a lone UTF-16 surrogate (General_Category Cs matches only unpaired halves in a /u pattern): Postgres stores neither.
+const UNSTORABLE = /[\u0000\p{Cs}]/u;
+
 export function validateShareText(raw: unknown, limits: LimitsConfig): Result<string, Extract<DomainErrorCode, 'SHARE_TEXT_INVALID'>> {
 
 // STEP 1: validateShareText: if raw is not a string -> err SHARE_TEXT_INVALID.
@@ -20,7 +23,9 @@ export function validateShareText(raw: unknown, limits: LimitsConfig): Result<st
 // STEP 2: Normalize line endings to '\n', trim the ends, keep inner newlines (people write in paragraphs). Do not collapse inner whitespace; the person's words are stored as written.
 	const text = raw.replace(/\r\n?/gu, '\n').trim();
 // STEP 3: If the trimmed text is '' -> err SHARE_TEXT_INVALID. If its length > limits.maxShareInputChars -> err SHARE_TEXT_INVALID (reject, never truncate the person's words).
+//         Text holding U+0000 or a lone surrogate -> err SHARE_TEXT_INVALID too, because Postgres cannot store either and would refuse the commit on every retry. (Changed 2026-12-10, AUDIT Gate 4 G1)
 	if (text.length === 0 || text.length > limits.maxShareInputChars) return fail('SHARE_TEXT_INVALID');
+	if (UNSTORABLE.test(text)) return fail('SHARE_TEXT_INVALID');
 // STEP 4: Return ok(trimmed). The failure message is a fixed code-only message; the person's text is never put into Failure.message.
 	return { ok: true, value: text };
 }

@@ -50,12 +50,15 @@ export function buildConfig(env: AppEnvironment): BuiltConfig {
 // STEP 9: Adapter slices from AppEnvironment:
 //   - xai (XaiAdapterConfig): baseUrl = xaiBaseUrl, model = xaiModel, apiKey = xaiApiKey, timeoutMs = xaiTimeoutMs, defaultRetryAfterMs = xaiDefaultRetryAfterMs
 //   - postgres (PostgresAdapterConfig): connectionString = databaseUrl, statementTimeoutMs = dbStatementTimeoutMs, defaultRetryAfterMs from flow-tuning.data.ts (v1 1000, never 0)
+//     connectTimeoutSeconds, idleTimeoutSeconds and maxConnections from flow-tuning.data.ts postgresTuning too (v1 10, 30, 10). (Changed 2026-12-10, AUDIT Gate 4 G5)
 //   - cookie (CookieIdentityConfig): cookieName = identityCookieName, signingSecret = identitySigningSecret, maxAgeSeconds = identityMaxAgeSeconds, secureCookies = (mode !== 'development')
 	const xai: XaiAdapterConfig = {
 		baseUrl: env.xaiBaseUrl, model: env.xaiModel, apiKey: env.xaiApiKey, timeoutMs: env.xaiTimeoutMs, defaultRetryAfterMs: env.xaiDefaultRetryAfterMs
 	};
 	const postgres: PostgresAdapterConfig = {
-		connectionString: env.databaseUrl, statementTimeoutMs: env.dbStatementTimeoutMs, defaultRetryAfterMs: postgresTuning.defaultRetryAfterMs
+		connectionString: env.databaseUrl, statementTimeoutMs: env.dbStatementTimeoutMs, defaultRetryAfterMs: postgresTuning.defaultRetryAfterMs,
+		connectTimeoutSeconds: postgresTuning.connectTimeoutSeconds, idleTimeoutSeconds: postgresTuning.idleTimeoutSeconds,
+		maxConnections: postgresTuning.maxConnections
 	};
 	const cookie: CookieIdentityConfig = {
 		cookieName: env.identityCookieName, signingSecret: env.identitySigningSecret, maxAgeSeconds: env.identityMaxAgeSeconds,

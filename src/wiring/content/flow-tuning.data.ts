@@ -131,8 +131,13 @@ export const clientTuning: ClientTuningConfig = {
 	defaultRetryAfterMs: 2000 // ms
 };
 // STEP 10: Adapter values: PostgresAdapterConfig.defaultRetryAfterMs 1000 (never 0). Optional-env defaults read by environment.ts: xaiTimeoutMs 20000, xaiDefaultRetryAfterMs 5000, dbStatementTimeoutMs 5000, identityCookieName 'fourteenth_viewer', identityMaxAgeSeconds 31536000 (one year).
-export const postgresTuning: Pick<PostgresAdapterConfig, 'defaultRetryAfterMs'> = {
-	defaultRetryAfterMs: 1000 // ms, never 0
+//          Pool settings (porsager/postgres v3 connect_timeout and idle_timeout are SECONDS, max is the pool size): connectTimeoutSeconds 10,
+//          idleTimeoutSeconds 30, maxConnections 10 per pool. (Changed 2026-12-10, AUDIT Gate 4 G5)
+export const postgresTuning: Pick<PostgresAdapterConfig, 'defaultRetryAfterMs' | 'connectTimeoutSeconds' | 'idleTimeoutSeconds' | 'maxConnections'> = {
+	defaultRetryAfterMs: 1000, // ms, never 0
+	connectTimeoutSeconds: 10, // seconds (driver connect_timeout; provisional)
+	idleTimeoutSeconds: 30, // seconds (driver idle_timeout; provisional)
+	maxConnections: 10 // connections per pool (driver max; provisional)
 };
 /** Defaults environment.ts applies when an optional variable is absent (never when it is malformed). */
 export const environmentDefaults: {

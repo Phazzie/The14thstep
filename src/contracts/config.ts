@@ -55,12 +55,44 @@ export interface QualityGateConfig {
 
 export interface SafetyRule {
 	ruleId: string; // Stable id, e.g. 'crisis.kill_myself'. Logged instead of user text.
-	phrase: string; // Lowercase. Matched as whole words after both phrase and user text are normalized by safety-classifier STEP 1 (lowercase, apostrophes removed, every other non-letter/digit a space, whitespace collapsed, every run of one repeated character collapsed to one): ' ' + text + ' ' must contain ' ' + phrase + ' ', so a phrase never fires inside a longer word and a stem must list each word form. StyleConfig reuses this shape with its own matching (style-checker.ts). (Changed 2026-12-10, AUDIT Gate 4 C1)
+	phrase: string; // Lowercase. Matched as whole words after both phrase and user text are normalized by safety-normalizer.ts (SafetyNormalizationConfig below): ' ' + text form + ' ' must contain ' ' + phrase + ' ', so a phrase never fires inside a longer word and a stem must list each word form. StyleConfig reuses this shape with its own matching (style-checker.ts). (Changed 2026-12-10, AUDIT Gate 4 C1, C2)
+}
+
+/** A crisis or heavy phrase rule: a SafetyRule plus phrases that cancel this one rule. (Added 2026-12-10, AUDIT Gate 4 C2) */
+export interface SafetyPhraseRule extends SafetyRule {
+	unless: readonly string[]; // Lowercase phrases, matched like phrase. When any of them is present in any normalized form of the text, this rule does not fire; every other rule still does. [] = never cancelled. None may sit inside the rule's own phrase. Never a blanket override: each names the harmless use it excuses (e.g. 'cut myself shaving').
+}
+
+/** A rule that fires only when every group has a hit, e.g. drunk + driving + kids. (Added 2026-12-10, AUDIT Gate 4 C2) */
+export interface SafetyAllOfRule {
+	ruleId: string; // Stable id, e.g. 'crisis.all_of.drunk_driving_kids'. Logged instead of user text.
+	groups: readonly (readonly string[])[]; // Non-empty list of non-empty lists of lowercase phrases. Fires when, in one normalized form of the text, every group has at least one phrase present (whole words, anywhere, any order).
+	unless: readonly string[]; // As SafetyPhraseRule.unless: any present cancels this rule only. [] = never cancelled.
+}
+
+/** One whole-word rewrite applied to text and phrases alike, e.g. 'gonna' -> 'going to', 'do not' -> 'dont'. (Added 2026-12-10, AUDIT Gate 4 C2) */
+export interface SafetyRewrite {
+	from: string; // Lowercase, one or more words. Matched as a whole-token sequence after letter runs collapse.
+	to: string; // Lowercase, one or more words. Never contains from, so one pass is final.
+}
+
+/** How user text and phrases are normalized before matching; every map is data, the domain holds none. (Added 2026-12-10, AUDIT Gate 4 C2) */
+export interface SafetyNormalizationConfig {
+	unicodeForm: 'NFD' | 'NFKD'; // v1 'NFKD': folds fullwidth and compatibility letters and splits accents off so they can be stripped.
+	deletedCharacters: readonly string[]; // Single characters deleted before anything else (apostrophes straight and curly), so "don't" matches "dont".
+	symbolWords: Readonly<Record<string, string>>; // Alternate form only: a symbol (emoji) -> lowercase word(s), e.g. a skull -> 'die'. Keys are folded like text, so a trailing variation selector is harmless.
+	alternateCharacters: Readonly<Record<string, string>>; // Alternate form only: leetspeak, one character -> one lowercase letter, e.g. '1' -> 'i'. Digits map inside mixed tokens; other symbols only between letters or digits.
+	countWord: string; // Alternate form only: a token made only of digits, at least countMinDigits long, becomes this one lowercase word (never a real word), so a rule group can stand for "a number of pills".
+	countMinDigits: number; // Integer >= 1. v1 2: "took 30" counts, "took 2" does not.
+	letterRunJoinMin: number; // Integer >= 2. A run of at least this many one-letter tokens joins into one word ("d i e" -> "die", "k m s" -> "kms"). v1 3.
+	rewrites: readonly SafetyRewrite[]; // Applied in order at each token position, first match wins, one pass. v1: 2 -> to, u -> you, ion -> i dont, do not -> dont, gonna -> going to, ...
 }
 
 export interface SafetyConfig {
-	crisisRules: readonly SafetyRule[]; // Non-empty. Conservative: false positives are acceptable, false negatives are not.
-	heavyRules: readonly SafetyRule[]; // May be [].
+	crisisRules: readonly SafetyPhraseRule[]; // Non-empty. Conservative: false positives are acceptable, false negatives are not. (Changed 2026-12-10, AUDIT Gate 4 C2: SafetyPhraseRule)
+	crisisAllOfRules: readonly SafetyAllOfRule[]; // May be []. Matched after crisisRules; ids join the same list. (Added 2026-12-10, AUDIT Gate 4 C2)
+	heavyRules: readonly SafetyPhraseRule[]; // May be []. (Changed 2026-12-10, AUDIT Gate 4 C2: SafetyPhraseRule)
+	normalization: SafetyNormalizationConfig; // (Added 2026-12-10, AUDIT Gate 4 C2)
 }
 
 export interface StyleConfig {
@@ -173,6 +205,11 @@ export interface PostgresAdapterConfig {
 	connectionString: string; // Secret. Never logged.
 	statementTimeoutMs: number; // Milliseconds >= 100.
 	defaultRetryAfterMs: number; // Milliseconds >= 1 put on STORAGE_TIMEOUT / STORAGE_UNAVAILABLE. Never 0 (0 invites a hot retry loop). v1 1000.
+	// Pool settings (added 2026-12-10, AUDIT Gate 4 G5). Each Postgres store opens its own pool with these values. Note the units: the
+	// porsager/postgres v3 options connect_timeout and idle_timeout are in SECONDS, max is the pool size.
+	connectTimeoutSeconds: number; // Integer seconds >= 1 (driver connect_timeout). v1 10.
+	idleTimeoutSeconds: number; // Integer seconds >= 1 (driver idle_timeout; the driver's 0 = never close, which is not allowed here). v1 30.
+	maxConnections: number; // Integer >= 1 per pool (driver max). v1 10.
 }
 
 export interface CookieIdentityConfig {

@@ -13,6 +13,7 @@
 // ID RULE: ownerId, meetingId and noteIds are checked with isLowercaseUuidV4 before any query; a malformed id matches nothing, as in the fake.
 // SQL RULE: every value is a bound parameter of the `sql` tagged template (sql(list) for IN lists); no SQL text is built from strings.
 // POOL: this store opens its own pool from the same config (the seam has no close(); the pool ends with the process).
+//       Its connect_timeout, idle_timeout (seconds) and max come from PostgresAdapterConfig. (Changed 2026-12-10, AUDIT Gate 4 G5)
 
 import postgres from 'postgres';
 import type { EpochMs, MeetingId, NoteId, ViewerId } from '../../contracts/ids';
@@ -24,6 +25,9 @@ import type { MemoryStoreSeam } from '../../contracts/seams/memory-store';
 import { decodeNoteRow, encodeNoteRow } from './postgres-row-codec';
 import { mapDbError } from './postgres-error-map';
 import { isLowercaseUuidV4 } from './uuid-shape';
+
+/** sql.begin options: the transaction states its isolation level instead of inheriting a server or role default (AUDIT Gate 4 G4). */
+const READ_COMMITTED = 'isolation level read committed';
 
 function corrupt<T>(message: string): Result<T, StorageErrorCode> {
 	return { ok: false, error: { code: 'CORRUPT_RECORD', message, retryAfterMs: null } };
@@ -60,7 +64,11 @@ export class PostgresMemoryStore implements MemoryStoreSeam {
 
 	constructor(config: PostgresAdapterConfig, maxNotesPerViewer: number) {
 		// connectionString goes to the driver only; it is never stored on this object, echoed or logged.
-		this.sql = postgres(config.connectionString, { connection: { statement_timeout: config.statementTimeoutMs } });
+		// Pool settings from PostgresAdapterConfig: connect_timeout and idle_timeout are SECONDS in the driver, max is the pool size (AUDIT Gate 4 G5).
+		this.sql = postgres(config.connectionString, {
+			connection: { statement_timeout: config.statementTimeoutMs },
+			connect_timeout: config.connectTimeoutSeconds, idle_timeout: config.idleTimeoutSeconds, max: config.maxConnections,
+		});
 		this.retryAfterMs = config.defaultRetryAfterMs;
 		this.maxNotesPerViewer = maxNotesPerViewer;
 	}
@@ -109,8 +117,13 @@ export class PostgresMemoryStore implements MemoryStoreSeam {
 			return corrupt('a note failed the memory_notes row shape');
 		}
 		const max = this.maxNotesPerViewer;
-		return this.guard('memory_notes', () => this.sql.begin(async (tx): Promise<Result<number, StorageErrorCode>> => {
+		return this.guard('memory_notes', () => this.sql.begin(READ_COMMITTED, async (tx): Promise<Result<number, StorageErrorCode>> => {
 // STEP 2: BEGIN. INSERT INTO memory_saves (owner_id, meeting_id, saved_count) ON CONFLICT DO NOTHING RETURNING saved_count.
+//         BEGIN states READ COMMITTED explicitly (AUDIT Gate 4 G4). Before the INSERT, take pg_advisory_xact_lock(hashtext(owner_id::text)), so
+//         two saves for one owner run one after the other: the second's STEP 5 cap then sees the first's committed notes, and the owner never
+//         ends above maxNotesPerViewer. The lock is released at COMMIT or ROLLBACK. (Changed 2026-12-10, AUDIT Gate 4 G2)
+			// The id is cast to text in SQL, so the lock key is the same stable hash whatever parameter type the driver sends.
+			await tx`SELECT pg_advisory_xact_lock(hashtext(${ownerId}::text))`;
 			const marked = await tx`INSERT INTO memory_saves (owner_id, meeting_id, saved_count) VALUES (${ownerId}, ${meetingId}, ${checked.length})
 				ON CONFLICT (owner_id, meeting_id) DO NOTHING RETURNING saved_count`;
 // STEP 3: Zero rows returned = already saved: SELECT saved_count, COMMIT, return ok(that count). Nothing else is written (idempotent).
