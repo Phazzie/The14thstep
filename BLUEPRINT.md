@@ -269,6 +269,10 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 | `harness/scenario-catalog.ts` | Name the meeting scenarios the dev harness can render. |
 | `client/crisis-panel-context.ts` | Share the live crisis panel of the open page with the root layout. |
 | `routes/+layout.server.ts` | Give the root layout the collapsed crisis panel on every page. |
+| `client/room-shape.ts` | Check untrusted values against the room view contract shapes at the browser border. |
+| `client/snapshot-fetch.ts` | Fetch the owner's fresh room snapshot as an explicit result. |
+| `client/person-intent.ts` | Settle one intent the person sent against what the room actually recorded. |
+| `routes/meeting/[meetingId]/snapshot/+server.ts` | Answer the owner's snapshot request for a room that is already open. |
 
 ## Section 5 — Composition root (Layer 5, `src/wiring/`), tests and tools
 
@@ -297,6 +301,8 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 | `src/wiring/content/prompt-copy.data.ts` | Hold the fixed prompt copy that domain prompt builders assemble. |
 | `src/wiring/content/flow-tuning.data.ts` | Hold every tuning value the app runs with. |
 | `svelte.config.js` | Tell SvelteKit where this six-layer layout keeps its framework entry points. |
+| `vite.config.ts` | Load the SvelteKit plugin and tell Vitest where the tests live. (Added 2026-12-10, AUDIT Gate 4 P4) |
+| `src/app.html` | The one HTML shell SvelteKit fills on every page. (Added 2026-12-10, AUDIT Gate 4 P4) |
 | `tests/offline/plan.test.ts` | Prove the plan builder writes the locked beat sequence for fixed seeds. |
 | `tests/offline/meeting-flow.test.ts` | Prove a whole meeting runs from setup to finished on the fakes. |
 | `tests/offline/idempotency.test.ts` | Prove repeated or racing requests never duplicate or lose a beat. |
@@ -319,10 +325,20 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 | `src/wiring/harness-loader.ts` | Drive fresh fakes to one named meeting scenario for the dev harness. |
 | `src/wiring/tuning-validator.ts` | Check every numeric config value in the built config against its contract range. |
 | `tests/offline/snapshot-store.test.ts` | Prove the client store applies each room event exactly once. |
+| `tests/offline/intent-client.test.ts` | Prove the browser intent client parses the intent route's answers exactly as its contract says. |
+| `tests/offline/advance-loop.test.ts` | Prove the advance loop paces, retries, resyncs or stops exactly as its STEP comments say. |
+| `tests/offline/person-intent.test.ts` | Prove a share the server answered as a replay of another answer is never cleared as sent. |
+| `tests/offline/snapshot-route.test.ts` | Prove the snapshot resync path answers only the meeting owner. |
 
 `package.json` (JSON allows no comments, so it is specified here): scripts `dev`, `build`, `check`, `test:offline`
 (`vitest run tests/offline`), `test:parity` (`vitest run tests/parity`, needs `TEST_DATABASE_URL` and `XAI_API_KEY`),
 `check:boundaries`, `check:lines`. Dependencies: `@sveltejs/kit`, `svelte`, `postgres`, `vitest`, `typescript`.
+(Changed 2026-12-10, AUDIT Gate 4 P4: also `start` (`node build`) and `preview`; `check` is `svelte-kit sync && svelte-check`.
+Runtime dependency `postgres`; dev dependencies add `@sveltejs/adapter-node` (7.3 default), `@sveltejs/vite-plugin-svelte`, `vite`,
+`svelte-check`, `@types/node` and `@playwright/test` for the browser walk. Node 22.18 or later runs the tools' .ts directly.
+Root files beside svelte.config.js: `vite.config.ts` (SvelteKit plugin, Vitest include `tests/**/*.test.ts`), `tsconfig.json`
+(extends the generated SvelteKit config; strict, noUncheckedIndexedAccess, verbatimModuleSyntax), `src/app.html` (lang="en",
+link preloading off so hovering never loads a meeting) and `.gitignore`. Versions are caret ranges, to be pinned by the lock file at install.)
 
 ---
 
@@ -476,3 +492,23 @@ Contracts change only through a note here and the owner's go; all five agents re
   - config.ts: SafetyNormalizationConfig gains `unlessWindowWords` (integer >= 0, v1 6). An `unless` phrase now excuses only the matched
     occurrence it covers (when it is built around the matched phrase) or one within that many words; any other occurrence still fires.
     The same holds for each group hit of an all-of rule. tuning-validator.ts checks it. AUDIT Gate 4 C3.
+- 2026-12-10 (Gate 4 presentation fixes):
+  - No contract type changes. New presentation files: client/room-shape.ts (shared border guards), client/snapshot-fetch.ts,
+    client/person-intent.ts and the GET route `meeting/[meetingId]/snapshot` (owner gets 200 with the snapshot; a malformed id,
+    a missing meeting and someone else's meeting get the same 404 `MEETING_NOT_FOUND`; retryable codes get 503). The snapshot
+    store's resync loader now answers `Result<RoomSnapshot, WorkflowErrorCode>` and keeps the room on a failure or an older
+    snapshot. The meeting page load also returns `crisisPanel` so the layout renders it on the server. AUDIT Gate 4 P1-P15.
+  - Deployment (P11): behind a proxy or load balancer, adapter-node needs `ORIGIN` (or both `PROTOCOL_HEADER` and `HOST_HEADER`),
+    or the intent route's Origin check refuses every intent. environment.ts `readOriginNotice` returns a notice when neither is set,
+    and hooks.server.ts logs it once as a boot warning outside development; boot still succeeds.
+- 2026-12-10 (Gate 4 C7):
+  - config.ts: `SafetyAllOfRule` gains optional `withinWords` (integer >= 1): the rule fires only when one unexcused hit from every
+    group fits inside one stretch of that many words, so a long share never stitches far-apart words into a crisis.
+  - config.ts: `SafetyNormalizationConfig` gains `skippableWords` (v1 a, an, the, is, are: may stand between a phrase's words in the
+    text, a phrase word is never skipped), `foldSuffixes` (v1 { s: 5 }: in the alternate form only, a word of at least 5 letters (after
+    repeated letters collapse) drops a final s, in the text and in phrases alike) and `foldKeepWords` (verbs such as beats and hurts that are never folded).
+  - domain/safety-normalizer.ts exports `phraseForms` (a phrase's plain and folded forms; `phraseForm` is its first). The
+    classifier compares each phrase form with the text form of the same index.
+  - Wiring: safety-rule-builder.ts `allOfRule` takes an optional `withinWords`; content-validator.ts checks `withinWords` and the
+    three new normalization lists. Two phrase ids that became alternate-form twins of another were removed (crisis 'wants to die',
+    heavy 'overdoses'); their words still match through the twin. AUDIT Gate 4 C7.

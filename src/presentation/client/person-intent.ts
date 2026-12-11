@@ -1,0 +1,70 @@
+// FILE: src/presentation/client/person-intent.ts
+// LAYER: 4 - Presentation
+// PURPOSE: Settle one intent the person sent against what the room actually recorded.
+// ALLOWED IMPORTS: src/contracts/* (types only); ./intent-client.ts, ./snapshot-store.ts (types only)
+// FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
+// INPUTS: store (the page's snapshot store: current, resync), sender (the page's IntentSender), onSettled () => void (the page restarts the advance loop there)
+// OUTPUTS: createPersonIntents(store, sender, onSettled): { send(intent): Promise<PersonOutcome> }, where PersonOutcome is
+//          'recorded' (the room holds the person's act), 'not_recorded' (a share the server answered as a replay of a DIFFERENT answer, so
+//          its words were never stored or safety-checked), 'text_invalid' (SHARE_TEXT_INVALID) or 'not_sent' (any other failure, a refusal or a lost reply)
+// STATUS: TRANSLATED
+// NOTE: Added 2026-12-10 (AUDIT Gate 4 P1, P2, P5). A second tab or a stale composer can send a share with an expectedBeatId the other tab
+//       already answered; the server replays the stored outcome (replayed: true) and runs nothing. The page must not clear that text as sent.
+
+import type { WorkflowErrorCode } from '../../contracts/errors';
+import type { UserIntent } from '../../contracts/intents';
+import type { RoomSnapshot } from '../../contracts/snapshot';
+import type { IntentReply, IntentSender } from './intent-client';
+import type { SnapshotStore } from './snapshot-store';
+
+export type PersonOutcome = 'recorded' | 'not_recorded' | 'text_invalid' | 'not_sent';
+
+export interface PersonIntents {
+	send(intent: UserIntent): Promise<PersonOutcome>;
+}
+
+type IntentStore = Pick<SnapshotStore, 'current' | 'resync'>;
+
+/** Failures that mean the browser's room is behind the server's. */
+const RESYNC_CODES: ReadonlySet<WorkflowErrorCode> = new Set(['STALE_BEAT', 'STATE_CHANGED', 'WRONG_BEAT_KIND', 'MEETING_FINISHED', 'NOT_IN_CRISIS']);
+const LINE_BREAK = /\r\n?/g;
+
+export function createPersonIntents(store: IntentStore, sender: IntentSender, onSettled: () => void): PersonIntents {
+	async function send(intent: UserIntent): Promise<PersonOutcome> {
+// STEP 1: Send the intent through the page's sender (the same in-flight guard as the advance loop). A rejection of the promise counts as a lost reply.
+		const reply = await sender.send(intent).catch((): IntentReply => ({ status: 'transport_error' }));
+// STEP 2: Resync FIRST, and wait for it, when the reply says the browser's room may be behind: a settled reply that was replayed or whose
+//         version is above the store's; a lost reply; or a failure that means the room moved (STALE_BEAT, STATE_CHANGED, WRONG_BEAT_KIND,
+//         MEETING_FINISHED, NOT_IN_CRISIS). A replay publishes no events, so without this a second tab keeps showing a gate or a crisis
+//         choice the other tab already answered.
+		if (mustResync(reply, store.current())) await store.resync().catch(() => false);
+// STEP 3: A reply that is not settled: SHARE_TEXT_INVALID -> 'text_invalid'; anything else -> 'not_sent'. The page keeps the person's
+//         text and shows a scripted "didn't go through" line; nothing is assumed committed.
+		if (reply.status !== 'settled') return reply.status === 'failed' && reply.code === 'SHARE_TEXT_INVALID' ? 'text_invalid' : 'not_sent';
+// STEP 4: A settled reply calls onSettled(), so the page restarts an advance loop that went quiet or stopped: a settled ask_for_help or
+//         crisis choice leaves a beat (crisis_support, the resumed plan) that only the loop runs.
+		onSettled();
+// STEP 5: A settled share that was replayed counts as recorded only when the room (after the STEP 2 resync) holds a user_share entry with
+//         exactly these words, normalized the way the server stores them (line endings to '\n', ends trimmed). That is a double submit or a
+//         lost reply of the same share. Otherwise the gate was answered by something else, the words were never stored or checked, and the
+//         outcome is 'not_recorded'. A failed resync also ends here as 'not_recorded', the safe side.
+		if (intent.type === 'share' && reply.replayed && !holdsShare(store.current(), intent.text)) return 'not_recorded';
+// STEP 6: Every other settled reply -> 'recorded'.
+		return 'recorded';
+	}
+
+	return { send };
+}
+
+function mustResync(reply: IntentReply, snap: RoomSnapshot): boolean {
+	if (reply.status === 'transport_error') return true;
+	if (reply.status === 'failed') return RESYNC_CODES.has(reply.code);
+	if (reply.status === 'settled') return reply.replayed || reply.version > snap.version;
+	return false;
+}
+
+function holdsShare(snap: RoomSnapshot, text: unknown): boolean {
+	if (typeof text !== 'string') return false;
+	const stored = text.replace(LINE_BREAK, '\n').trim();
+	return stored !== '' && snap.entries.some((entry) => entry.kind === 'user_share' && entry.text === stored);
+}

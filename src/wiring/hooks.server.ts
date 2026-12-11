@@ -1,7 +1,7 @@
 // FILE: src/wiring/hooks.server.ts
 // LAYER: 5 - Composition root
 // PURPOSE: Prepare every request's locals before any route runs.
-// ALLOWED IMPORTS: @sveltejs/kit (ServerInit, Handle types), src/contracts/*, src/wiring/app-wiring.ts; src/wiring/dev-wiring.ts ONLY through a dynamic import inside an import.meta.env.DEV branch
+// ALLOWED IMPORTS: @sveltejs/kit (ServerInit, Handle types), src/contracts/*, src/wiring/app-wiring.ts; src/wiring/environment.ts (readOriginNotice only; added 2026-12-10, AUDIT Gate 4 P11); src/wiring/dev-wiring.ts ONLY through a dynamic import inside an import.meta.env.DEV branch
 // FORBIDDEN IMPORTS: src/domain/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/test-wiring.ts and src/wiring/harness-loader.ts (dev-wiring reaches them)
 // INPUTS: the SvelteKit request event (cookies, url, route id, locals)
 // OUTPUTS: init (boots eagerly, before any request); handle (fills event.locals to the RequestLocals contract: viewerId, mode, actions, makeBroadcast, intakeOptions, collapsedCrisisPanel, clientTuning, harness; returns the resolved response)
@@ -22,6 +22,7 @@ import type { BootErrorCode } from '../contracts/errors';
 import type { ViewerId } from '../contracts/ids';
 import type { Result } from '../contracts/result';
 import { bootApp, type BootedApp } from './app-wiring';
+import { readOriginNotice } from './environment';
 
 type BootResult = Result<BootedApp, BootErrorCode>;
 type Panel = AppServices['collapsedCrisisPanel'];
@@ -50,7 +51,12 @@ async function startBoot(): Promise<BootResult> {
 		const dev = await import('./dev-wiring');
 		return dev.bootDevApp();
 	}
-	return bootApp();
+	// A production build only (the DEV branch returned above): warn in the boot log when ORIGIN is unset, because behind a proxy the
+	// intent route's Origin check would then refuse every intent (environment.ts STEP 8; AUDIT Gate 4 P11). Never halts boot.
+	const booted = await bootApp();
+	const originWarning = booted.ok ? readOriginNotice() : null;
+	if (originWarning !== null) console.warn(`boot warning: ${originWarning}`);
+	return booted;
 }
 
 export const init: ServerInit = async () => {

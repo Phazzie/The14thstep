@@ -39,6 +39,8 @@ const UNAVAILABLE = 503;
 export const POST: RequestHandler<{ meetingId: string }> = async ({ locals, params, request, url }) => {
 	const viewerId = locals.viewerId;
 // STEP 2: Require a same-origin request (SvelteKit CSRF check plus an Origin header match) -> otherwise 403; require Content-Type application/json -> otherwise 415. Both before opening a stream.
+	// url.origin is the origin adapter-node believes it serves: behind a proxy it needs ORIGIN (or PROTOCOL_HEADER and HOST_HEADER) set,
+	// or every intent is refused here. The boot log warns when a production build has neither (src/wiring/environment.ts STEP 8; AUDIT Gate 4 P11).
 	if (request.headers.get('origin') !== url.origin) return plain(FORBIDDEN);
 	const contentType = (request.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
 	if (contentType !== JSON_TYPE) return plain(UNSUPPORTED_MEDIA);

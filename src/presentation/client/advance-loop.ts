@@ -43,7 +43,7 @@ type LoopTuning = Pick<ClientTuningConfig, 'maxPauseMs' | 'reducedMotionMaxPause
 
 const RETRY_CODES: ReadonlySet<WorkflowErrorCode> = new Set(['BEAT_RETRYABLE', 'BEAT_IN_PROGRESS']);
 const RESYNC_CODES: ReadonlySet<WorkflowErrorCode> = new Set(['STALE_BEAT', 'STATE_CHANGED']);
-const STOP_CODES: ReadonlySet<WorkflowErrorCode> = new Set(['MEETING_NOT_FOUND', 'SERVICE_UNAVAILABLE', 'MEETING_FINISHED']);
+const STOP_CODES: ReadonlySet<WorkflowErrorCode> = new Set(['MEETING_NOT_FOUND', 'SERVICE_UNAVAILABLE']);
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 /** The real browser: matchMedia, document visibility and window timers. Safe to call during SSR (it touches nothing there). */
@@ -103,6 +103,7 @@ export function createAdvanceLoop(store: LoopStore, client: IntentSender, tuning
 	};
 
 // STEP 1: Run one loop at a time; start() is a no-op while running. stop() cancels any pending timer and lets an in-flight request settle without starting another.
+//         start() is also how the page restarts a loop that went 'quiet' or 'stopped_error' after the person's own intent settled (client/person-intent.ts), so a crisis_support beat committed by "I need help" is always run. (Changed 2026-12-10, AUDIT Gate 4 P2)
 	function start(): void {
 		if (active) return;
 		active = true;
@@ -217,7 +218,9 @@ export function createAdvanceLoop(store: LoopStore, client: IntentSender, tuning
 // STEP 8: Reply 'failed' with STALE_BEAT or STATE_CHANGED: call store.resync(), then continue from the fresh active beat.
 		if (RESYNC_CODES.has(code)) return resyncThenEvaluate();
 // STEP 9: Reply 'failed' with MEETING_NOT_FOUND, SERVICE_UNAVAILABLE or MEETING_FINISHED, or reply 'rejected' (a 400, 403, 413 or 415 the client cannot fix by retrying): stop with status 'stopped_error'. The page shows a plain message with a link home. Never loop on these.
+//         MEETING_FINISHED no longer stops the loop: the meeting ended (another tab, or a Stay), so the loop resyncs once, counted toward maxAutoRetries, and the fresh snapshot shows the reflection (composer 'reflection' waits for the person) instead of "can't go on". (Changed 2026-12-10, AUDIT Gate 4 P9)
 		if (STOP_CODES.has(code)) return halt('stopped_error');
+		if (code === 'MEETING_FINISHED') return countRetry() ? resyncThenEvaluate() : undefined;
 		if (countRetry()) return resyncThenEvaluate(); // Any other code: re-read, bounded by maxAutoRetries.
 	}
 

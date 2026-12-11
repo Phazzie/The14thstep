@@ -122,3 +122,16 @@ Reviewer scenarios (persist before broadcast, failure table 0.5 for every AI cod
 | G4 | real/postgres-beat-commit.ts | Minor | Transaction isolation was left to the server default. | Fixed. `read committed` set explicitly; the CAS version check carries correctness. |
 | G5 | real Postgres stores, config | Major | No connect or idle timeout and no pool size: a dead database would hang requests. | Fixed. connectTimeoutSeconds 10, idleTimeoutSeconds 30, maxConnections 10 in config, validated (BLUEPRINT 7.4). |
 | G6 | wiring/environment.ts | Minor | XAI_BASE_URL accepted a query, fragment or user:password part. | Fixed. Refused at boot. |
+
+## Round 4 (2026-12-10, late)
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| C7 | crisis detection | Critical | A third blind reviewer wrote 202 new crisis messages: 97 missed (overdose signs like blue lips, methods without the usual words, indirect goodbyes, danger to or from others in the third person, a child at risk, medical emergencies, Spanish, small wording changes). 10 of 137 ordinary messages raised false alarms. Round 3's 0 was overfit. | Fixed by pattern: skippable small words between phrase words, plural folding, all-of rules with a word window (`withinWords`), 338 new phrase rules and 35 new all-of rules, false alarms cut only by exceptions built around the matched phrase. 0 of 202 missed, 3 false alarms (history shares, kept on purpose). A fifth blind check follows. C6 stands: a phrase list cannot be complete. |
+| P1 | meeting page, composer | Critical | A share sent from a second tab or stale composer came back as a replay, was cleared from the box as sent, and was never stored or safety-checked. | Fixed. Replays and newer versions resync first; a share counts as recorded only if its text is in the transcript, otherwise the words stay in the box with a "not recorded" line. Regression test added. |
+| P2 | meeting page, advance loop | Major | "I need help" after the loop went quiet committed crisis support but never showed it. | Fixed. The loop restarts after every settled intent. |
+| P3 | meeting page | Major | A failed reload swapped the room for an error page, even mid-crisis. | Fixed. New GET /meeting/[id]/snapshot (same 404 for missing and someone else's meeting) returns a Result; a failure keeps the room. |
+| P4 | repo root | Major | No package.json, vite config or app.html: the app could not start. | Fixed (build files added). |
+| P5 | meeting page | Major | Failed topic, crisis choice and help requests were dropped silently. | Fixed. Scripted "didn't go through" line; the crisis numbers stay on screen. |
+| P6 | tests | Major | Client code untested apart from the snapshot store. | Fixed. Tests for intent client, advance loop, person intent, snapshot route. |
+| P7-P15 | presentation | Minor | Banner not rendered on the server mid-crisis; older resync accepted; finished meeting showed an error; stale gate notice; ORIGIN behind a proxy; header import list; delete-all needed JavaScript; only first number linked; partial frame checks. | All fixed. .svelte files are not yet compiled (packages not installed). |

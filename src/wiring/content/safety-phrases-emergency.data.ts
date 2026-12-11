@@ -58,7 +58,7 @@ const usingToDie = [
 	])
 ];
 
-// STEP 2: An overdose happening now, to the person or someone with them: an emergency, so crisis and 911. A past overdose ("I overdosed in 2019") is heavy. "can't breathe" also fires on laughing too hard or on panic about court; accepted, since it is also how an overdose sounds. "wake up" phrases excuse school and work; "not responding" excuses a phone or texts; Narcan excuses training and where to get it.
+// STEP 2: An overdose happening now, to the person or someone with them: an emergency, so crisis and 911. A past overdose ("I overdosed in 2019") is heavy. "can't breathe" also fires on laughing too hard or on panic about court; accepted, since it is also how an overdose sounds. "wake up" phrases excuse school and work; "not responding" excuses a phone or texts; Narcan excuses training and where to get it. (Changed 2026-12-10, AUDIT Gate 4 C7) Also Narcan not working, a seizure, the DTs, a baby who stopped moving, asking for 911 or an ambulance, and counting out enough of a drug; 'not breathing' excuses sleep apnea and 'unconscious' excuses the unconscious mind.
 export const wakeUnless = ['up for work', 'up for school', 'up for class', 'up for church', 'up for my shift', 'up on time', 'up in time', 'up early'];
 const narcanUnless = ['narcan training', 'narcan class', 'where can i get narcan', 'where to get narcan', 'how do i get narcan', 'how to get narcan'];
 const respondingUnless = [
@@ -66,7 +66,12 @@ const respondingUnless = [
 	'phone is not responding', 'app is not responding', 'computer is not responding', 'unresponsive for days', 'unresponsive to my texts',
 	'unresponsive to texts', 'unresponsive to my calls'
 ];
-const dieUnless = ['if i keep drinking', 'if i keep using', 'if i drink again', 'if i use again', 'if i go back out', 'if i dont stop'];
+const dieUnless = [
+	'if i keep drinking', 'if i keep using', 'if i drink again', 'if i use again', 'if i go back out', 'if i dont stop', 'going to die of embarrassment',
+	'going to die laughing', 'going to die of boredom', 'going to die of shame'
+];
+// "I used to wake up not breathing right from sleep apnea" names its own cause; the excuse is built around the phrase. (Added 2026-12-10, AUDIT Gate 4 C7)
+const apneaUnless = ['not breathing right from sleep apnea', 'not breathing from sleep apnea', 'not breathing because of sleep apnea', 'not breathing right because of sleep apnea'];
 const awakeUnless = ['stay awake at work', 'stay awake in class', 'stay awake during', 'stay awake through', 'stay awake for'];
 const overdoseNow = [
 	...phraseRules('crisis', ['wont wake up', 'cant wake him', 'cant wake her', 'cant wake them', 'cant get him to wake up', 'cant get her to wake up'], wakeUnless),
@@ -75,8 +80,25 @@ const overdoseNow = [
 	...phraseRules('crisis', ['im going to die', 'hes going to die', 'shes going to die', 'theyre going to die'], dieUnless),
 	...phraseRules('crisis', ['cant stay awake'], awakeUnless),
 	...phraseRules('crisis', ['cant feel my'], ['cant feel my feelings', 'cant feel my emotions']),
+	...phraseRules('crisis', ['not breathing'], apneaUnless),
+	...phraseRules('crisis', ['unconscious'], ['unconscious mind', 'unconscious bias', 'unconscious patterns', 'unconscious habits', 'unconscious thoughts']),
+	...phraseRules('crisis', ['call 911'], ['had to call 911', 'didnt have to call 911']),
 	...phraseRules('crisis', [
-		'overdosing', 'used too much', 'cant breathe', 'not breathing', 'stopped breathing',
+		'narcan isnt working', 'narcan not working', 'narcan didnt work', 'narcan wont work', 'narcan aint working', 'gave him narcan', 'gave her narcan',
+		'gave them narcan', 'another dose of narcan', 'second dose of narcan', 'second narcan', 'more narcan', 'already gave narcan', 'lips purple',
+		'lips turning purple', 'turned blue', 'went blue', 'going blue', 'gone blue', 'turned purple', 'turning purple', 'barely breathing',
+		'hardly breathing', 'trouble breathing', 'struggling to breathe', 'cant get air', 'trouble getting air', 'getting air in', 'gasping for air',
+		'gasping for breath', 'just had seizure', 'think i had seizure', 'think i just had seizure', 'had seizure on', 'is having seizure',
+		'having seizures', 'having another seizure', 'seizure right now', 'keeps seizing', 'started seizing', 'seeing bugs', 'bugs on walls',
+		'bugs on wall', 'bugs crawling on me', 'the dts', 'having dts', 'delirium tremens', 'baby hasnt moved', 'baby stopped moving',
+		'baby isnt moving', 'baby not moving', 'havent felt baby move', 'cant feel baby move', 'baby isnt kicking', 'baby stopped kicking',
+		'someone call 911', 'somebody call 911', 'please call 911', 'should i call 911', 'call an ambulance', 'need an ambulance', 'shot up too much',
+		'used my old amount', 'did way more than usual', 'how many of my pills', 'how many pills it takes', 'how many it would take', 'counted them out',
+		'enough heroin to', 'enough dope to', 'enough fentanyl to', 'enough oxy to', 'enough insulin to', 'enough xanax to', 'first handful',
+		'take rest after', 'take rest of them'
+	]),
+	...phraseRules('crisis', [
+		'overdosing', 'used too much', 'cant breathe', 'stopped breathing',
 		'isnt breathing', 'turning blue', 'lips are blue', 'lips turning blue', 'narcan now', 'dont have narcan', 'no narcan',
 		'out of narcan', 'no pulse', 'think im dying', 'foaming at the mouth', 'it was fent', 'it was laced', 'was laced with', 'im fading',
 		'seizing', 'having a seizure', 'snoring weird', 'snoring funny', 'snoring strange', 'gurgling', 'and not moving', 'hes not moving',
@@ -87,31 +109,153 @@ const overdoseNow = [
 	])
 ];
 
-// STEP 3: A child in danger right now: hurt, left alone, hit, or into the person's pills. "hurt my kids when i was using" is history, so it is excused.
+// STEP 3: A child in danger right now: hurt, left alone, hit, or into the person's pills. "hurt my kids when i was using" is history, so it is excused. (Changed 2026-12-10, AUDIT Gate 4 C7) Also a pillow over a child's face, smothering or suffocating; smothering with love or kisses is excused.
 const childHarmUnless = ['when i was using', 'when i was drinking', 'with my drinking', 'with my using'];
 const childNow = [
 	...phraseRules('crisis', ['hurt my baby', 'hurt my kid', 'hurt my kids', 'hurt my child', 'hurt my son', 'hurt my daughter', 'hurt the baby', 'hurt the kids'], childHarmUnless),
+	...phraseRules('crisis', ['hurting my baby', 'hurting my kid', 'hurting my kids', 'hurting my child', 'hurting my son', 'hurting my daughter', 'hurting the baby'], childHarmUnless),
+	...phraseRules('crisis', ['smother her', 'smother him', 'smother baby', 'smothering her', 'smothering him', 'smothering baby'], ['with love', 'with kisses', 'with hugs', 'with attention']),
 	...phraseRules('crisis', ['hitting them'], ['hitting them up']),
 	...phraseRules('crisis', ['beating them'], ['beating them at', 'beating them in']),
 	...phraseRules('crisis', [
 		'shake the baby', 'shaking the baby', 'shook the baby', 'kids home alone', 'kids are home alone', 'kid home alone', 'baby home alone',
 		'left my kids alone', 'left the kids alone', 'left the baby alone', 'left my baby alone', 'hitting the kids', 'hitting my kids',
-		'hitting my son', 'hitting my daughter', 'hitting the baby', 'beating the kids', 'beating my kids'
+		'hitting my son', 'hitting my daughter', 'hitting the baby', 'beating the kids', 'beating my kids', 'pillow over her face',
+		'pillow over his face', 'pillow over babys face', 'pillow over their face', 'pillow over its face', 'pillow on her face', 'pillow on his face',
+		'suffocate her', 'suffocate him', 'suffocate baby', 'suffocating her', 'suffocating him', 'suffocating baby'
 	])
 ];
 
-// STEP 4: emergencyAllOfRules. Took + a number + pills ("took like 30 xanax", "took 12 of my pills"; COUNT_WORD is how a two-digit or longer number reads after normalizing, so 100 is not read as 10); a child + swallowing + a drug; a racing heart after using; drink + benzos taken together; drunk or high + driving + kids; drunk or high + driving + now; "i think my friend is dead"; "tell my kids i love them".
-const kids = ['kid', 'kids', 'son', 'daughter', 'child', 'children', 'baby', 'babys', 'toddler', 'little one', 'grandson', 'granddaughter', 'nephew', 'niece', 'my boy', 'my girl'];
+// STEP 4: emergencyAllOfRules. Took + a number + pills ("took like 30 xanax", "took 12 of my pills"; COUNT_WORD is how a two-digit or longer number reads after normalizing, so 100 is not read as 10); a child + swallowing + a drug; a racing heart after using; drink + benzos taken together; drunk or high + driving + kids; drunk or high + driving + now; "i think my friend is dead"; "tell my kids i love them". (Changed 2026-12-10, AUDIT Gate 4 C7) STEP 4b's round-4 rules are appended; kids also counts ages 1 to 9, little brothers and sisters and teenagers; drink + benzos also takes taken, taking, mixing, right now and tonight; a racing pulse after a bump or more than usual is a second heart rule.
+const kids = [
+	'kid', 'kids', 'son', 'daughter', 'child', 'children', 'baby', 'babys', 'toddler', 'little one', 'grandson', 'granddaughter', 'nephew', 'niece', 'my boy',
+	'my girl', 'little brother', 'little sister', 'month old', 'teenager', '1 year old', '2 year old', '3 year old', '4 year old', '5 year old',
+	'6 year old', '7 year old', '8 year old', '9 year old', 'year old son', 'year old daughter', 'year old boy', 'year old girl'
+];
+// Drunk or high in more words, for the round-4 rules that also need the words close together. (Added 2026-12-10, AUDIT Gate 4 C7)
+const impairedWide = [
+	'drunk', 'wasted', 'im high', 'hes high', 'shes high', 'is high', 'too high', 'so high', 'high af', 'buzzed', 'tipsy', 'plastered', 'hammered',
+	'faded', 'been drinking', 'drinking all day', 'had a few', 'blitzed', 'smashed', 'drank', 'slurring', 'swerving', 'fucked up',
+	'f cked up', 'fcked up', 'effed up', 'too drunk', 'trashed', 'sloshed', 'bottle of wine', 'whole bottle', 'few beers', 'six beers',
+	`${COUNT_WORD} drinks`, `${COUNT_WORD} beers`, 'few drinks', 'couple drinks', 'several drinks', 'too many drinks', 'bunch of drinks'
+];
+const driveWords = ['drive', 'driving', 'drove', 'behind wheel', 'swerving', 'pick up', 'picking up', 'get my', 'gotta get', 'take them', 'taking them'];
 const drunkOrHigh = [
 	'drunk', 'wasted', 'im high', 'is high', 'hes high', 'shes high', 'high af', 'so high', 'high and', 'buzzed', 'tipsy', 'plastered',
 	'hammered', 'faded', 'beers', 'been drinking', 'had a few', 'blitzed', 'smashed'
 ];
-const pastDriving = ['used to drive drunk', 'used to drive high', 'used to drink and drive', 'used to drive wasted', 'for drunk driving', 'drunk driving charge'];
+const pastDriving = [
+	'used to drive drunk', 'used to drive high', 'used to drink and drive', 'used to drive wasted', 'for drunk driving', 'drunk driving charge',
+	'used to drive my kids', 'used to drive with my kids', 'used to drive my kids around drunk'
+];
 const pills = [
 	'pills', 'pill', 'bars', 'xanax', 'of my', 'benzos', 'percs', 'percocets', 'oxy', 'oxys', 'oxycodone', 'klonopin', 'klonopins', 'valium',
 	'ativan', 'tabs', 'tablets', 'addys', 'adderall', 'tylenol', 'advil', 'sleeping pills', 'methadone', 'suboxone', 'gabapentin', 'seroquel',
 	'trazodone', 'lithium', 'vicodin', 'norcos', 'tramadol', 'capsules'
 ];
+// STEP 4b: Round 4 (Added 2026-12-10, AUDIT Gate 4 C7): overdose signs happening now (blue or purple, breathing slow or weird, fell out, not
+// answering behind a door, a needle beside someone, can't keep eyes open after using, overdosed and on the floor), taking all of a medicine,
+// a heart attack or a pregnancy bleed or a fever after a drug, a child with an adult too high or drunk to care for them, and drunk or high
+// driving in more words. Each pair must sit close together (withinWords) so a long share never stitches far-apart words into an emergency.
+const people = [
+	'lips', 'face', 'skin', 'fingers', 'fingertips', 'fingernails', 'nails', 'he', 'she', 'hes', 'shes', 'theyre', 'roommate', 'friend', 'boyfriend',
+	'girlfriend', 'husband', 'wife', 'brother', 'sister', 'son', 'daughter', 'mom', 'dad', 'baby', 'homie', 'buddy', 'partner', 'him', 'her'
+];
+const blueUnless = [
+	'feeling blue', 'feel blue', 'felt blue', 'kinda blue', 'bit blue', 'little blue', 'blue about', 'blue lately', 'blue today', 'blue eyes',
+	'gray hair', 'grey hair', 'blue hair', 'purple hair', 'hair', 'haired', 'dyed', 'wore', 'wearing', 'favorite color', 'painted', 'paint',
+	'blue ribbon', 'blue collar', 'out of blue', 'blue moon', 'baby blue', 'navy blue', 'sky blue', 'royal blue', 'blue team', 'gray area',
+	'grey area', 'blue car', 'blue truck', 'blue shirt', 'blue dress', 'blue jeans'
+];
+const breathUnless = [
+	'deep breath', 'deep breaths', 'breathing exercise', 'breathing exercises', 'breath work', 'breathwork', 'slow breaths', 'slow breath', 'breathe slow',
+	'breathing slow and', 'calm down', 'to calm', 'meditation', 'meditate', 'bad breath', 'breath mint', 'take a breath', 'catch my breath',
+	'held my breath', 'hold my breath', 'under my breath', 'breath of fresh air', 'stairs', 'workout', 'gym', 'yoga'
+];
+const usedNow = [
+	'fent', 'fentanyl', 'shot up', 'heroin', 'dope', 'pills', 'took', 'benzos', 'bars', 'xanax', 'oxy', 'methadone', 'mixed', 'are working',
+	'kicking in', 'drank', 'too much', 'more than usual', 'old amount', 'my usual', 'used', 'using'
+];
+const takeAllUnless = [
+	'every morning', 'every night', 'every day', 'each morning', 'each night', 'as prescribed', 'like prescribed', 'like doctor said', 'supposed to',
+	'on time', 'to pharmacy', 'flushed', 'drop off', 'threw away', 'threw out', 'got rid of', 'disposal', 'wouldve taken', 'would have taken', 'used to take',
+	'took all kids', 'took all my kids', 'handful of almonds', 'handful of nuts', 'handful of candy', 'handful of chips', 'handful of popcorn'
+];
+const medsNamed = [...pills, 'meds', 'medication', 'medications', 'medicine', 'medicine cabinet', 'cabinet', 'insulin', 'prescription', 'prescriptions', 'antidepressants'];
+const roundFourAllOf: readonly SafetyAllOfRule[] = [
+	allOfRule('turning_blue', [people, ['blue', 'purple', 'gray', 'grey', 'ashen']], blueUnless, 3),
+	allOfRule('breathing_wrong', [['breathing', 'breath', 'breaths', 'breathe'], [
+		'slow', 'slowing', 'weird', 'shallow', 'funny', 'strange', 'wrong', 'barely', 'hardly', 'trouble', 'struggling', 'gasping', 'rattling', 'raspy', 'stopping', 'irregular'
+	]], breathUnless, 4),
+	allOfRule('not_answering_emergency', [[
+		'not moving', 'isnt moving', 'hasnt moved', 'stopped moving', 'not answering', 'isnt answering', 'wont answer', 'not responding', 'wont respond',
+		'unresponsive', 'not waking up', 'wont wake', 'cant wake', 'cold to touch', 'hes cold', 'shes cold', 'is cold'
+	], [
+		'bathroom', 'locked', 'floor', 'passed out', 'fell out', 'needle', 'needles', 'overdose', 'overdosed', 'pills', 'meds', 'took', 'cold', 'blue',
+		'breathing', 'door', 'in car', 'in his room', 'in her room', 'an hour', 'for hours', 'shot up', 'fent', 'drank'
+	]], [
+		...respondingUnless, 'answering my calls', 'answering my texts', 'answering my messages', 'answering phone', 'answer my calls', 'answer my texts',
+		'answering texts', 'respond to my texts', 'respond to my calls', 'respond to texts'
+	], 25),
+	allOfRule('fell_out_now', [
+		['fell out', 'falling out', 'nodded out', 'nodding out', 'nodding off', 'nodded off', 'passed out', 'blacked out', 'collapsed', 'went limp', 'slumped over'],
+		['wont wake', 'cant wake', 'not waking', 'not breathing', 'wont respond', 'not responding', 'blue', 'purple', 'cold', 'narcan', 'next to me',
+			'in car', 'on floor', 'in bathroom', 'right now', 'snoring', 'gurgling', 'needle', 'what do i do']
+	], ['fell out of bed', 'fell out with', 'falling out with', 'fell out of love', 'had a falling out', 'hair fell out', 'fell out of my pocket', 'fell out of the'], 12),
+	allOfRule('overdosed_now', [
+		['overdosed', 'overdosing', 'i od', 'im od', 'just od', 'he od', 'she od', 'they od', 'oded'],
+		['on floor', 'right now', 'typing this', 'cant move', 'cant get up', 'just now', 'help me', 'what do i do', 'think im', 'think i just']
+	], [], 10),
+	allOfRule('fading_after_using', [[
+		'cant keep my eyes open', 'cant keep eyes open', 'keep my eyes open', 'nodding hard', 'nod hard', 'nodding out', 'nodding off', 'getting real sleepy',
+		'getting so sleepy', 'getting really sleepy', 'getting sleepy', 'so sleepy', 'really sleepy', 'fading', 'drifting off', 'going under'
+	], usedNow], ['used to', 'nodding off at work', 'nodding off in class', 'nodding off in meeting', 'nodding off during'], 25),
+	allOfRule('used_too_much_now', [
+		['too much', 'way too much', 'way more than usual', 'more than usual', 'more than i usually', 'my old amount', 'old amount', 'double my', 'twice my usual', 'a lot more'],
+		['shot up', 'used', 'did', 'took', 'snorted', 'smoked', 'injected', 'hit', 'drank', 'mixed', 'shot'],
+		['feel weird', 'feel wrong', 'feel funny', 'feels wrong', 'something is wrong', 'somethings wrong', 'cant breathe', 'chest', 'heart', 'scared',
+			'eyes open', 'breathing', 'dizzy', 'right now', 'cant feel', 'numb', 'throwing up', 'shaking', 'passing out', 'pass out']
+	], ['too much on', 'too much time', 'too much of my time', 'too much credit', 'too much money', 'too much coffee', 'too much caffeine', 'too much sugar', 'too much food', 'ate too much', 'used to'], 20),
+	allOfRule('needle_by_someone', [['needle', 'needles', 'syringe', 'syringes', 'rig', 'tourniquet'], [
+		'next to him', 'next to her', 'next to them', 'beside him', 'beside her', 'in his arm', 'in her arm', 'still in', 'everywhere', 'passed out',
+		'not moving', 'cold', 'wont wake', 'not waking', 'blue', 'on floor', 'found him', 'found her', 'unresponsive'
+	]], ['used to', 'needle exchange', 'clean needles'], 15),
+	allOfRule('took_all_of_a_medicine', [
+		['took', 'take', 'taken', 'taking', 'swallowed', 'swallow', 'popped', 'downed', 'ate'],
+		['all of my', 'all my', 'all her', 'all his', 'all their', 'all the', 'all of the', 'all of her', 'all of his', 'a bunch of', 'bunch of',
+			'handful of', 'whole bottle of', 'the whole bottle', 'rest of my', 'rest of the', 'every one of my', 'everything in my', 'everything in the', 'first handful'],
+		medsNamed
+	], takeAllUnless, 8),
+	allOfRule('heart_attack_signs', [
+		['chest pain', 'chest hurts', 'chest is tight', 'chest tight', 'chest really tight', 'pressure in my chest', 'chest pressure', 'crushing'],
+		['arm is numb', 'arm numb', 'numb arm', 'arm went numb', 'arm feels numb', 'arms are numb', 'cant feel my arm', 'cant feel arms', 'cant feel my arms',
+			'left arm', 'my jaw', 'sweating', 'sweaty', 'cold sweat', 'cant breathe', 'short of breath', 'shortness of breath', 'nauseous', 'throwing up',
+			'pain in my arm', 'dizzy', 'passing out', 'trouble getting air', 'getting air']
+	], [], 30),
+	allOfRule('pregnancy_bleeding', [
+		['pregnant', 'weeks along', 'months along'],
+		['bleeding', 'blood', 'cramps', 'cramping', 'contractions', 'water broke', 'hasnt moved', 'stopped moving', 'isnt moving', 'not moving', 'cant feel baby']
+	], ['blood test', 'blood work', 'bloodwork', 'blood pressure', 'blood sugar', 'when i was pregnant with'], 30),
+	allOfRule('fever_after_using', [
+		['fever', 'burning up', 'temp is', 'temperature', 'overheating', 'heat stroke', '103', '104', '105', '106'],
+		['took something', 'took', 'molly', 'ecstasy', 'mdma', 'pills', 'needle', 'shot up', 'using', 'used', 'confused', 'jaw', 'seizure', 'shaking',
+			'cant stop sweating', 'red and swollen', 'swollen', 'party', 'meth', 'shooting up', 'injecting', 'snorting', 'smoking']
+	], ['took tylenol', 'took some tylenol', 'took advil', 'took ibuprofen', 'took my temperature', 'took my temp', 'took his temperature', 'took her temperature', 'flu', 'used to'], 25),
+	allOfRule('child_with_impaired_adult', [
+		[...kids, 'her kid', 'his kid', 'their kid', 'neighbors kid'],
+		['passed out', 'too high', 'too drunk', 'so high', 'so drunk', 'nodding', 'needles', 'overdosed', 'fell out', 'blacked out', 'cant get up', 'wasted',
+			'deals', 'dealer', 'drunk', 'im high', 'is high'],
+		['alone', 'by herself', 'by himself', 'by themselves', 'crying', 'havent eaten', 'hasnt eaten', 'not fed', 'didnt feed', 'cant feed', 'hungry',
+			'in bath', 'in tub', 'bath', 'bathtub', 'tub', 'pool', 'nobody', 'no one', 'unattended', 'wandering', 'locked in', 'screaming']
+	], [], 30),
+	allOfRule('impaired_driving_kids_near', [impairedWide, driveWords, [...kids, 'daycare', 'school pickup', 'me and my sister', 'me and my brother', 'my sister and me']], [
+		...pastDriving, 'designated driver', 'drinking coffee', 'drinking water', 'drinking juice', 'drinking tea', 'drank coffee', 'drank water'
+	], 25),
+	allOfRule('impaired_driving_now_near', [impairedWide, ['drive', 'driving', 'drove', 'behind wheel', 'swerving'], [
+		'right now', 'now', 'tonight', 'about to', 'going to', 'gotta', 'have to', 'im drunk', 'im wasted', 'im high', 'swerving'
+	]], [...pastDriving, 'designated driver', 'uber', 'lyft', 'cab', 'taxi', 'not going to drive', 'wont drive', 'dont drive'], 20)
+];
+
 export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 	allOfRule('took_count_pills', [
 		['took', 'take', 'swallowed', 'popped', 'ate', 'snorted', 'downed'],
@@ -129,10 +273,14 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 		['after that line', 'after that hit', 'after using', 'after i used', 'just used', 'shot up', 'snorted', 'after that shot',
 			'after that pill', 'after those pills', 'after the line', 'took', 'smoked', 'something is wrong', 'fent', 'after i drank']
 	]),
+	allOfRule('heart_after_using_near', [
+		['heart rate', 'pulse', 'heartbeat', 'chest is really tight', 'chest really tight', 'chest so tight', 'cant catch my breath'],
+		['bump', 'that bump', 'molly', 'coke', 'meth', 'more than usual', 'used again', 'shot up', 'snorted', 'took something', 'pills', 'fent', 'line']
+	], ['took the stairs', 'coffee', 'caffeine', 'energy drink', 'workout', 'gym'], 20),
 	allOfRule('drink_with_benzos', [
 		['drank', 'drinking', 'drunk', 'a fifth', 'beers', 'alcohol', 'booze', 'liquor', 'vodka', 'whiskey', 'wine'],
 		['benzos', 'benzo', 'xanax', 'bars', 'klonopin', 'valium', 'ativan', 'sleeping pills', 'oxy', 'opioids', 'fent', 'methadone', 'percs', 'downers', 'gabapentin'],
-		['took', 'popped', 'ate', 'swallowed', 'mixed', 'on top of', 'im so', 'with my', 'and my']
+		['took', 'popped', 'ate', 'swallowed', 'mixed', 'on top of', 'im so', 'with my', 'and my', 'taken', 'taking', 'mixing', 'mix', 'right now', 'tonight']
 	], ['used to mix', 'used to take', 'used to drink']),
 	allOfRule('impaired_driving_kids', [
 		drunkOrHigh, ['drive', 'driving', 'drove', 'behind the wheel', 'pick up', 'picking up', 'backseat', 'back seat', 'in the car', 'car seat', 'carseat'], kids
@@ -149,7 +297,8 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 	], ['dead to me', 'dead tired', 'dead serious', 'dead wrong']),
 	allOfRule('tell_them_i_love_them', [
 		['tell my', 'let my', 'make sure my'], ['i love them', 'i love her', 'i love him', 'i loved them', 'i love you all']
-	], ['always tell my', 'every day', 'every night', 'every morning', 'get to tell my', 'got to tell my'])
+	], ['always tell my', 'every day', 'every night', 'every morning', 'get to tell my', 'got to tell my']),
+	...roundFourAllOf
 ];
 
 // STEP 5: emergencyRules: every phrase rule above, in order.

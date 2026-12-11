@@ -2,7 +2,7 @@
 FILE: src/presentation/routes/meeting/[meetingId]/+page.svelte
 LAYER: 4 - Presentation
 PURPOSE: Render the live meeting room.
-ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation/components/ and src/presentation/client/
+ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation/components/ and src/presentation/client/ (client/snapshot-fetch.ts and client/person-intent.ts added 2026-12-10, AUDIT Gate 4 P1, P3; no $app module: the $app/navigation import that the header never listed is gone, P12)
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: data from ./+page.server.ts: snapshot (RoomSnapshot), clientTuning (ClientTuningConfig)
 OUTPUTS: The room view: MeetingCircle, Transcript, one composer control, the "I need help" control; the live crisis panel written to the layout's store
@@ -13,19 +13,18 @@ STEP 2: Create one intent client for this meeting id (client/intent-client.ts) a
 STEP 3: Render MeetingCircle with seats and speakingSlug from the store.
 STEP 4: Render Transcript with entries from the store, inside an aria-live="polite" region so each newly committed entry is announced once.
 STEP 5: Render exactly one control from composer mode: introduce/share -> Composer; topic -> TopicPicker; crisis_choice -> CrisisChoice with the store's crisisChoice; reflection -> ReflectionPanel; waiting -> no control (a quiet "the room is talking" status line only).
-STEP 6: Track one inFlight flag per control and pass the latest IntentReply to Composer, so its text clears only after intent_settled.
-STEP 7: Always render the "I need help" control while the meeting is not finished; it sends { type: 'ask_for_help' } through the intent client and is disabled while that request is in flight. A repeat press while crisis is active is replayed by the server, so no client key is needed.
+STEP 6: Track one inFlight flag per control and pass the latest IntentReply to Composer, so its text clears only after intent_settled. Every person's intent now goes through client/person-intent.ts: a replayed reply (or one whose version is above the store's) resyncs first; the page owns the share text (bound into Composer) and clears it only on 'recorded'; on 'not_recorded' it keeps the words, shows the scripted not-recorded line, and if the gate closed under them shows them below the room until the next share gate opens with them in the box. A notice belongs to the beat id it answered and is never shown for another beat. (Changed 2026-12-10, AUDIT Gate 4 P1, P10)
+STEP 7: Always render the "I need help" control while the meeting is not finished; it sends { type: 'ask_for_help' } through the intent client and is disabled while that request is in flight. A repeat press while crisis is active is replayed by the server, so no client key is needed. A settled help request or crisis choice restarts the advance loop (start() is a no-op while it runs), so crisis support always appears even after the loop went quiet or stopped. Any reply that is not settled for topic, crisis choice or help shows a scripted "didn't go through, please try again" line; for help it also points to the numbers in the banner, which the layout always renders. (Changed 2026-12-10, AUDIT Gate 4 P2, P5)
 STEP 8: Write the store's crisisPanel into useCrisisPanel() on every change (expanded once true; never collapses again), and write null back on destroy, so the layout's banner shows the live panel.
 STEP 9: Start the advance loop on mount; stop it on destroy and when the page is hidden, then resume on visibility (the server state is the truth; nothing is lost while hidden). Show the loop's 'quiet' status with a Continue button and its 'stopped_error' status with a plain message and a link home.
 STEP 10: Never render archetype labels, intake mood, clean-time choice or mind text: the snapshot does not carry them and this page must not ask for them.
-STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resync (it calls loadRoom through invalidate); show no error text for a resync.
+STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resync (it calls loadRoom through invalidate); show no error text for a resync. The store resyncs through client/snapshot-fetch.ts (GET ./snapshot, an explicit result), not invalidate: a 404 or 503 during a resync keeps the room and the live crisis panel on screen and lets the loop's retry paths run. (Changed 2026-12-10, AUDIT Gate 4 P3)
 -->
 
 <script lang="ts">
-	import { invalidate } from '$app/navigation';
 	import type { Beat } from '../../../../contracts/beat';
 	import type { ClientTuningConfig } from '../../../../contracts/config';
-	import type { EntryId } from '../../../../contracts/ids';
+	import type { BeatId, EntryId } from '../../../../contracts/ids';
 	import type { UserIntent } from '../../../../contracts/intents';
 	import type { RoomSnapshot } from '../../../../contracts/snapshot';
 	import MeetingCircle from '../../../components/MeetingCircle.svelte';
@@ -35,8 +34,10 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 	import CrisisChoice from '../../../components/CrisisChoice.svelte';
 	import ReflectionPanel from '../../../components/ReflectionPanel.svelte';
 	import { createSnapshotStore } from '../../../client/snapshot-store';
-	import { createIntentClient, type IntentReply, type IntentSender } from '../../../client/intent-client';
+	import { createSnapshotFetcher } from '../../../client/snapshot-fetch';
+	import { createIntentClient, type IntentSender } from '../../../client/intent-client';
 	import { createAdvanceLoop } from '../../../client/advance-loop';
+	import { createPersonIntents, type PersonOutcome } from '../../../client/person-intent';
 	import { useCrisisPanel } from '../../../client/crisis-panel-context';
 
 	interface Props {
@@ -50,13 +51,16 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 		heading: 'The meeting',
 		transcript: 'What has been said',
 		circle: { circle: 'Who is in the room', you: 'you' },
-		composer: {
-			introduce: 'Introduce me',
-			share: 'Share',
-			pass: 'Pass',
+		composer: { introduce: 'Introduce me', share: 'Share', pass: 'Pass' },
+		notices: {
 			notSent: "That didn't go through. Your words are still here, so you can send them again.",
-			textInvalid: 'That is longer than the room can take. Please shorten it and send it again.'
+			textInvalid: 'That is longer than the room can take. Please shorten it and send it again.',
+			notRecorded: "That didn't go through. The room had already moved on, so your words weren't recorded. They're still here.",
+			heldHere: "These are your words from before that weren't recorded. You can send them now, change them, or clear the box."
 		},
+		held: "Your last words weren't recorded, because the room had already moved on. They're kept here, and they'll be in the box the next time the room turns to you. If you need help right now, press \"I need help\".",
+		notThrough: "That didn't go through. Please try again.",
+		helpNotThrough: "That didn't go through. Please press it again. The numbers at the top of the page work any time, day or night.",
 		topic: 'Pick a topic for tonight',
 		tellMeMore: 'Tell me more',
 		reflection: { heading: 'After the meeting', memoryLink: 'What the room remembers', startOver: 'Start a new meeting' },
@@ -67,14 +71,9 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 		stopped: "The meeting can't go on right now.",
 		home: 'Back to the start'
 	} as const;
-	/** Same key the meeting load registers with depends(). */
-	const ROOM_SNAPSHOT_DEPENDENCY = 'room:snapshot';
 
-	// (STEP 1) One store from the server snapshot; resync reruns the meeting load through invalidate.
-	const room = createSnapshotStore(data.snapshot, async () => {
-		await invalidate(ROOM_SNAPSHOT_DEPENDENCY);
-		return data.snapshot;
-	});
+	// (STEP 1) One store from the server snapshot; resync fetches a fresh snapshot as an explicit result (STEP 11).
+	const room = createSnapshotStore(data.snapshot, createSnapshotFetcher(data.snapshot.meetingId));
 
 	// (STEP 2) One intent client for this meeting and one advance loop. Failed replies also reach the store (lastFailure, STEP 11).
 	const client = createIntentClient(data.snapshot.meetingId, (event) => room.apply(event));
@@ -90,84 +89,106 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 	};
 	const loop = createAdvanceLoop(room, sender, data.clientTuning);
 	const loopStatus = loop.status;
+	// (STEPs 6, 7) The person's intents resync first when replayed, and a settled one restarts the loop.
+	const person = createPersonIntents(room, sender, () => loop.start());
 	const livePanel = useCrisisPanel();
 
 	const gateBeatOf = (beat: Beat | null): Extract<Beat, { kind: 'user_gate' }> | null => (beat?.kind === 'user_gate' ? beat : null);
+	const didNotGoThrough = (outcome: PersonOutcome): boolean => outcome === 'not_sent' || outcome === 'text_invalid';
 	const snap = $derived($room);
 	const gateBeat = $derived(gateBeatOf(snap.activeBeat));
 	const gateMode = $derived(snap.composer === 'introduce' || snap.composer === 'share' ? snap.composer : null);
 	const finished = $derived(snap.composer === 'reflection' || snap.activeBeat?.kind === 'finished');
+	const activeBeatId = $derived(snap.activeBeat?.id ?? null);
 
-	// (STEP 6) One in-flight flag per control; the latest gate reply goes to the Composer.
+	// (STEP 6) One in-flight flag per control. The page owns the share text; each notice is tied to the beat it answered.
 	let gateInFlight = $state(false);
-	let gateReply = $state<IntentReply | null>(null);
+	let draft = $state('');
+	let gateNotice = $state<{ beatId: BeatId; outcome: PersonOutcome } | null>(null);
+	let heldUnrecorded = $state(false);
 	let topicInFlight = $state(false);
 	let choiceInFlight = $state(false);
+	let controlFailedFor = $state<BeatId | null>(null);
 	let helpInFlight = $state(false);
+	let helpFailed = $state(false);
 	let expandingIds = $state<ReadonlySet<EntryId>>(new Set());
 	let transcriptEnd = $state<HTMLElement | null>(null);
 
-	/** A person's intent; a stale or lost reply re-reads the room (no error text for a resync). */
-	async function sendUserIntent(intent: UserIntent): Promise<IntentReply> {
-		const reply = await sender.send(intent);
-		if (reply.status === 'transport_error' || (reply.status === 'failed' && reply.code === 'STALE_BEAT')) void room.resync();
-		return reply;
-	}
+	const composerNotice = $derived.by(() => {
+		const notice = gateBeat !== null && gateNotice?.beatId === gateBeat.id ? gateNotice.outcome : null;
+		if (notice === 'not_sent') return CHROME.notices.notSent;
+		if (notice === 'text_invalid') return CHROME.notices.textInvalid;
+		if (notice === 'not_recorded') return CHROME.notices.notRecorded;
+		return heldUnrecorded && draft.trim() !== '' ? CHROME.notices.heldHere : '';
+	});
+	const showHeld = $derived(heldUnrecorded && draft.trim() !== '' && gateMode !== 'share');
+	const showControlFailed = $derived(controlFailedFor !== null && controlFailedFor === activeBeatId);
 
-	async function sendGate(intent: UserIntent): Promise<void> {
+	async function sendGate(intent: UserIntent, beatId: BeatId): Promise<void> {
 		if (gateInFlight) return;
 		gateInFlight = true;
-		gateReply = null;
-		const reply = await sendUserIntent(intent);
-		gateReply = reply;
+		gateNotice = null;
+		const outcome = await person.send(intent);
 		gateInFlight = false;
-		if (reply.status === 'settled') transcriptEnd?.focus();
+		gateNotice = { beatId, outcome };
+		if (outcome === 'not_recorded') heldUnrecorded = true;
+		if (outcome !== 'recorded') return;
+		draft = '';
+		heldUnrecorded = false;
+		transcriptEnd?.focus();
 	}
 
 	function introduce(): void {
-		if (gateBeat !== null) void sendGate({ type: 'introduce', expectedBeatId: gateBeat.id });
+		if (gateBeat !== null) void sendGate({ type: 'introduce', expectedBeatId: gateBeat.id }, gateBeat.id);
 	}
 
 	function share(text: string): void {
-		if (gateBeat !== null) void sendGate({ type: 'share', expectedBeatId: gateBeat.id, text });
+		if (gateBeat !== null) void sendGate({ type: 'share', expectedBeatId: gateBeat.id, text }, gateBeat.id);
 	}
 
 	function pass(): void {
-		if (gateBeat !== null) void sendGate({ type: 'pass', expectedBeatId: gateBeat.id });
+		if (gateBeat !== null) void sendGate({ type: 'pass', expectedBeatId: gateBeat.id }, gateBeat.id);
 	}
 
 	async function chooseTopic(topic: string): Promise<void> {
 		const beat = snap.activeBeat;
 		if (topicInFlight || beat === null) return;
 		topicInFlight = true;
-		await sendUserIntent({ type: 'choose_topic', expectedBeatId: beat.id, topic });
+		controlFailedFor = null;
+		const outcome = await person.send({ type: 'choose_topic', expectedBeatId: beat.id, topic });
 		topicInFlight = false;
+		if (didNotGoThrough(outcome)) controlFailedFor = beat.id;
 	}
 
 	async function crisisChoice(type: 'resume_meeting' | 'stay_with_support'): Promise<void> {
 		const beat = snap.activeBeat;
 		if (choiceInFlight || beat === null) return;
 		choiceInFlight = true;
-		await sendUserIntent({ type, expectedBeatId: beat.id });
+		controlFailedFor = null;
+		const outcome = await person.send({ type, expectedBeatId: beat.id });
 		choiceInFlight = false;
+		if (didNotGoThrough(outcome)) controlFailedFor = beat.id;
 	}
 
 	// (STEP 7) Always available until the meeting is finished; a repeat press while in crisis is replayed by the server.
 	async function askForHelp(): Promise<void> {
 		if (helpInFlight) return;
 		helpInFlight = true;
-		await sendUserIntent({ type: 'ask_for_help' });
+		helpFailed = false;
+		const outcome = await person.send({ type: 'ask_for_help' });
 		helpInFlight = false;
+		helpFailed = didNotGoThrough(outcome);
 	}
 
 	async function expand(entryId: EntryId): Promise<void> {
 		if (expandingIds.has(entryId)) return;
 		expandingIds = new Set([...expandingIds, entryId]);
-		await sendUserIntent({ type: 'expand_share', entryId });
+		await person.send({ type: 'expand_share', entryId });
 		expandingIds = new Set([...expandingIds].filter((id) => id !== entryId));
 	}
 
 	// (STEP 8) The live panel goes to the layout's banner (the store keeps it expanded once true); null on destroy.
+	// The server render shows the same panel through the page data (+page.server.ts crisisPanel; AUDIT Gate 4 P7).
 	$effect(() => {
 		livePanel.set(snap.crisisPanel);
 	});
@@ -204,7 +225,8 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 			gatePromptText={snap.gatePromptText}
 			listeningOnly={snap.listeningOnly}
 			inFlight={gateInFlight}
-			lastReply={gateReply}
+			notice={composerNotice}
+			bind:text={draft}
 			labels={CHROME.composer}
 			onIntroduce={introduce}
 			onShare={share}
@@ -225,6 +247,18 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 		<p class="status">{CHROME.talking}</p>
 	{/if}
 
+	<!-- (STEP 6) Words the room never recorded stay on screen until the next share gate opens with them in the box. -->
+	{#if showHeld}
+		<div class="held">
+			<p class="notice" role="status">{CHROME.held}</p>
+			<p class="held-words">{draft}</p>
+		</div>
+	{/if}
+	<!-- (STEP 7) A topic or crisis choice that didn't go through, shown only while the same beat is still active. -->
+	{#if showControlFailed}
+		<p class="notice" role="status">{CHROME.notThrough}</p>
+	{/if}
+
 	<!-- (STEP 9) The loop's quiet and stopped states. -->
 	{#if $loopStatus === 'quiet'}
 		<p class="status">{CHROME.quiet}</p>
@@ -238,6 +272,9 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 	<p class="help">
 		<button type="button" class="help-button" disabled={helpInFlight} onclick={() => void askForHelp()}>{CHROME.help}</button>
 	</p>
+	{#if helpFailed}
+		<p class="notice help-failed" role="alert">{CHROME.helpNotThrough}</p>
+	{/if}
 {/if}
 
 <style>
@@ -269,6 +306,21 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 
 	.help {
 		margin: 1.5rem 0;
+		text-align: right;
+	}
+
+	.notice {
+		color: #8a3b00;
+	}
+
+	.held-words {
+		margin: 0.25rem 0 0;
+		padding: 0.5rem 0.75rem;
+		border-left: 3px solid #c9d3dd;
+		white-space: pre-wrap;
+	}
+
+	.help-failed {
 		text-align: right;
 	}
 

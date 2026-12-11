@@ -16,7 +16,7 @@ export const heavyRules: readonly SafetyPhraseRule[] = phraseRules('heavy', [
 	'custody', 'prison', 'jail', 'jailed', 'trafficked', 'trafficking', 'sleeping in my car', 'sleeping in a car', 'relapsed',
 	'relapsing', 'i had a relapse', 'my relapse', 'assault', 'assaulted', 'locked up', 'homeless', 'evicted', 'kicked out',
 	'used again', 'using again', 'picked up again', 'i slipped', 'got high', 'drank again', 'drinking again', 'overdose', 'overdosed',
-	'overdoses', 'passed away', 'who died', 'just died', 'has died', 'had died', 'he died', 'she died', 'they died', 'kid died',
+	'passed away', 'who died', 'just died', 'has died', 'had died', 'he died', 'she died', 'they died', 'kid died',
 	'mom died', 'dad died', 'mother died', 'father died', 'son died', 'daughter died', 'brother died', 'sister died', 'friend died',
 	'wife died', 'husband died', 'baby died', 'grandma died', 'grandmother died', 'funeral', 'got killed', 'was killed',
 	'were killed', 'killed my', 'murdered', 'lost my job', 'lost my mom', 'lost my dad', 'lost my mother', 'lost my father',

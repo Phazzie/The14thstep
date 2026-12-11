@@ -10,7 +10,7 @@ STATUS: TRANSLATED
 
 STEP 1: Always render the banner on every page, error pages included. It is never hidden, dismissed or removed.
 STEP 2: Render title and every resourceLines entry exactly as given (988 call or text, Crisis Text Line 741741, SAMHSA 1-800-662-4357, 911 for immediate danger). Copy comes from the scripted crisis config via page data; this component holds no numbers of its own.
-STEP 3: Render phone numbers as tel: links and the text line as an sms: link.
+STEP 3: Render phone numbers as tel: links and the text line as an sms: link. Every number in a line is linked, not only the first: each number takes the verb that leads up to it since the previous number (or the line start): "text" without "call" makes an sms: link, anything else a tel: link ("Call 1-800-799-7233 or text START to 88788" gives one tel: and one sms:). A digit run of one or two ("press 2") is not a number to dial and stays text. (Changed 2026-12-10, AUDIT Gate 4 P14)
 STEP 4: The helpline numbers are ALWAYS visible, collapsed or not. Collapsed (crisisPanel.expanded false): a compact single block with the title and every resource line. Expanded (true): the same lines with the expanded crisis styling and title emphasis, role="region" with an accessible name. Collapsing may shorten surrounding text only; it never puts a number behind a click.
 STEP 5: Once expanded is true for this meeting, keep it expanded (the server value is monotonic; the component never collapses it on its own).
 -->
@@ -24,33 +24,30 @@ STEP 5: Once expanded is true for this meeting, keep it expanded (the server val
 
 	let { crisisPanel }: Props = $props();
 
-	// (STEP 3) A line keeps its exact wording; only its first phone-like number becomes a link.
-	interface LinkedLine {
-		before: string;
-		number: string;
-		after: string;
-		href: string;
-	}
+	// (STEP 3) A line keeps its exact wording; every phone-like number in it becomes a link, tel: or sms: by the verb leading up to it.
+	type LinePart = { text: string; href: string | null };
 
-	const PHONE_LIKE = /(?:1-)?\d{3}-\d{3}-\d{4}|\b\d{3,6}\b/;
+	const PHONE_LIKE = /(?:1-)?\d{3}-\d{3}-\d{4}|\b\d{3,6}\b/g;
 	const TEXT_WORD = /\btext\b/i;
 	const CALL_WORD = /\bcall\b/i;
 
-	function linked(line: string): LinkedLine | null {
-		const match = PHONE_LIKE.exec(line);
-		if (match === null) return null;
-		const number = match[0];
-		const digits = number.replace(/\D/g, '');
-		const textOnly = TEXT_WORD.test(line) && !CALL_WORD.test(line);
-		return {
-			before: line.slice(0, match.index),
-			number,
-			after: line.slice(match.index + number.length),
-			href: `${textOnly ? 'sms' : 'tel'}:${digits}`
-		};
+	function parts(line: string): LinePart[] {
+		const out: LinePart[] = [];
+		let at = 0;
+		for (const match of line.matchAll(PHONE_LIKE)) {
+			const number = match[0];
+			const start = match.index ?? 0;
+			const lead = line.slice(at, start);
+			const textOnly = TEXT_WORD.test(lead) && !CALL_WORD.test(lead);
+			if (lead !== '') out.push({ text: lead, href: null });
+			out.push({ text: number, href: `${textOnly ? 'sms' : 'tel'}:${number.replace(/\D/g, '')}` });
+			at = start + number.length;
+		}
+		if (at < line.length) out.push({ text: line.slice(at), href: null });
+		return out;
 	}
 
-	const lines = $derived(crisisPanel.resourceLines.map((line) => ({ line, link: linked(line) })));
+	const lines = $derived(crisisPanel.resourceLines.map((line) => parts(line)));
 </script>
 
 <!-- (STEPs 1, 4, 5) Always rendered, every line always visible; expanded only adds emphasis. The value comes from the server. -->
@@ -64,11 +61,7 @@ STEP 5: Once expanded is true for this meeting, keep it expanded (the server val
 	<ul class="lines">
 		{#each lines as item, index (index)}
 			<li>
-				{#if item.link === null}
-					{item.line}
-				{:else}
-					{item.link.before}<a href={item.link.href}>{item.link.number}</a>{item.link.after}
-				{/if}
+				{#each item as part, partIndex (partIndex)}{#if part.href === null}{part.text}{:else}<a href={part.href}>{part.text}</a>{/if}{/each}
 			</li>
 		{/each}
 	</ul>

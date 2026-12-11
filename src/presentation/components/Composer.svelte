@@ -4,7 +4,7 @@ LAYER: 4 - Presentation
 PURPOSE: Collect the person's answer at a user gate.
 ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation/components/ and src/presentation/client/
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
-INPUTS: props: mode ('introduce' | 'share'), beat (the active user_gate Beat), gatePromptText, listeningOnly, inFlight (boolean), lastReply (the latest IntentReply for this gate, or null); callbacks onIntroduce(), onShare(text), onPass()
+INPUTS: props: mode ('introduce' | 'share'), beat (the active user_gate Beat), gatePromptText, listeningOnly, inFlight (boolean), notice (the page's scripted line for this gate, '' for none), text (bindable: the page owns the typed words), labels; callbacks onIntroduce(), onShare(text), onPass(). (Changed 2026-12-10, AUDIT Gate 4 P1, P10: lastReply replaced by notice and a bindable text)
 OUTPUTS: The gate control; calls exactly one callback per press
 STATUS: TRANSLATED
 
@@ -13,14 +13,13 @@ STEP 2: Show gatePromptText from the snapshot as the label (copy lives on the se
 STEP 3: mode introduce: render one "Introduce me" button (the server composes the line from intake; no text box). Never render a pass button here (beat.passAllowed is false).
 STEP 4: mode share: render a labelled textarea and a Share button (no client length cap: no input limit reaches the browser in v1; the server answers an over-long share with SHARE_TEXT_INVALID and the text stays); render Pass only when beat.passAllowed is true.
 STEP 5: Disable every button while inFlight is true, and disable Share while the trimmed text is empty (the server still validates).
-STEP 6: Keep the typed text until the server confirms it: clear it only when lastReply is settled for this share. On failed (STALE_BEAT, STATE_CHANGED, BEAT_RETRYABLE, any 409), rejected or transport_error, keep the text so the person can send it again.
+STEP 6: Keep the typed text until the server confirms it: clear it only when lastReply is settled for this share. On failed (STALE_BEAT, STATE_CHANGED, BEAT_RETRYABLE, any 409), rejected or transport_error, keep the text so the person can send it again. The text is now a bindable prop the page owns, and the page clears it only when client/person-intent.ts says the share is 'recorded': a settled reply that was a replay of a different answer ('not_recorded') keeps it, and it survives the gate closing under it, so it is never lost as "sent". The page passes the scripted line to show as notice, tied to this gate's beat id. (Changed 2026-12-10, AUDIT Gate 4 P1, P10)
 STEP 7: Move focus to the composer when it opens at a gate; return focus to the transcript end after a settled reply.
-STEP 8: Hold the text in component state only; never write it to localStorage, sessionStorage or the URL.
+STEP 8: Hold the text in component state only; never write it to localStorage, sessionStorage or the URL. Component state now means the page's state, bound into this component. (Changed 2026-12-10, AUDIT Gate 4 P1)
 -->
 
 <script lang="ts">
 	import type { Beat } from '../../contracts/beat';
-	import type { IntentReply } from '../client/intent-client';
 
 	type GateBeat = Extract<Beat, { kind: 'user_gate' }>;
 
@@ -28,8 +27,6 @@ STEP 8: Hold the text in component state only; never write it to localStorage, s
 		introduce: string;
 		share: string;
 		pass: string;
-		notSent: string; // Shown when a send failed; the text stays.
-		textInvalid: string; // Shown for SHARE_TEXT_INVALID; the text stays.
 	}
 
 	interface Props {
@@ -38,17 +35,17 @@ STEP 8: Hold the text in component state only; never write it to localStorage, s
 		gatePromptText: string;
 		listeningOnly: boolean;
 		inFlight: boolean;
-		lastReply: IntentReply | null;
+		notice: string; // The page's scripted line for this gate ('' for none): not sent, too long, or not recorded. The text stays in every case.
+		text?: string; // Bindable. The page owns the words and clears them only once the room recorded them.
 		labels: ComposerLabels; // Page chrome passed down; this component holds no copy.
 		onIntroduce: () => void;
 		onShare: (text: string) => void;
 		onPass: () => void;
 	}
 
-	let { mode, beat, gatePromptText, listeningOnly, inFlight, lastReply, labels, onIntroduce, onShare, onPass }: Props = $props();
+	// (STEP 8) The text lives in the page's state, bound here; nothing writes it to storage or the URL.
+	let { mode, beat, gatePromptText, listeningOnly, inFlight, notice, text = $bindable(''), labels, onIntroduce, onShare, onPass }: Props = $props();
 
-	// (STEP 8) The text lives in component state only.
-	let text = $state('');
 	let field = $state<HTMLTextAreaElement | null>(null);
 	let introduceButton = $state<HTMLButtonElement | null>(null);
 
@@ -56,15 +53,8 @@ STEP 8: Hold the text in component state only; never write it to localStorage, s
 	const hidden = $derived(listeningOnly && mode === 'share');
 	// (STEP 5) The server still validates; the client only refuses an empty share.
 	const canShare = $derived(!inFlight && text.trim() !== '');
-	const failureLine = $derived.by(() => {
-		if (lastReply === null || lastReply.status === 'settled') return '';
-		return lastReply.status === 'failed' && lastReply.code === 'SHARE_TEXT_INVALID' ? labels.textInvalid : labels.notSent;
-	});
-
-	// (STEP 6) Clear only once the server confirmed this share; every failure keeps the text.
-	$effect(() => {
-		if (lastReply?.status === 'settled') text = '';
-	});
+	// (STEP 6) The page decides the line and when the text clears; every failure keeps the text.
+	const failureLine = $derived(notice);
 
 	// (STEP 7) Focus the control when the gate opens. The page returns focus to the transcript end after a settled reply.
 	$effect(() => {

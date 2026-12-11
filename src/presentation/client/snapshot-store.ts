@@ -3,19 +3,21 @@
 // PURPOSE: Keep the browser's copy of the room snapshot current.
 // ALLOWED IMPORTS: src/contracts/* (types only); svelte/store
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
-// INPUTS: initial RoomSnapshot; RoomEvent values from intent-client; resync () => Promise<RoomSnapshot> (SvelteKit invalidate of the meeting page load)
+// INPUTS: initial RoomSnapshot; RoomEvent values from intent-client; loadFresh () => Promise<Result<RoomSnapshot, WorkflowErrorCode>> (client/snapshot-fetch.ts: a GET of the meeting's snapshot endpoint; changed 2026-12-10, AUDIT Gate 4 P3, from SvelteKit invalidate, so a failed reload never swaps the room for the error page)
 // OUTPUTS: a readable store of RoomSnapshot; apply(event); resync(); lastFailure (readable: the code of the latest workflow_failed event, or null)
 // STATUS: TRANSLATED
 // RULE: One commit emits several events that share one version (contracts/snapshot.ts). The store applies every event with version >= its current version and skips only an exact (type, version) pair it already applied.
 
 // Resolved ambiguity: events that arrive while a resync is in flight are held and replayed against the fresh snapshot
 // (STEP 11 "resumes applying events at or above that version"), so a commit published during the reload is not lost.
-// resync() resolves true when a fresh snapshot replaced the old one, false when the reload failed (the old one stays).
+// resync() resolves true when the reload succeeded (the fresh snapshot replaced the old one, or the old one was already newer),
+// false when the reload failed (the old one stays).
 
 import { writable, type Readable } from 'svelte/store';
 import type { Beat } from '../../contracts/beat';
 import type { CharacterSlug } from '../../contracts/character';
 import type { WorkflowErrorCode } from '../../contracts/errors';
+import type { Result } from '../../contracts/result';
 import type { EntryView, RoomEvent, RoomSnapshot } from '../../contracts/snapshot';
 
 type VersionedEvent = Exclude<RoomEvent, { type: 'workflow_failed' } | { type: 'intent_settled' }>;
@@ -29,7 +31,7 @@ export interface SnapshotStore extends Readable<RoomSnapshot> {
 
 const pairKey = (type: RoomEvent['type'], version: number): string => `${type}@${version}`;
 
-export function createSnapshotStore(initial: RoomSnapshot, loadFresh: () => Promise<RoomSnapshot>): SnapshotStore {
+export function createSnapshotStore(initial: RoomSnapshot, loadFresh: () => Promise<Result<RoomSnapshot, WorkflowErrorCode>>): SnapshotStore {
 
 // STEP 1: Start from the server snapshot. current version = snapshot.version; the applied set of (type, version) pairs starts empty.
 	const snapshot = writable<RoomSnapshot>(initial);
@@ -117,12 +119,21 @@ export function createSnapshotStore(initial: RoomSnapshot, loadFresh: () => Prom
 		if (code === 'STATE_CHANGED') void resync();
 	}
 // STEP 11: resync() replaces the whole snapshot with the server's, sets current version to its version, clears the applied set, then resumes applying events at or above that version.
+//          A fresh snapshot OLDER than the current version (a reload that raced a newer commit) is ignored: the store keeps what it has and drops its held events. A failed load (a Result failure or a rejection) keeps the current snapshot. (Changed 2026-12-10, AUDIT Gate 4 P8)
 	function resync(): Promise<boolean> {
 		resyncing ??= loadFresh().then(
 			(fresh) => {
 				resyncing = null;
-				commit(fresh);
-				version = fresh.version;
+				if (!fresh.ok) {
+					held = [];
+					return false;
+				}
+				if (fresh.value.version < version) {
+					held = []; // Never replayed against a snapshot the server itself has not caught up to, so a gap cannot resync forever.
+					return true;
+				}
+				commit(fresh.value);
+				version = fresh.value.version;
 				applied.clear();
 				replayHeld();
 				return true;

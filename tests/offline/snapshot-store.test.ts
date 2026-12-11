@@ -3,12 +3,14 @@
 // PURPOSE: Prove the client store applies each room event exactly once.
 // ALLOWED IMPORTS: vitest, src/contracts/*, the file under test (src/presentation/client/snapshot-store.ts)
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
-// INPUTS: a sample RoomSnapshot at version v; RoomEvent sequences; a resync stub that records its calls
+// INPUTS: a sample RoomSnapshot at version v; RoomEvent sequences; a resync stub that records its calls (it answers a Result since AUDIT Gate 4 P3)
 // OUTPUTS: pass/fail per case
 // STATUS: TRANSLATED
 
 import { describe, expect, it } from 'vitest';
 import type { Beat } from '../../src/contracts/beat';
+import type { WorkflowErrorCode } from '../../src/contracts/errors';
+import type { Result } from '../../src/contracts/result';
 import type { EntryView, RoomEvent, RoomSnapshot } from '../../src/contracts/snapshot';
 import { createSnapshotStore } from '../../src/presentation/client/snapshot-store';
 
@@ -31,12 +33,14 @@ const beatChanged = (version: number, beat: Beat): RoomEvent => ({
 });
 const committed = (version: number, ...entries: EntryView[]): RoomEvent => ({ type: 'entries_committed', version, entries });
 const panel = (version: number, expanded: boolean): RoomEvent => ({ type: 'crisis_changed', version, crisisPanel: { ...SNAPSHOT.crisisPanel, expanded } });
+type Loaded = Result<RoomSnapshot, WorkflowErrorCode>;
 /** A store over SNAPSHOT whose resync stub records calls and answers `fresh` (or never answers when fresh is null). */
-function make(fresh: RoomSnapshot | null = null) {
+function make(fresh: RoomSnapshot | Loaded | null = null) {
 	const calls: number[] = [];
 	const store = createSnapshotStore(SNAPSHOT, () => {
 		calls.push(calls.length + 1);
-		return fresh === null ? new Promise<RoomSnapshot>(() => undefined) : Promise.resolve(fresh);
+		if (fresh === null) return new Promise<Loaded>(() => undefined);
+		return Promise.resolve('ok' in fresh ? fresh : { ok: true as const, value: fresh });
 	});
 	return { store, calls };
 }
@@ -123,5 +127,19 @@ describe('client snapshot store', () => {
 		store.apply(committed(V + 1, entry(4)));
 		expect(store.current().entries.map((e) => e.sequence)).toEqual([1, 2, 3, 4]);
 		expect([calls.length, seen.length]).toEqual([1, 2]);
+	});
+// STEP 9: Older resync (AUDIT Gate 4 P8): Given the store applied version v + 2 and a resync answers a snapshot at v + 1, Then the store keeps v + 2 and resync still reports success.
+	it('STEP 9: a resync that answers an older snapshot is ignored', async () => {
+		const { store } = make({ ...SNAPSHOT, version: V + 1, entries: [entry(1)] });
+		store.apply(committed(V + 1, entry(3)));
+		store.apply(beatChanged(V + 2, SHARE_BEAT));
+		expect(await store.resync()).toBe(true);
+		expect([store.current().version, store.current().entries.length, store.current().activeBeat?.id]).toEqual([V + 2, 3, SHARE_BEAT.id]);
+	});
+// STEP 10: Failed resync (AUDIT Gate 4 P3): Given the loader answers a failure (404 or 503 as a Result), Then resync resolves false and the snapshot is unchanged.
+	it('STEP 10: a failed reload keeps the room as it is', async () => {
+		const { store } = make({ ok: false, error: { code: 'MEETING_NOT_FOUND', message: '', retryAfterMs: null } });
+		expect(await store.resync()).toBe(false);
+		expect(store.current()).toBe(SNAPSHOT);
 	});
 });

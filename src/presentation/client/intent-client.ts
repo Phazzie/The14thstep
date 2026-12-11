@@ -1,7 +1,7 @@
 // FILE: src/presentation/client/intent-client.ts
 // LAYER: 4 - Presentation
 // PURPOSE: Turn one intent into a validated reply from the intent route.
-// ALLOWED IMPORTS: src/contracts/* (types only)
+// ALLOWED IMPORTS: src/contracts/* (types only); ./room-shape.ts (the shared border guards, added 2026-12-10, AUDIT Gate 4 P15)
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 // INPUTS: meetingId (MeetingId), intent (UserIntent), onEvent (event: RoomEvent) => void; browser fetch
 // OUTPUTS: Promise<IntentReply>, where IntentReply is
@@ -18,6 +18,7 @@ import type { WorkflowErrorCode } from '../../contracts/errors';
 import type { MeetingId } from '../../contracts/ids';
 import type { UserIntent } from '../../contracts/intents';
 import type { RoomEvent } from '../../contracts/snapshot';
+import { isBeatChange, isCode, isEntry, isMs, isPanel, isVersion } from './room-shape';
 
 export type IntentReply =
 	| { status: 'settled'; version: number; replayed: boolean }
@@ -37,15 +38,7 @@ export interface IntentClient extends IntentSender {
 type Final = Extract<RoomEvent, { type: 'intent_settled' | 'workflow_failed' }>;
 type Obj = Record<string, unknown>;
 
-// Every WorkflowErrorCode once; the Record type makes a missing or misspelled code a compile error.
-const WORKFLOW_CODES: Readonly<Record<WorkflowErrorCode, true>> = {
-	INTAKE_INVALID: true, ROSTER_INVALID: true, PLAN_INVALID: true, CURSOR_OUT_OF_RANGE: true, STATE_INVALID: true,
-	STALE_BEAT: true, WRONG_BEAT_KIND: true, PASS_NOT_ALLOWED: true, TOPIC_INVALID: true, SHARE_TEXT_INVALID: true,
-	EXPANSION_NOT_ALLOWED: true, MEETING_FINISHED: true, NOT_IN_CRISIS: true, MEETING_NOT_FOUND: true,
-	BEAT_IN_PROGRESS: true, BEAT_RETRYABLE: true, STATE_CHANGED: true, SERVICE_UNAVAILABLE: true
-};
 const UNAVAILABLE_CODES: ReadonlySet<WorkflowErrorCode> = new Set(['BEAT_IN_PROGRESS', 'BEAT_RETRYABLE', 'SERVICE_UNAVAILABLE']);
-const COMPOSER_MODES: ReadonlySet<unknown> = new Set(['waiting', 'introduce', 'share', 'topic', 'crisis_choice', 'reflection']);
 const MS_PER_SECOND = 1000;
 const STATUS_OK = 200;
 const STATUS_NOT_FOUND = 404;
@@ -55,10 +48,6 @@ const REJECTED: ReadonlySet<number> = new Set([400, 403, 413, 415]);
 
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === 'string';
-const isVersion = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
-const isStrArray = (v: unknown): boolean => Array.isArray(v) && v.every(isStr);
-const isCode = (v: unknown): v is WorkflowErrorCode => isStr(v) && Object.hasOwn(WORKFLOW_CODES, v);
-const isMs = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
 export function createIntentClient(meetingId: MeetingId, onEvent: (event: RoomEvent) => void, fetchImpl: typeof fetch = (...a) => fetch(...a)): IntentClient {
 	let dropped = 0;
@@ -151,7 +140,7 @@ export function createIntentClient(meetingId: MeetingId, onEvent: (event: RoomEv
 			dropped += 1;
 			return null;
 		}
-// STEP 5: Validate each frame at the border against the RoomEvent union: known type discriminator; integer version >= 0 where the type has one; arrays where arrays are required; strings where strings are required; crisisChoice null or an object of three strings; code a known WorkflowErrorCode. A frame that fails is dropped and counted; it never reaches onEvent.
+// STEP 5: Validate each frame at the border against the RoomEvent union: known type discriminator; integer version >= 0 where the type has one; arrays where arrays are required; strings where strings are required; crisisChoice null or an object of three strings; code a known WorkflowErrorCode. A frame that fails is dropped and counted; it never reaches onEvent. A beat_changed beat is checked field by field for its kind (slug, interaction, gate, promptKey, passAllowed, autoPass, trigger and the rest of contracts/beat.ts), and entries carry a known kind, through the shared guards in room-shape.ts. (Changed 2026-12-10, AUDIT Gate 4 P15)
 		const event = validEvent(parsed);
 		if (event === null || event.type !== name) {
 			dropped += 1;
@@ -216,21 +205,4 @@ function validEvent(v: unknown): RoomEvent | null {
 		case 'intent_settled': return typeof v.replayed === 'boolean' ? (v as RoomEvent) : null;
 		default: return null;
 	}
-}
-
-function isEntry(v: unknown): boolean {
-	return isObj(v) && isStr(v.id) && Number.isInteger(v.sequence) && isStr(v.kind) && isStr(v.speakerLabel) && isStr(v.text) &&
-		(v.speakerSlug === null || isStr(v.speakerSlug)) && (v.parentEntryId === null || isStr(v.parentEntryId)) && typeof v.canExpand === 'boolean';
-}
-
-function isBeatChange(v: Obj): boolean {
-	const beat = v.beat;
-	const beatOk = beat === null || (isObj(beat) && isStr(beat.id) && isStr(beat.kind) && isVersion(beat.cursor) && isMs(beat.pauseAfterMs));
-	const choice = v.crisisChoice;
-	const choiceOk = choice === null || (isObj(choice) && isStr(choice.promptText) && isStr(choice.resumeLabel) && isStr(choice.stayLabel));
-	return beatOk && choiceOk && COMPOSER_MODES.has(v.composer) && isStr(v.gatePromptText) && isStrArray(v.topicOptions);
-}
-
-function isPanel(v: unknown): boolean {
-	return isObj(v) && typeof v.expanded === 'boolean' && isStr(v.title) && isStrArray(v.resourceLines);
 }

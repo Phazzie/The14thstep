@@ -4,11 +4,13 @@
 // ALLOWED IMPORTS: src/contracts/boot.ts (AppEnvironment, AppMode), src/contracts/errors.ts (BootErrorCode), src/contracts/result.ts; src/wiring/content/flow-tuning.data.ts (the optional-variable defaults); $env/dynamic/private (the ONLY file that reads env)
 // FORBIDDEN IMPORTS: process.env anywhere else; src/domain/*; src/application/*; src/infrastructure/*; src/presentation/*
 // INPUTS: the raw environment map from $env/dynamic/private (string | undefined values)
-// OUTPUTS: Result<AppEnvironment, BootErrorCode>; AppEnvironment is declared in src/contracts/boot.ts (no new type here)
+// OUTPUTS: Result<AppEnvironment, BootErrorCode>; AppEnvironment is declared in src/contracts/boot.ts (no new type here); readOriginNotice() / originNotice(raw): string | null, the boot-log warning when a production build has no ORIGIN (added 2026-12-10, AUDIT Gate 4 P11)
 // STATUS: TRANSLATED
 
 // SIGNATURE: readEnvironment(): Result<AppEnvironment, BootErrorCode>   (reads $env/dynamic/private once)
 // SIGNATURE: parseEnvironment(raw: Readonly<Record<string, string | undefined>>): Result<AppEnvironment, BootErrorCode>   (pure; test entry)
+// SIGNATURE: readOriginNotice(): string | null   (reads $env/dynamic/private; hooks.server.ts logs it in a production build)
+// SIGNATURE: originNotice(raw: Readonly<Record<string, string | undefined>>): string | null   (pure; test entry)
 
 import { env } from '$env/dynamic/private';
 import type { AppEnvironment, AppMode } from '../contracts/boot';
@@ -123,4 +125,25 @@ function isHttpsBase(value: string): boolean {
 	return url.protocol === 'https:' && bare && !value.includes('?') && !value.includes('#') && !authority.includes('@');
 }
 // STEP 7: The caller (app-wiring boot) halts startup on failure; nothing here retries, defaults a required value, or reads env a second time.
+
+// STEP 8: ORIGIN (adapter-node's own variable, never part of AppEnvironment): the intent route refuses any POST whose Origin header is not
+//         exactly event.url.origin (403), and SvelteKit's CSRF check refuses cross-origin form posts the same way. Behind a reverse proxy or
+//         load balancer, adapter-node builds event.url from the socket (http://internal-host:3000) unless ORIGIN is set (for example
+//         ORIGIN=https://the-public-host), or PROTOCOL_HEADER and HOST_HEADER both name the proxy's forwarded headers. Without one of
+//         those, every intent in production answers 403 and the room never moves. originNotice returns a plain warning naming the
+//         variables (never a value) when neither is set, else null; hooks.server.ts logs it at boot of a production build only, so a dev
+//         server is never affected. It never halts boot, because a host that serves the app on its own origin needs neither.
+//         (Changed 2026-12-10, AUDIT Gate 4 P11)
+const ORIGIN_NOTICE = 'ORIGIN is not set (nor PROTOCOL_HEADER with HOST_HEADER). Behind a proxy or load balancer, adapter-node then sees the '
+	+ 'internal address as the request origin, so the intent route answers 403 to every intent and SvelteKit refuses form posts. '
+	+ 'Set ORIGIN to the public https origin of this app (or set PROTOCOL_HEADER and HOST_HEADER).';
+
+export function readOriginNotice(): string | null {
+	return originNotice(env);
+}
+
+export function originNotice(raw: RawEnv): string | null {
+	if (present(raw, 'ORIGIN') !== null) return null;
+	return present(raw, 'PROTOCOL_HEADER') !== null && present(raw, 'HOST_HEADER') !== null ? null : ORIGIN_NOTICE;
+}
 // Nothing here retries or caches: readEnvironment reads $env once per call, and app-wiring memoizes its boot.

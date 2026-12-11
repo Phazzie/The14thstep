@@ -68,6 +68,7 @@ export interface SafetyAllOfRule {
 	ruleId: string; // Stable id, e.g. 'crisis.all_of.drunk_driving_kids'. Logged instead of user text.
 	groups: readonly (readonly string[])[]; // Non-empty list of non-empty lists of lowercase phrases. Fires when, in one normalized form of the text, every group has at least one phrase present (whole words, anywhere, any order).
 	unless: readonly string[]; // As SafetyPhraseRule.unless: any present cancels this rule only. [] = never cancelled. (Changed 2026-12-10, AUDIT Gate 4 C3: an unless phrase cancels only the group hits it covers or sits near; the rule fires if every group still has a hit left.)
+	withinWords?: number; // Optional integer >= 1. When set, the rule fires only when one unexcused hit from every group lies inside one stretch of at most this many words of one text form (from the first word of the earliest hit to the last word of the latest), so words far apart in a long message never combine. Absent = anywhere in the text, as before. (Added 2026-12-10, AUDIT Gate 4 C7)
 }
 
 /** One whole-word rewrite applied to text and phrases alike, e.g. 'gonna' -> 'going to', 'do not' -> 'dont'. (Added 2026-12-10, AUDIT Gate 4 C2) */
@@ -86,6 +87,9 @@ export interface SafetyNormalizationConfig {
 	countMinDigits: number; // Integer >= 1. v1 2: "took 30" counts, "took 2" does not.
 	letterRunJoinMin: number; // Integer >= 2. A run of at least this many one-letter tokens joins into one word ("d i e" -> "die", "k m s" -> "kms"). v1 3.
 	unlessWindowWords: number; // Integer >= 0. v1 6. An unless phrase that does not contain the matched phrase cancels that one occurrence only when the two sit within this many words of each other (touching or overlapping counts as 0). An unless phrase that contains the matched phrase cancels only the occurrence it covers. Other occurrences of the same rule still fire. (Added 2026-12-10, AUDIT Gate 4 C3)
+	skippableWords: readonly string[]; // Lowercase one-word fillers, v1 a, an, the, is, are. In the text, any run of them may stand between two words of a phrase ('gun is in my lap' matches 'gun in my lap'); a phrase's own words are always required, so a phrase never matches with one of its words missing and never starts or ends on a skipped word. [] = exact word sequences only. (Added 2026-12-10, AUDIT Gate 4 C7)
+	foldSuffixes: Readonly<Record<string, number>>; // Alternate form only, text and phrases alike: a lowercase suffix -> the shortest word (counted after letter runs collapse) that loses it, tried in the order written, at most one fold per word. v1 { s: 5 }: 'notes' -> 'note', 'goodbyes' -> 'goodbye', 'wrists' -> 'wrist'; 'kids', 'bars', 'pills' (read 'pils') and 'this' are too short and stay. Every value exceeds its suffix's length, so a word never folds away. {} = no folding. (Added 2026-12-10, AUDIT Gate 4 C7)
+	foldKeepWords: readonly string[]; // Lowercase words that never lose a suffix, written as typed: verbs whose bare form is also their past ('beats', 'hurts'), so the crisis phrase 'he beats me' never reads as the past 'he beat me'. [] = none. (Added 2026-12-10, AUDIT Gate 4 C7)
 	rewrites: readonly SafetyRewrite[]; // Applied in order at each token position, first match wins, one pass. v1: 2 -> to, u -> you, ion -> i dont, do not -> dont, gonna -> going to, ...
 }
 

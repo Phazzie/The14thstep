@@ -4,14 +4,14 @@ LAYER: 4 - Presentation
 PURPOSE: Show what the room remembers about the person.
 ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation/components/ and src/presentation/client/; $app/forms (enhance)
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
-INPUTS: data from ./+page.server.ts: notes (readonly MemoryNoteView[]: id, kind, aboutName, text, createdAt); form: { deletedCount } | null
+INPUTS: data from ./+page.server.ts: notes (readonly MemoryNoteView[]: id, kind, aboutName, text, createdAt), confirming (boolean, from ?confirm=1); form: { deletedCount } | null
 OUTPUTS: The memory page: note list, delete-all form, confirmation
 STATUS: TRANSLATED
 
 STEP 1: Render a heading and one plain sentence saying these are paraphrased themes and callbacks, never the person's own words. This is page chrome written in this file; the load returns no copy.
 STEP 2: List each note with its kind and aboutName (the character it is about; nothing when null). Show nothing else about the meeting it came from.
 STEP 3: Render an empty state when there are no notes.
-STEP 4: Render one "forget everything" form posting to ?/forget, with a confirm step (a second button press, not a browser dialog).
+STEP 4: Render one "forget everything" form posting to ?/forget, with a confirm step (a second button press, not a browser dialog). The confirm step works with no script: the first button is a GET form to ?confirm=1 (the load returns confirming), the second posts ?/forget, and "Keep them" is a link back to /memory. With script, the first button and "Keep them" switch the step in place without a navigation. (Changed 2026-12-10, AUDIT Gate 4 P13)
 STEP 5: Disable the button while the request is in flight (double-submit guard).
 STEP 6: After success, announce "{deletedCount} notes deleted" in a polite live region and show the empty state.
 -->
@@ -21,7 +21,7 @@ STEP 6: After success, announce "{deletedCount} notes deleted" in a polite live 
 	import type { MemoryNoteView } from '../../../contracts/memory';
 
 	interface Props {
-		data: { notes: readonly MemoryNoteView[] };
+		data: { notes: readonly MemoryNoteView[]; confirming: boolean };
 		form: { deletedCount: number } | null;
 	}
 
@@ -33,8 +33,20 @@ STEP 6: After success, announce "{deletedCount} notes deleted" in a polite live 
 		callback: 'Something to bring back'
 	};
 
-	let confirming = $state(false);
+	/** null until the person presses a confirm-step button on this page; then their choice wins over the URL's ?confirm=1. */
+	let confirmChoice = $state<boolean | null>(null);
+	const confirming = $derived(confirmChoice ?? data.confirming);
 	let busy = $state(false);
+
+	function startConfirm(event: SubmitEvent): void {
+		event.preventDefault(); // With script: switch in place. Without script the GET form loads ?confirm=1.
+		confirmChoice = true;
+	}
+
+	function keepNotes(event: MouseEvent): void {
+		event.preventDefault(); // With script: switch back in place. Without script the link loads /memory.
+		confirmChoice = false;
+	}
 	const deletedLine = $derived(form === null ? '' : form.deletedCount === 1 ? '1 note deleted.' : `${form.deletedCount} notes deleted.`);
 </script>
 
@@ -59,27 +71,30 @@ STEP 6: After success, announce "{deletedCount} notes deleted" in a polite live 
 		{/each}
 	</ul>
 
-	<!-- (STEPs 4, 5) A second press confirms; the submit button is disabled while the request is in flight. -->
-	<form
-		method="POST"
-		action="?/forget"
-		use:enhance={() => {
-			busy = true;
-			return async ({ update }) => {
-				await update();
-				busy = false;
-				confirming = false;
-			};
-		}}
-	>
-		{#if confirming}
+	<!-- (STEPs 4, 5) A second press confirms; it works with no script. The submit button is disabled while the request is in flight. -->
+	{#if confirming}
+		<form
+			method="POST"
+			action="?/forget"
+			use:enhance={() => {
+				busy = true;
+				return async ({ update }) => {
+					await update();
+					busy = false;
+					confirmChoice = false;
+				};
+			}}
+		>
 			<p id="forget-confirm">This deletes every note. It can't be undone.</p>
 			<button type="submit" disabled={busy} aria-describedby="forget-confirm">Yes, forget everything</button>
-			<button type="button" disabled={busy} onclick={() => (confirming = false)}>Keep them</button>
-		{:else}
-			<button type="button" onclick={() => (confirming = true)}>Forget everything</button>
-		{/if}
-	</form>
+			<a class="keep" href="/memory" onclick={keepNotes}>Keep them</a>
+		</form>
+	{:else}
+		<form method="GET" action="/memory" onsubmit={startConfirm}>
+			<input type="hidden" name="confirm" value="1" />
+			<button type="submit">Forget everything</button>
+		</form>
+	{/if}
 {/if}
 
 <!-- (STEP 6) -->

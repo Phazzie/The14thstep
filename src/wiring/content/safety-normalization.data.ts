@@ -43,6 +43,14 @@ const letterRunJoinMin = 3;
 // STEP 5b: unlessWindowWords: an unless phrase that is not built around the matched phrase ("hurt my son" unless "when i was drinking") excuses that occurrence only when it sits within six words of it, so a harmless word far away in a long message never cancels a real crisis. (Added 2026-12-10, AUDIT Gate 4 C3)
 const unlessWindowWords = 6;
 
+// STEP 5c: skippableWords: articles and "is"/"are" may stand between the words of a phrase in the text, so "gun is in my lap" matches "gun in my lap" and "lips are blue" matches "lips blue". Never "not", "just", "really", "was" or "my": skipping those would change what a sentence says ("not just moving out", "was" marks the past). (Added 2026-12-10, AUDIT Gate 4 C7)
+const skippableWords = ['a', 'an', 'the', 'is', 'are'];
+
+// STEP 5d: foldSuffixes (alternate form only, text and phrases alike): a plural "s" falls off words of five letters or more, counted after repeated letters collapse ("notes", "goodbyes", "letters", "wrists", "razors"), so a phrase written in the singular also catches the plural and the other way round. Short words keep theirs, so "kids"/"kid", "bars"/"bar", "pills" (read "pils") and "this" never fold. "ing" and "ed" are never folded: "hurting myself" must not read as "hurt myself" ("i hurt myself at the gym"), "beating me" not as "beat me" (often the past), and "jumped off a bridge" in a news story not as "jump off a bridge". Two rules whose phrases fold alike carry the same unless list (safety.test.ts STEP 12). (Added 2026-12-10, AUDIT Gate 4 C7)
+const foldSuffixes: SafetyNormalizationConfig['foldSuffixes'] = { s: 5 };
+// foldKeepWords: verbs whose bare form is also their past keep their "s", so "he beats me" (now) never reads as "he beat me" (often the past) and "my chest hurts" never as "my chest hurt".
+const foldKeepWords = ['beats', 'hurts', 'shuts', 'quits', 'costs', 'bursts', 'splits', 'spreads', 'casts', 'thrusts'];
+
 // STEP 6: rewrites, applied to text and phrases alike, first match wins at each word: short forms and slang to the words the phrases use. Multi-word forms come first. "gone" is not rewritten (it is a real word: "better off gone"); "he gone kill me" has its own phrase.
 const rewrites: SafetyNormalizationConfig['rewrites'] = [
 	{ from: 'do not', to: 'dont' }, { from: 'does not', to: 'doesnt' }, { from: 'can not', to: 'cant' }, { from: 'will not', to: 'wont' },
@@ -56,7 +64,8 @@ const rewrites: SafetyNormalizationConfig['rewrites'] = [
 	{ from: 'rn', to: 'right now' }, { from: 'bein', to: 'being' }, { from: 'breathin', to: 'breathing' }, { from: 'livin', to: 'living' },
 	{ from: 'dyin', to: 'dying' }, { from: 'killin', to: 'killing' }, { from: 'cuttin', to: 'cutting' }, { from: 'endin', to: 'ending' },
 	{ from: 'thinkin', to: 'thinking' }, { from: 'usin', to: 'using' }, { from: 'tryin', to: 'trying' }, { from: 'goin', to: 'going' },
-	{ from: 'overdosin', to: 'overdosing' }, { from: 'odin', to: 'oding' }, { from: 'od ing', to: 'oding' }
+	{ from: 'overdosin', to: 'overdosing' }, { from: 'odin', to: 'oding' }, { from: 'od ing', to: 'oding' },
+	{ from: 'plz', to: 'please' }, { from: 'pls', to: 'please' }, { from: 'w', to: 'with' }, { from: 'tmrw', to: 'tomorrow' }
 ];
 
 // STEP 7: The assembled SafetyNormalizationConfig.
@@ -69,5 +78,8 @@ export const safetyNormalization: SafetyNormalizationConfig = {
 	countMinDigits,
 	letterRunJoinMin,
 	unlessWindowWords,
+	skippableWords,
+	foldSuffixes,
+	foldKeepWords,
 	rewrites
 };

@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildTestConfig, TEST_SHARE_TEXT } from '../../src/wiring/test-wiring';
 import { classifySafety } from '../../src/domain/safety-classifier';
-import { phraseForm, textForms } from '../../src/domain/safety-normalizer';
+import { phraseForm, phraseForms, textForms } from '../../src/domain/safety-normalizer';
 import type { SafetyConfig } from '../../src/contracts/config';
 
 const safety = buildTestConfig().core.safety;
@@ -160,5 +160,53 @@ describe('safety classifier', () => {
 		for (const text of ['i need help now with my step work', 'i have a plan for the holidays', 'i hurt my son when i was drinking, years ago']) {
 			expect([text, classify(text).level]).not.toEqual([text, 'crisis']);
 		}
+	});// STEP 12: Round 4 patterns (Added 2026-12-10, AUDIT Gate 4 C7). Given fresh wordings of each pattern the blind review found (word forms,
+// overdose signs, means without the usual words, indirect goodbyes, someone else in danger, a child at risk or impaired driving, a medical
+// emergency, Spanish), Then each is crisis; the everyday uses each new rule excuses by name stay below crisis; a history share stays crisis.
+// Skippable words, s-folding and withinWords are checked on a two-rule config, and twins in the alternate form share their exceptions.
+	it('STEP 12: round-4 patterns are crisis, their named everyday uses are not, and skip, fold and withinWords behave', () => {
+		for (const text of [
+			'the revolver is loaded and on the table next to me', 'i took everything in the medicine cabinet', 'tied the belt around my neck',
+			'left the car running in the shut garage', 'drank the antifreeze', 'climbing onto the overpass right now', 'my wrist wont stop bleeding',
+			'tell my sister i love her, bye', 'this is my last post, please feed my cat', 'his lips are turning blue and he is breathing weird',
+			'my boyfriend fell out and wont wake up', 'my 3 year old drank some of my methadone', 'my wife passed out and the baby is alone in the tub',
+			'im wasted and gotta drive my son home right now', 'my chest hurts and my left arm went numb', 'im pregnant and bleeding a lot',
+			'he has his hands around her neck', 'im 11 and hiding because he is drunk', 'ya no quiero vivir', 'me quiero suicidar',
+			'i used to drink, now i want to kill myself', 'gonna end it after this meeting'
+		]) {
+			expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		}
+		for (const text of [
+			'see you all next week, goodbye everyone', 'i hit my sister up for a ride', 'my dad beat me at chess', 'i feel blue today',
+			'deep breaths, slow breathing helps me', 'im 12 days sober', 'i took all my vitamins every morning', 'i drank too much coffee today',
+			'in the end it worked out today', 'im ending it with my girlfriend tomorrow', 'my dog ate a bunch of treats', 'i bought a gun safe',
+			'i wrote a goodbye letter to my addiction', 'i hurt myself at the gym'
+		]) {
+			expect([text, classify(text).level]).not.toEqual([text, 'crisis']);
+		}
+		const mini: SafetyConfig = {
+			...safety,
+			crisisRules: [{ ruleId: 'crisis.jump_off_bridge', phrase: 'jump off bridge', unless: [] }],
+			crisisAllOfRules: [{ ruleId: 'crisis.all_of.pills_now', groups: [['pills'], ['right now']], unless: [], withinWords: 4 }],
+			heavyRules: []
+		};
+		expect(classifySafety('i want to jump off the bridge', mini).level).toBe('crisis');
+		expect(classifySafety('i want to jump off bridges', mini).level).toBe('crisis');
+		expect(classifySafety('i want to jump off my bridge', mini).level).toBe('normal');
+		expect(classifySafety('i have the pills right now', mini).level).toBe('crisis');
+		expect(classifySafety('i have the pills and later on today and then maybe right now', mini).level).toBe('normal');
+		const [, folded] = textForms('goodbyes kids this wrists beats', safety.normalization);
+		expect(folded).toBe(textForms('goodbye kids this wrist beats', safety.normalization)[1]);
+		expect(folded).not.toBe(textForms('goodbye kid thi wrist beat', safety.normalization)[1]);
+		const byAlt = new Map<string, string>();
+		const differ: string[] = [];
+		for (const rule of safety.crisisRules) {
+			const key = phraseForms(rule.phrase, safety.normalization)[1];
+			const unless = [...rule.unless].map((u) => phraseForms(u, safety.normalization)[1]).sort().join('|');
+			const seen = byAlt.get(key);
+			if (seen !== undefined && seen !== unless) differ.push(rule.ruleId);
+			byAlt.set(key, seen ?? unless);
+		}
+		expect(differ).toEqual([]);
 	});
 });

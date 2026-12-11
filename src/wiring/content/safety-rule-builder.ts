@@ -14,9 +14,10 @@ import type { SafetyAllOfRule, SafetyPhraseRule } from '../../contracts/config';
 export const phraseRules = (level: 'crisis' | 'heavy', phrases: readonly string[], unless: readonly string[] = []): readonly SafetyPhraseRule[] =>
 	phrases.map((phrase) => ({ ruleId: level + '.' + phrase.split(' ').join('_'), phrase, unless }));
 
-// STEP 2: allOfRule: one crisis rule that fires only when every group has a hit; its id is 'crisis.all_of.' plus a short name.
-export const allOfRule = (name: string, groups: readonly (readonly string[])[], unless: readonly string[] = []): SafetyAllOfRule => ({
+// STEP 2: allOfRule: one crisis rule that fires only when every group has a hit; its id is 'crisis.all_of.' plus a short name. An optional last argument sets withinWords, so one hit per group must sit inside one stretch of that many words; left out, the groups may sit anywhere, as before. (Changed 2026-12-10, AUDIT Gate 4 C7)
+export const allOfRule = (name: string, groups: readonly (readonly string[])[], unless: readonly string[] = [], withinWords?: number): SafetyAllOfRule => ({
 	ruleId: 'crisis.all_of.' + name,
 	groups,
-	unless
+	unless,
+	...(withinWords === undefined ? {} : { withinWords })
 });

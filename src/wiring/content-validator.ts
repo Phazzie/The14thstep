@@ -266,6 +266,10 @@ function checkCrisis(core: Core, need: Need): void {
 //   - (Changed 2026-12-10, AUDIT Gate 4 C2) normalization: deletedCharacters and alternateCharacters keys are single characters,
 //     alternateCharacters values single lowercase letters, symbolWords keys non-empty and values lowercase words, countWord one
 //     lowercase word (letters only), every rewrite's from and to lowercase and non-empty with to never containing from
+//   - (Changed 2026-12-10, AUDIT Gate 4 C7) every skippableWords entry one lowercase word (letters only); every foldSuffixes key
+//     lowercase letters with an integer value longer than the key, so a word never folds away; every foldKeepWords entry one lowercase
+//     word (letters only); every all-of rule's withinWords,
+//     when present, an integer >= 1
 function checkSafetyAndStyle(core: Core, need: Need): void {
 	const { safety, style } = core;
 	need(safety.crisisRules.length > 0, 'safety.crisis_rules');
@@ -282,6 +286,7 @@ function checkSafetyAndStyle(core: Core, need: Need): void {
 	for (const rule of safety.crisisAllOfRules) {
 		need(filled(rule.ruleId) && rule.groups.length > 0 && rule.groups.every((group) => group.length > 0 && group.every(lower)), 'safety.all_of.' + rule.ruleId);
 		need(rule.unless.every(lower), 'safety.unless.' + rule.ruleId);
+		need(rule.withinWords === undefined || (Number.isInteger(rule.withinWords) && rule.withinWords >= 1), 'safety.all_of.within_words.' + rule.ruleId);
 	}
 	checkNormalization(safety.normalization, need);
 	const ids = [...rules.map((rule) => rule.ruleId), ...safety.crisisAllOfRules.map((rule) => rule.ruleId)];
@@ -298,6 +303,10 @@ function checkNormalization(norm: SafetyNormalizationConfig, need: Need): void {
 	need(LOWER_LETTERS.test(norm.countWord), 'safety.normalization.count_word');
 	const okRewrite = (from: string, to: string): boolean => filled(from) && filled(to) && from === from.toLowerCase() && to === to.toLowerCase();
 	need(norm.rewrites.every((rw) => okRewrite(rw.from, rw.to) && !(' ' + rw.to + ' ').includes(' ' + rw.from + ' ')), 'safety.normalization.rewrites');
+	need(norm.skippableWords.every((word) => LOWER_LETTERS.test(word)), 'safety.normalization.skippable_words');
+	const okFold = ([suffix, min]: readonly [string, number]): boolean => LOWER_LETTERS.test(suffix) && Number.isInteger(min) && min > suffix.length;
+	need(Object.entries(norm.foldSuffixes).every(okFold), 'safety.normalization.fold_suffixes');
+	need(norm.foldKeepWords.every((word) => LOWER_LETTERS.test(word)), 'safety.normalization.fold_keep_words');
 }
 
 // STEP 8: Intake options: cleanTimeOptions lists every CleanTimeChoice exactly once and moodOptions every MoodChoice exactly once, each label non-empty.
