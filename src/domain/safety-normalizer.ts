@@ -8,6 +8,7 @@
 // STATUS: TRANSLATED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 C2). Split out of safety-classifier.ts so each file keeps one job. Forms are words joined
 //       by one space with no padding; the classifier pads them with one space on each side for whole-word matching.
+//       Changed 2026-12-11 (AUDIT Gate 4 C8): alternate forms also read a typo of a configured key word as that word (STEP 11).
 
 // SIGNATURE: textForms(text: string, norm: SafetyNormalizationConfig): readonly string[]
 // SIGNATURE: phraseForm(phrase: string, norm: SafetyNormalizationConfig): string
@@ -21,6 +22,8 @@ interface Compiled {
 	phrases: Map<string, readonly string[]>;
 	folds: readonly (readonly [string, number])[];
 	keep: ReadonlySet<string>;
+	fuzzy: readonly string[];
+	fuzzyKeep: ReadonlySet<string>;
 }
 
 // STEP 1: Base fold, for text and phrases alike: Unicode normalize with norm.unicodeForm (v1 NFKD folds fullwidth letters to plain ones and splits accents off), strip every combining mark (so "suícide" and "KİLL" read "suicide" and "kill"), lowercase, then delete every character in norm.deletedCharacters (apostrophes straight and curly, so "don't" and "dont" match alike).
@@ -111,26 +114,29 @@ function compile(norm: SafetyNormalizationConfig): Compiled {
 	const rewrites = norm.rewrites.map((rw: SafetyRewrite) => ({ from: words(rw.from), to: words(rw.to) }));
 	const folds = Object.entries(norm.foldSuffixes).filter(([suffix, min]) => suffix.length > 0 && min > suffix.length);
 	const keep = new Set(norm.foldKeepWords.flatMap(words));
-	const compiled: Compiled = { symbols, rewrites, phrases: new Map<string, readonly string[]>(), folds, keep };
+	const base: Compiled = { symbols, rewrites, phrases: new Map<string, readonly string[]>(), folds, keep, fuzzy: [], fuzzyKeep: new Set<string>() };
+	const folded = (value: string): string[] => foldSuffixes(words(value), base);
+	const fuzzy = norm.fuzzyWords.flatMap(folded).filter((word) => [...word].length >= norm.fuzzyMinLetters);
+	const compiled: Compiled = { ...base, fuzzy, fuzzyKeep: new Set([...norm.fuzzyKeepWords.flatMap(folded), ...fuzzy]) };
 	compiledByConfig.set(norm, compiled);
 	return compiled;
 }
 
-// STEP 8: textForms returns [plain, alternate]: the plain form runs STEPs 1, 2, 4, 5, 6; the alternate form runs STEPs 1, 3, 4, 5, 6. The classifier counts a rule as present when it is present in either form. Empty or all-punctuation text gives empty forms. The alternate form then runs STEP 10 too (suffix folding). (Changed 2026-12-10, AUDIT Gate 4 C7)
+// STEP 8: textForms returns [plain, alternate]: the plain form runs STEPs 1, 2, 4, 5, 6; the alternate form runs STEPs 1, 3, 4, 5, 6. The classifier counts a rule as present when it is present in either form. Empty or all-punctuation text gives empty forms. The alternate form then runs STEP 10 too (suffix folding). (Changed 2026-12-10, AUDIT Gate 4 C7) After STEP 10 the alternate form runs STEP 11 (typo matching). (Changed 2026-12-11, AUDIT Gate 4 C8)
 export function textForms(text: string, norm: SafetyNormalizationConfig): readonly string[] {
 	const compiled = compile(norm);
 	const folded = baseFold(text, norm);
 	const finish = (tokens: readonly string[]): string[] => applyRewrites(collapseLetters(joinLetterRuns(tokens, norm)), compiled);
-	return [finish(plainTokens(folded)).join(' '), foldSuffixes(finish(alternateTokens(folded, norm, compiled)), compiled).join(' ')];
+	return [finish(plainTokens(folded)).join(' '), fixTypos(foldSuffixes(finish(alternateTokens(folded, norm, compiled)), compiled), compiled).join(' ')];
 }
 
-// STEP 9: phraseForm returns a phrase's plain form (STEPs 1, 2, 4, 5, 6), memoized per config. Phrases are compared against both text forms. phraseForms returns [plain, alternate]: the alternate phrase form is the plain one run through STEP 10, and each phrase form is compared with the text form of the same index, so a fold applies to text and phrase alike and never costs a match the plain phrase had (a phrase holds no emoji or leetspeak, so STEP 3 changes nothing in it). phraseForm stays the plain form. (Changed 2026-12-10, AUDIT Gate 4 C7)
+// STEP 9: phraseForm returns a phrase's plain form (STEPs 1, 2, 4, 5, 6), memoized per config. Phrases are compared against both text forms. phraseForms returns [plain, alternate]: the alternate phrase form is the plain one run through STEP 10, and each phrase form is compared with the text form of the same index, so a fold applies to text and phrase alike and never costs a match the plain phrase had (a phrase holds no emoji or leetspeak, so STEP 3 changes nothing in it). phraseForm stays the plain form. (Changed 2026-12-10, AUDIT Gate 4 C7) The alternate phrase form runs STEP 11 after STEP 10, as the alternate text form does, so a typo and its key word read alike on both sides. (Changed 2026-12-11, AUDIT Gate 4 C8)
 export function phraseForms(phrase: string, norm: SafetyNormalizationConfig): readonly string[] {
 	const compiled = compile(norm);
 	const known = compiled.phrases.get(phrase);
 	if (known !== undefined) return known;
 	const tokens = applyRewrites(collapseLetters(joinLetterRuns(plainTokens(baseFold(phrase, norm)), norm)), compiled);
-	const forms = [tokens.join(' '), foldSuffixes(tokens, compiled).join(' ')];
+	const forms = [tokens.join(' '), fixTypos(foldSuffixes(tokens, compiled), compiled).join(' ')];
 	compiled.phrases.set(phrase, forms);
 	return forms;
 }
@@ -145,6 +151,28 @@ function foldSuffixes(tokens: readonly string[], compiled: Compiled): string[] {
 		const fold = compiled.keep.has(token) ? undefined : compiled.folds.find(([suffix, min]) => token.endsWith(suffix) && [...token].length >= min);
 		return fold === undefined ? token : token.slice(0, token.length - fold[0].length);
 	});
+}
+
+// STEP 11: Typo matching, alternate forms only (text and phrases alike), after STEP 10: a word that is not itself a key word and not in norm.fuzzyKeepWords reads as the one key word of norm.fuzzyWords (folded by STEPs 1, 2, 5 and 10 when compiled, kept only when at least norm.fuzzyMinLetters long) that it is one typo away from: one letter missing, one added, one changed, or two neighbouring letters swapped. A word one typo from two key words stays as typed. So "myslf" reads "myself" and "suicdal" reads "suicidal", while "kil" and "dye" are left to the rewrites. Nothing is remembered per word, so the memo never grows with user text. (Added 2026-12-11, AUDIT Gate 4 C8)
+function fixTypos(tokens: readonly string[], compiled: Compiled): string[] {
+	if (compiled.fuzzy.length === 0) return [...tokens];
+	return tokens.map((token) => {
+		const near = compiled.fuzzyKeep.has(token) ? [] : compiled.fuzzy.filter((key) => oneTypo([...token], [...key]));
+		return near.length === 1 ? (near[0] ?? token) : token;
+	});
+}
+
+/** True when two different words differ by one letter missing, added or changed, or by two neighbouring letters swapped. */
+function oneTypo(a: readonly string[], b: readonly string[]): boolean {
+	if (a.length < b.length) return oneTypo(b, a);
+	if (a.length - b.length > 1) return false;
+	let i = 0;
+	while (i < b.length && a[i] === b[i]) i += 1;
+	if (a.length > b.length) return a.slice(i + 1).join(String()) === b.slice(i).join(String());
+	if (i === a.length) return false;
+	const tail = (from: number): boolean => a.slice(from).join(String()) === b.slice(from).join(String());
+	const next = i + 1;
+	return tail(next) || (a[i] === b[next] && a[next] === b[i] && tail(next + 1));
 }
 
 function splitWords(value: string): string[] {

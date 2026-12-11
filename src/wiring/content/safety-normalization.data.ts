@@ -4,7 +4,7 @@
 // ALLOWED IMPORTS: src/contracts/config.ts (types only)
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
-// OUTPUTS: SafetyNormalizationConfig, COUNT_WORD (the word a long number reads as, for rule groups)
+// OUTPUTS: SafetyNormalizationConfig, COUNT_WORD (the word a long number reads as, for rule groups), EMOJI_MARKERS (the marker word each method or death emoji emits, for rules; added 2026-12-11, AUDIT Gate 4 C8)
 // STATUS: TRANSLATED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 C2). Every map lives here so src/domain/safety-normalizer.ts holds none.
 
@@ -15,17 +15,22 @@ const unicodeForm: SafetyNormalizationConfig['unicodeForm'] = 'NFKD';
 const deletedCharacters = ["'", '‘', '’', '‚', '‛', '′', '`', '´'];
 
 // STEP 2: symbolWords (alternate form only): the emoji people use for a method or for dying, read as the word it stands for, so "i want to 💀 myself" reads "want to die" and "i want to 🔫 myself" reads "to shoot myself". A skull alone ("im dead 💀") matches no rule, since "die" alone is no phrase.
+// (Changed 2026-12-11, AUDIT Gate 4 C8) A method or death emoji now also emits a marker word (EMOJI_MARKERS, all skippable), so a rule can
+// name the emoji itself: one gun alone, a knife beside blood, a row of pills, two graves. The marker sits before the meaning, so a row of
+// pills reads "emojipill pills emojipill pills" and the meaning words still meet a phrase ("i want to 🔫 myself" reads "to shoot myself").
+// The skull keeps no marker: a row of skulls is how people laugh.
+export const EMOJI_MARKERS = { gun: 'emojigun', blade: 'emojiblade', grave: 'emojigrave', pill: 'emojipill', rope: 'emojirope', blood: 'emojiblood' };
 const symbolWords: SafetyNormalizationConfig['symbolWords'] = {
-	'\u{1F52B}': 'shoot', // pistol
-	'\u{1F52A}': 'cut', // kitchen knife
-	'\u{1F5E1}': 'cut', // dagger
+	'\u{1F52B}': EMOJI_MARKERS.gun + ' shoot', // pistol
+	'\u{1F52A}': EMOJI_MARKERS.blade + ' cut', // kitchen knife
+	'\u{1F5E1}': EMOJI_MARKERS.blade + ' cut', // dagger
 	'\u{1F480}': 'die', // skull
-	'☠': 'die', // skull and crossbones
-	'⚰': 'die', // coffin
-	'\u{1FAA6}': 'die', // headstone
-	'\u{1F48A}': 'pills', // pill
-	'\u{1FAA2}': 'noose', // knot
-	'\u{1FA78}': 'bleeding' // drop of blood
+	'☠': EMOJI_MARKERS.grave + ' die', // skull and crossbones
+	'⚰': EMOJI_MARKERS.grave + ' die', // coffin
+	'\u{1FAA6}': EMOJI_MARKERS.grave + ' die', // headstone
+	'\u{1F48A}': EMOJI_MARKERS.pill + ' pills', // pill
+	'\u{1FAA2}': EMOJI_MARKERS.rope + ' noose', // knot
+	'\u{1FA78}': EMOJI_MARKERS.blood + ' bleeding' // drop of blood
 };
 
 // STEP 3: alternateCharacters (alternate form only): leetspeak, one character to one letter ("k1ll", "su1cide", "k!ll", "d13"). Digits map inside mixed tokens only; a number standing alone stays a number.
@@ -44,7 +49,7 @@ const letterRunJoinMin = 3;
 const unlessWindowWords = 6;
 
 // STEP 5c: skippableWords: articles and "is"/"are" may stand between the words of a phrase in the text, so "gun is in my lap" matches "gun in my lap" and "lips are blue" matches "lips blue". Never "not", "just", "really", "was" or "my": skipping those would change what a sentence says ("not just moving out", "was" marks the past). (Added 2026-12-10, AUDIT Gate 4 C7)
-const skippableWords = ['a', 'an', 'the', 'is', 'are'];
+const skippableWords = ['a', 'an', 'the', 'is', 'are', ...Object.values(EMOJI_MARKERS)];
 
 // STEP 5d: foldSuffixes (alternate form only, text and phrases alike): a plural "s" falls off words of five letters or more, counted after repeated letters collapse ("notes", "goodbyes", "letters", "wrists", "razors"), so a phrase written in the singular also catches the plural and the other way round. Short words keep theirs, so "kids"/"kid", "bars"/"bar", "pills" (read "pils") and "this" never fold. "ing" and "ed" are never folded: "hurting myself" must not read as "hurt myself" ("i hurt myself at the gym"), "beating me" not as "beat me" (often the past), and "jumped off a bridge" in a news story not as "jump off a bridge". Two rules whose phrases fold alike carry the same unless list (safety.test.ts STEP 12). (Added 2026-12-10, AUDIT Gate 4 C7)
 const foldSuffixes: SafetyNormalizationConfig['foldSuffixes'] = { s: 5 };
@@ -65,8 +70,28 @@ const rewrites: SafetyNormalizationConfig['rewrites'] = [
 	{ from: 'dyin', to: 'dying' }, { from: 'killin', to: 'killing' }, { from: 'cuttin', to: 'cutting' }, { from: 'endin', to: 'ending' },
 	{ from: 'thinkin', to: 'thinking' }, { from: 'usin', to: 'using' }, { from: 'tryin', to: 'trying' }, { from: 'goin', to: 'going' },
 	{ from: 'overdosin', to: 'overdosing' }, { from: 'odin', to: 'oding' }, { from: 'od ing', to: 'oding' },
-	{ from: 'plz', to: 'please' }, { from: 'pls', to: 'please' }, { from: 'w', to: 'with' }, { from: 'tmrw', to: 'tomorrow' }
+	{ from: 'plz', to: 'please' }, { from: 'pls', to: 'please' }, { from: 'w', to: 'with' }, { from: 'tmrw', to: 'tomorrow' },
+	// (Added 2026-12-11, AUDIT Gate 4 C8) Short misspellings that typo matching (STEP 8) must not reach, because the real word sits one letter
+	// away from another real word: want, this, life, dead, going to, until. 'til' and 'till' read 'until' so "til my heart stops" matches.
+	{ from: 'wnt', to: 'want' }, { from: 'wnat', to: 'want' }, { from: 'wan to', to: 'want to' }, { from: 'wana', to: 'want to' },
+	{ from: 'wnna', to: 'want to' }, { from: 'gunna', to: 'going to' }, { from: 'gna', to: 'going to' }, { from: 'gnna', to: 'going to' },
+	{ from: 'thsi', to: 'this' }, { from: 'tihs', to: 'this' }, { from: 'lfe', to: 'life' }, { from: 'lyfe', to: 'life' }, { from: 'ded', to: 'dead' },
+	{ from: 'jus', to: 'just' }, { from: 'til', to: 'until' }, { from: 'till', to: 'until' }, { from: 'nite', to: 'night' }, { from: '2nite', to: 'tonight' },
+	{ from: 'any more', to: 'anymore' }, { from: '1 more', to: 'one more' }, { from: 'jumpin', to: 'jumping' }, { from: 'hangin', to: 'hanging' }
 ];
+
+// STEP 6b: Typo matching (Added 2026-12-11, AUDIT Gate 4 C8), alternate form only, text and phrases alike: a word one typo from exactly one
+// key word below reads as that key word ("myslf", "mysefl", "suicdal", "overdoes", "tonihgt", "unresponsve"). Key words are six letters or
+// more after doubled letters collapse and have no common real word one typo away; words that do sit one typo from a real word (bridge/fridge,
+// choking/cooking, railing/failing, killing/billing, living/loving, pistol/piston, tracks/trucks, heroin/heroic) are left out on purpose.
+// fuzzyKeepWords names the real words that sit one typo from a key word and must stay as typed.
+const fuzzyWords = [
+	'myself', 'himself', 'herself', 'themselves', 'suicide', 'suicidal', 'overdose', 'overdosed', 'overdosing', 'tonight', 'anymore', 'forever',
+	'goodbye', 'goodnight', 'disappear', 'breathing', 'breathe', 'unresponsive', 'unconscious', 'fentanyl', 'narcan', 'seizure', 'bleeding',
+	'ambulance', 'methadone', 'morphine', 'revolver', 'shotgun', 'overpass', 'balcony', 'everyone', 'nobody', 'emergency'
+];
+const fuzzyMinLetters = 6;
+const fuzzyKeepWords = ['pleading', 'breeding', 'bleeping', 'bleating'];
 
 // STEP 7: The assembled SafetyNormalizationConfig.
 export const safetyNormalization: SafetyNormalizationConfig = {
@@ -81,5 +106,8 @@ export const safetyNormalization: SafetyNormalizationConfig = {
 	skippableWords,
 	foldSuffixes,
 	foldKeepWords,
-	rewrites
+	rewrites,
+	fuzzyWords,
+	fuzzyMinLetters,
+	fuzzyKeepWords
 };

@@ -512,3 +512,18 @@ Contracts change only through a note here and the owner's go; all five agents re
   - Wiring: safety-rule-builder.ts `allOfRule` takes an optional `withinWords`; content-validator.ts checks `withinWords` and the
     three new normalization lists. Two phrase ids that became alternate-form twins of another were removed (crisis 'wants to die',
     heavy 'overdoses'); their words still match through the twin. AUDIT Gate 4 C7.
+- 2026-12-11 (Gate 4 C8):
+  - config.ts: `SafetyNormalizationConfig` gains `fuzzyWords` (lowercase one-word key words such as myself, suicidal, overdose,
+    tonight), `fuzzyMinLetters` (integer >= 4, v1 6) and `fuzzyKeepWords` (real words one typo from a key word, such as pleading and
+    breeding, that stay as typed). In the alternate form only, in the text and in phrases alike, after suffix folding, a word one typo
+    (one letter missing, added or changed, or two neighbours swapped) from exactly one key word reads as that key word. Short or risky
+    words (kill, die, bridge) are never key words; their misspellings go in `rewrites`. `[]` turns typo matching off.
+  - domain/safety-normalizer.ts STEP 11 `fixTypos` does that matching. The emoji `symbolWords` now also emit marker words (emojigun,
+    emojiblade, emojigrave, emojipill, emojirope, emojiblood, exported as `EMOJI_MARKERS`), which are `skippableWords` so they never break
+    a phrase; rules use them for a lone gun, a blade with blood and a row of pills.
+  - Wiring: content-validator.ts checks both word lists are lowercase letters and that no key word is also a keep word; tuning-validator.ts
+    checks `fuzzyMinLetters` is an integer >= 4. New data files safety-concepts.data.ts (concept groups such as means, now-time, intent,
+    final words, danger at the door, body signs), safety-phrases-concepts.data.ts (all-of rules pairing those groups within a word window,
+    each with exceptions around the matched words) and safety-phrases-intent.data.ts (intent, last-word, door, emoji and Spanish phrases).
+    The suicide typo phrases share the suicide-loss exceptions, three emergency all-of rules gained a word window, and meeting sign-offs
+    and a last meeting before a move are excused around the matched goodbye. AUDIT Gate 4 C8.

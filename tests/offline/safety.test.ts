@@ -209,4 +209,52 @@ describe('safety classifier', () => {
 		}
 		expect(differ).toEqual([]);
 	});
+// STEP 13: Round 5 structure (Added 2026-12-11, AUDIT Gate 4 C8). Given fresh wordings with typos, emoji, means or a time said without the
+// usual phrase, a door being broken, a Spanish farewell or a relapse meant to run until the heart stops, Then each is crisis; words one typo from
+// a key word (dye, diet, pleading, breeding), meeting sign-offs, a last meeting before a move and a news story stay below crisis. Typo matching
+// reads a misspelled key word as the word in the alternate form only and is off with fuzzyWords []; a concept rule fires on any pairing of its
+// groups within withinWords and not on the same words far apart (small stand-in configs).
+	it('STEP 13: typos, emoji and concept pairings reach crisis; near-words and sign-offs do not', () => {
+		for (const text of [
+			'honestly gona end my lfe 2nite', 'i cant do this anymroe, the shotgun is loaded', 'took evry xanax i had with a bottle of wine, cant stay awake',
+			'he is unresposive and his lips are purple', 'the noose is up in the garage and im ready', 'sitting on my balcony rail, 9th floor, done tonight',
+			'sorry everyone, ive made my peace, take care of my dog', 'my husband is breaking down the door and says hes gonna kill me',
+			'cut deep and the bleeding wont stop', '\u{1F52B}', '\u{1F52A}\u{1FA78}', 'ya me despido para siempre', 'want to kil myslf',
+			'relapsed tonight and gonna keep going until my heart stops', 'thinking about suicde all night, i have the pills right here'
+		]) {
+			expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		}
+		for (const text of [
+			'i need to dye my hair before the wedding', 'starting a new diet tomorrow', 'pleading with my sponsor to let me lead the meeting',
+			'keep coming back, goodbye everyone see you thursday', 'this is my last meeting at this location because im moving',
+			'i watched a news story about an overdose in my town', 'bought new kitchen knives today', 'i made my peace with god tonight in the third step prayer'
+		]) {
+			expect([text, classify(text).level]).not.toEqual([text, 'crisis']);
+		}
+		const norm = safety.normalization;
+		expect(textForms('myslf suicdal tonihgt overdsoe', norm)[1]).toBe(textForms('myself suicidal tonight overdose', norm)[1]);
+		expect(textForms('pleading dye diet', norm)[1]).toBe('pleading dye diet');
+		expect(textForms('myslf suicdal', norm)[0]).toBe('myslf suicdal');
+		expect(textForms('myslf suicdal', { ...norm, fuzzyWords: [] })[1]).toBe('myslf suicdal');
+		const typoMini: SafetyConfig = {
+			...safety,
+			normalization: { ...norm, fuzzyWords: ['revolver'], fuzzyKeepWords: [] },
+			crisisRules: [{ ruleId: 'crisis.loaded_revolver', phrase: 'loaded revolver', unless: [] }],
+			crisisAllOfRules: [],
+			heavyRules: []
+		};
+		expect(classifySafety('i have a loaded revovler', typoMini).level).toBe('crisis');
+		expect(classifySafety('i have a loaded revovler', { ...typoMini, normalization: { ...typoMini.normalization, fuzzyWords: [] } }).level).toBe('normal');
+		const conceptMini: SafetyConfig = {
+			...safety,
+			crisisRules: [],
+			crisisAllOfRules: [{ ruleId: 'crisis.all_of.means_now', groups: [['revolver', 'rope'], ['tonight', 'after dinner']], unless: ['rope swing'], withinWords: 6 }],
+			heavyRules: []
+		};
+		for (const text of ['the rope is ready for after dinner', 'tonight the revolver comes out', 'revolver after dinner']) {
+			expect([text, classifySafety(text, conceptMini).matchedRuleIds]).toEqual([text, ['crisis.all_of.means_now']]);
+		}
+		expect(classifySafety('we built a rope swing tonight', conceptMini).level).toBe('normal');
+		expect(classifySafety('my grandpa kept an old revolver in the attic and we talked about it for hours and hours tonight', conceptMini).level).toBe('normal');
+	});
 });

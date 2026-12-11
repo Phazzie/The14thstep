@@ -270,6 +270,8 @@ function checkCrisis(core: Core, need: Need): void {
 //     lowercase letters with an integer value longer than the key, so a word never folds away; every foldKeepWords entry one lowercase
 //     word (letters only); every all-of rule's withinWords,
 //     when present, an integer >= 1
+//   - (Changed 2026-12-11, AUDIT Gate 4 C8) every fuzzyWords and fuzzyKeepWords entry one lowercase word (letters only), and no word is in
+//     both lists (a kept word would silence its own key word); fuzzyMinLetters is checked by tuning-validator.ts
 function checkSafetyAndStyle(core: Core, need: Need): void {
 	const { safety, style } = core;
 	need(safety.crisisRules.length > 0, 'safety.crisis_rules');
@@ -307,6 +309,8 @@ function checkNormalization(norm: SafetyNormalizationConfig, need: Need): void {
 	const okFold = ([suffix, min]: readonly [string, number]): boolean => LOWER_LETTERS.test(suffix) && Number.isInteger(min) && min > suffix.length;
 	need(Object.entries(norm.foldSuffixes).every(okFold), 'safety.normalization.fold_suffixes');
 	need(norm.foldKeepWords.every((word) => LOWER_LETTERS.test(word)), 'safety.normalization.fold_keep_words');
+	need([...norm.fuzzyWords, ...norm.fuzzyKeepWords].every((word) => LOWER_LETTERS.test(word)), 'safety.normalization.fuzzy_words');
+	need(norm.fuzzyWords.every((word) => !norm.fuzzyKeepWords.includes(word)), 'safety.normalization.fuzzy_keep_words');
 }
 
 // STEP 8: Intake options: cleanTimeOptions lists every CleanTimeChoice exactly once and moodOptions every MoodChoice exactly once, each label non-empty.

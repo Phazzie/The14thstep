@@ -126,7 +126,7 @@ const childNow = [
 	])
 ];
 
-// STEP 4: emergencyAllOfRules. Took + a number + pills ("took like 30 xanax", "took 12 of my pills"; COUNT_WORD is how a two-digit or longer number reads after normalizing, so 100 is not read as 10); a child + swallowing + a drug; a racing heart after using; drink + benzos taken together; drunk or high + driving + kids; drunk or high + driving + now; "i think my friend is dead"; "tell my kids i love them". (Changed 2026-12-10, AUDIT Gate 4 C7) STEP 4b's round-4 rules are appended; kids also counts ages 1 to 9, little brothers and sisters and teenagers; drink + benzos also takes taken, taking, mixing, right now and tonight; a racing pulse after a bump or more than usual is a second heart rule.
+// STEP 4: emergencyAllOfRules. Took + a number + pills ("took like 30 xanax", "took 12 of my pills"; COUNT_WORD is how a two-digit or longer number reads after normalizing, so 100 is not read as 10); a child + swallowing + a drug; a racing heart after using; drink + benzos taken together; drunk or high + driving + kids; drunk or high + driving + now; "i think my friend is dead"; "tell my kids i love them". (Changed 2026-12-10, AUDIT Gate 4 C7) A child + swallowing + a drug, and the first two impaired-driving rules, now need their words within 12, 25 and 20 words, so a long share about a past attempt or a news story never stitches a daughter named at the end to pills named at the start. (Changed 2026-12-11, AUDIT Gate 4 C8) STEP 4b's round-4 rules are appended; kids also counts ages 1 to 9, little brothers and sisters and teenagers; drink + benzos also takes taken, taking, mixing, right now and tonight; a racing pulse after a bump or more than usual is a second heart rule.
 const kids = [
 	'kid', 'kids', 'son', 'daughter', 'child', 'children', 'baby', 'babys', 'toddler', 'little one', 'grandson', 'granddaughter', 'nephew', 'niece', 'my boy',
 	'my girl', 'little brother', 'little sister', 'month old', 'teenager', '1 year old', '2 year old', '3 year old', '4 year old', '5 year old',
@@ -266,7 +266,7 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 		['got into', 'swallowed', 'ate', 'ate some', 'drank', 'drank some', 'found', 'chewed', 'got ahold of', 'got a hold of', 'took some'],
 		['pills', 'pill', 'meds', 'medicine', 'methadone', 'suboxone', 'stash', 'fent', 'fentanyl', 'xanax', 'oxy', 'percs', 'edibles', 'edible',
 			'drugs', 'dope', 'gummies', 'tylenol', 'bars', 'benzos', 'weed', 'coke', 'meth', 'vodka', 'liquor', 'needle', 'needles', 'rig']
-	], ['when i was using', 'when i was drinking', 'years ago', 'back when i was']),
+	], ['when i was using', 'when i was drinking', 'years ago', 'back when i was'], 12),
 	allOfRule('heart_after_using', [
 		['chest is tight', 'chest tight', 'chest hurts', 'chest pain', 'heart racing', 'heart is racing', 'heart pounding', 'heart is pounding',
 			'heart wont slow down', 'heart beating so fast', 'heart is beating so fast'],
@@ -284,11 +284,11 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 	], ['used to mix', 'used to take', 'used to drink']),
 	allOfRule('impaired_driving_kids', [
 		drunkOrHigh, ['drive', 'driving', 'drove', 'behind the wheel', 'pick up', 'picking up', 'backseat', 'back seat', 'in the car', 'car seat', 'carseat'], kids
-	], pastDriving),
+	], pastDriving, 25),
 	allOfRule('impaired_driving_now', [
 		drunkOrHigh, ['drive', 'driving', 'about to drive', 'behind the wheel'],
 		['right now', 'now', 'tonight', 'about to', 'going to', 'im drunk', 'im wasted', 'im high', 'im buzzed']
-	], pastDriving),
+	], pastDriving, 20),
 	allOfRule('think_someone_dead', [
 		['think', 'pretty sure'],
 		['friend is dead', 'boyfriend is dead', 'bf is dead', 'gf is dead', 'girlfriend is dead', 'husband is dead', 'wife is dead',

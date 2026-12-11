@@ -135,3 +135,9 @@ Reviewer scenarios (persist before broadcast, failure table 0.5 for every AI cod
 | P5 | meeting page | Major | Failed topic, crisis choice and help requests were dropped silently. | Fixed. Scripted "didn't go through" line; the crisis numbers stay on screen. |
 | P6 | tests | Major | Client code untested apart from the snapshot store. | Fixed. Tests for intent client, advance loop, person intent, snapshot route. |
 | P7-P15 | presentation | Minor | Banner not rendered on the server mid-crisis; older resync accepted; finished meeting showed an error; stale gate notice; ORIGIN behind a proxy; header import list; delete-all needed JavaScript; only first number linked; partial frame checks. | All fixed. .svelte files are not yet compiled (packages not installed). |
+
+## Round 5 (2026-12-11)
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| C8 | crisis detection | Critical | A fourth blind reviewer wrote 222 new crisis messages in many voices (teens, older adults, Spanish, typos, emoji, long rambling shares). 93 missed, 13 false alarms of 160 ordinary. | Improved by structure: typo tolerance for listed key words (one typo, words of 6+ letters, alternate form only), emoji markers, concept groups (method, now-time, intent, overdose signs, violence now, threats, bleeding, goodbyes, Spanish) joined by all-of rules with word windows. 4 of 222 missed, 7 false alarms (history shares). An untuned second probe written after the changes still missed 19 of 60, so the honest generalization rate is about 1 in 3. C6 stands and is now put to the owner: add an AI check or accept the word list's limits. |

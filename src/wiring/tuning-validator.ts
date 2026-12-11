@@ -43,6 +43,8 @@ const MIN_STATEMENT_TIMEOUT_MS = 100;
 const MIN_COOKIE_MAX_AGE_SECONDS = 60;
 const MIN_VERBATIM_RUN_WORDS = 2;
 const MIN_LETTER_RUN_JOIN = 2;
+// The shortest key word that may catch typos (Added 2026-12-11, AUDIT Gate 4 C8): below four letters almost every word sits one typo from another real word.
+const MIN_FUZZY_LETTERS = 4;
 const MAX_TEMPERATURE = 2;
 const MAX_UINT32 = 0xffffffff;
 const UTF8_MAX_BYTES_PER_CHAR = 4;
@@ -93,7 +95,7 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	for (const [key, ms] of Object.entries(pauses.afterRoomLineMs)) {
 		need(has(ROOM_LINE_KEYS, key) && typeof ms === 'number' && isMs(ms), 'pauses.after_room_line.' + key);
 	}
-// STEP 6: Limits: every LimitsConfig value within the range written in config.ts (verbatimRunWords >= 2, maxShareInputChars >= 1, and the rest); style.maxShareChars integer >= 1. Safety normalization numbers too: countMinDigits integer >= 1, letterRunJoinMin integer >= 2 (1 would glue every lone letter to its neighbours). (Changed 2026-12-10, AUDIT Gate 4 C2) unlessWindowWords integer >= 0. (Changed 2026-12-10, AUDIT Gate 4 C3)
+// STEP 6: Limits: every LimitsConfig value within the range written in config.ts (verbatimRunWords >= 2, maxShareInputChars >= 1, and the rest); style.maxShareChars integer >= 1. Safety normalization numbers too: countMinDigits integer >= 1, letterRunJoinMin integer >= 2 (1 would glue every lone letter to its neighbours). (Changed 2026-12-10, AUDIT Gate 4 C2) unlessWindowWords integer >= 0. (Changed 2026-12-10, AUDIT Gate 4 C3) fuzzyMinLetters integer >= 4. (Changed 2026-12-11, AUDIT Gate 4 C8)
 	for (const [name, min] of [
 		['maxNameChars', 1], ['maxMindChars', 0], ['maxShareInputChars', 1], ['contextEntryCount', 0], ['maxNotesPerViewer', 0],
 		['maxNotesInPrompt', 0], ['maxNoteChars', 1], ['verbatimRunWords', MIN_VERBATIM_RUN_WORDS], ['maxNotesPerMeeting', 0]
@@ -103,6 +105,7 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	need(isInt(norm.countMinDigits, 1), 'safety.count_min_digits');
 	need(isInt(norm.letterRunJoinMin, MIN_LETTER_RUN_JOIN), 'safety.letter_run_join_min');
 	need(isInt(norm.unlessWindowWords, 0), 'safety.unless_window_words');
+	need(isInt(norm.fuzzyMinLetters, MIN_FUZZY_LETTERS), 'safety.fuzzy_min_letters');
 // STEP 7: AI calls: aiCalls.perPurpose has every PromptPurpose, each maxOutputTokens integer >= 1 and temperature 0..2.
 	for (const purpose of Object.keys(PURPOSES)) {
 		const call = aiCalls.perPurpose[purpose as PromptPurpose];

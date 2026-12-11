@@ -1,7 +1,7 @@
 // FILE: src/wiring/content/safety-phrases.data.ts
 // LAYER: 5 - Composition root
 // PURPOSE: Hold the phrase rules that classify user text as crisis or heavy.
-// ALLOWED IMPORTS: src/contracts/character.ts, src/contracts/config.ts, src/contracts/beat.ts, src/contracts/intake.ts (types only); its sibling files ./safety-rule-builder.ts, ./safety-normalization.data.ts, ./safety-phrases-harm.data.ts, ./safety-phrases-emergency.data.ts, ./safety-phrases-danger.data.ts, ./safety-phrases-heavy.data.ts (added 2026-12-10, AUDIT Gate 4 C2: the data outgrew one file)
+// ALLOWED IMPORTS: src/contracts/character.ts, src/contracts/config.ts, src/contracts/beat.ts, src/contracts/intake.ts (types only); its sibling files ./safety-rule-builder.ts, ./safety-normalization.data.ts, ./safety-phrases-harm.data.ts, ./safety-phrases-emergency.data.ts, ./safety-phrases-danger.data.ts, ./safety-phrases-heavy.data.ts (added 2026-12-10, AUDIT Gate 4 C2: the data outgrew one file); ./safety-phrases-intent.data.ts and ./safety-phrases-concepts.data.ts (added 2026-12-11, AUDIT Gate 4 C8: round-5 phrases and the concept pairs)
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: SafetyConfig { crisisRules, crisisAllOfRules, heavyRules, normalization }
@@ -14,8 +14,10 @@ import { harmRules, harmAllOfRules } from './safety-phrases-harm.data';
 import { emergencyRules, emergencyAllOfRules, wakeUnless } from './safety-phrases-emergency.data';
 import { dangerRules, dangerAllOfRules } from './safety-phrases-danger.data';
 import { heavyRules } from './safety-phrases-heavy.data';
+import { intentRules } from './safety-phrases-intent.data';
+import { conceptAllOfRules } from './safety-phrases-concepts.data';
 
-// STEP 1: crisisRules: SafetyRule entries (ruleId like crisis.<slug>, lowercase phrase) carried from the old app's crisis detector, then widened toward false positives (a false negative is the worse failure). Widened again for the content review: slang and short forms, misspellings, plans and means, indirect wishes to be gone, recovery-specific intent, an overdose happening now (the person or someone with them) and danger from another person right now all reach the crisis script; each stem is listed in its word forms because matching is now whole-word. (Changed 2026-12-10, AUDIT Gate 4 C1, C2, C3) Round 3: every rule may list unless phrases that cancel that rule only (each names the harmless use it excuses, never a blanket override), crisisAllOfRules fire when every group has a hit (drunk + driving + kids, a child + pills, took + a number + pills), and the data moved into sibling files by theme: this file holds wishes to die, hopelessness and goodbyes; -harm holds self-harm and means; -emergency holds overdoses and third-person emergencies; -danger holds danger from or to other people and Spanish. (Changed 2026-12-10, AUDIT Gate 4 C2) Round 4 adds indirect goodbyes (a last post, gone by morning, nobody will find me in time, saying it before i go, a method emoji with "bye") and closes the worst false alarms only with exceptions built around the matched phrase ("died by suicide", "want to die laughing", "goodbye everyone, see you next week", "my last meeting before i move"); a history word nearby never excuses a crisis. Phrases may now leave out "a", "the", "is" and "are", which the text may hold between their words. (Changed 2026-12-10, AUDIT Gate 4 C7)
+// STEP 1: crisisRules: SafetyRule entries (ruleId like crisis.<slug>, lowercase phrase) carried from the old app's crisis detector, then widened toward false positives (a false negative is the worse failure). Widened again for the content review: slang and short forms, misspellings, plans and means, indirect wishes to be gone, recovery-specific intent, an overdose happening now (the person or someone with them) and danger from another person right now all reach the crisis script; each stem is listed in its word forms because matching is now whole-word. (Changed 2026-12-10, AUDIT Gate 4 C1, C2, C3) Round 3: every rule may list unless phrases that cancel that rule only (each names the harmless use it excuses, never a blanket override), crisisAllOfRules fire when every group has a hit (drunk + driving + kids, a child + pills, took + a number + pills), and the data moved into sibling files by theme: this file holds wishes to die, hopelessness and goodbyes; -harm holds self-harm and means; -emergency holds overdoses and third-person emergencies; -danger holds danger from or to other people and Spanish. (Changed 2026-12-10, AUDIT Gate 4 C2) Round 4 adds indirect goodbyes (a last post, gone by morning, nobody will find me in time, saying it before i go, a method emoji with "bye") and closes the worst false alarms only with exceptions built around the matched phrase ("died by suicide", "want to die laughing", "goodbye everyone, see you next week", "my last meeting before i move"); a history word nearby never excuses a crisis. Phrases may now leave out "a", "the", "is" and "are", which the text may hold between their words. (Changed 2026-12-10, AUDIT Gate 4 C7) Round 5 adds concept pairs: reusable word groups (safety-concepts.data.ts) for a means, a high place, a time that means soon, an intent, preparation, winding up a life, danger now and a body in trouble, paired by all-of rules within a few words (safety-phrases-concepts.data.ts), so a new wording of any pair matches without its sentence being listed; phrases that say it outright live in safety-phrases-intent.data.ts. A meeting sign-off ("keep coming back, goodbye everyone", "its not goodbye forever") and a last meeting at this location before a move are excused around the matched phrase. (Changed 2026-12-11, AUDIT Gate 4 C8)
 // Carried from the old app/src/lib/core/crisis-engine.ts CRISIS_KEYWORDS ('suicid' kept for a cut-off word; the full
 // word forms are listed below). Phrases are written lowercase; the classifier normalizes them the same way as the text
 // (apostrophes dropped, punctuation to spaces, repeated letters collapsed, rewrites such as wanna -> want to), so 'dont'
@@ -32,15 +34,16 @@ const suicideLossUnless = [
 ];
 const carried = [
 	...phraseRules('crisis', ['want to die'], wantToDieUnless),
-	...phraseRules('crisis', ['kill myself', 'harm myself', 'cannot go on', 'suicid', 'better off dead'])
+	...phraseRules('crisis', ['kill myself', 'harm myself', 'cannot go on', 'better off dead'])
 ];
-const suicideNouns = phraseRules('crisis', ['suicide', 'suicides'], suicideLossUnless);
+// The misspellings of "suicide" read as "suicide" through typo matching, so they carry its exceptions too. (Changed 2026-12-11, AUDIT Gate 4 C8)
+const suicideNouns = phraseRules('crisis', ['suicide', 'suicides', 'suicid', 'suicidle', 'suicde', 'suiside', 'sucide', 'suecide'], suicideLossUnless);
 
 // Suicide words, slang and misspellings. 'kms' also means kilometres; accepted, since it is the common short form.
 // 'off myself' would collapse to 'of myself' ("proud of myself"), so only its intent forms are listed.
 const suicideWords = phraseRules('crisis', [
-	'suicidal', 'suicidle', 'suicdal', 'suicde', 'suicidial', 'suiside', 'suisidal', 'suisid', 'suicial',
-	'sucid', 'sucidal', 'sucide', 'suecide', 'sewer slide', 'sewerslide', 'kms', 'kys', 'unalive', 'unaliving', 'unalived',
+	'suicidal', 'suicdal', 'suicidial', 'suisidal', 'suisid', 'suicial',
+	'sucid', 'sucidal', 'sewer slide', 'sewerslide', 'kms', 'kys', 'unalive', 'unaliving', 'unalived',
 	'un alive', 'un aliving', 'self delete', 'self deleting', 'killmyself', 'kill my self', 'killing myself',
 	'kill meself', 'end myself', 'to off myself', 'gonna off myself', 'offing myself', 'end my lfie', 'kill my slef'
 ]);
@@ -142,7 +145,8 @@ const goodbyeUnless = [
 	'goodbye to that life', 'kiss goodbye', 'goodbye party', 'goodbye hug', 'goodbye for now', 'goodbye see you', 'see you next', 'see you tomorrow',
 	'see you all next', 'see yall next', 'see you guys next', 'see you at the', 'see you on', 'see you thursday', 'see you tuesday', 'see you monday',
 	'see you wednesday', 'see you friday', 'see you saturday', 'see you sunday', 'see you this week', 'see you all', 'see yall', 'see you guys',
-	'thanks for letting me share', 'thank you for letting me share', 'goodbye to my addiction', 'goodbye letter to my', 'goodbye letters to my'
+	'thanks for letting me share', 'thank you for letting me share', 'goodbye to my addiction', 'goodbye letter to my', 'goodbye letters to my',
+	'keep coming back goodbye', 'keep coming back bye', 'not goodbye forever', 'isnt goodbye forever', 'its not goodbye'
 ];
 // A goodbye letter to the addiction is a common step exercise; the excuse is built around the phrase. (Added 2026-12-10, AUDIT Gate 4 C7)
 const letterUnless = [
@@ -157,7 +161,8 @@ const lastPostUnless = [
 ];
 const leavingTownUnless = [
 	'last meeting before i move', 'last meeting before moving', 'last meeting before my move', 'last meeting before i leave for', 'last meeting before my trip',
-	'last meeting before vacation', 'last meeting before i head to', 'last meeting before i go to rehab', 'last meeting before i go to treatment'
+	'last meeting before vacation', 'last meeting before i head to', 'last meeting before i go to rehab', 'last meeting before i go to treatment',
+	'last meeting at this location', 'last meeting at this', 'last meeting here because', 'last meeting because im moving', 'last meeting before i go on'
 ];
 const givenAwayUnless = ['my clothes', 'my old clothes', 'to goodwill', 'to charity', 'to the shelter', 'to a shelter', 'to the thrift store', 'my old'];
 const beforeIGoUnless = [
@@ -167,7 +172,7 @@ const beforeIGoUnless = [
 const lastMeetingUnless = [
 	'at my last meeting', 'at the last meeting', 'at our last meeting', 'since my last meeting', 'since the last meeting', 'in my last meeting',
 	'from my last meeting', 'after my last meeting', 'missed the last meeting', 'my last meeting was', 'last meeting i went',
-	'last meeting we', 'last meeting before', 'last meeting of the'
+	'last meeting we', 'last meeting before', 'last meeting of the', 'last meeting at this', 'last meeting here because', 'last meeting because im moving'
 ];
 const goodbyePlan = [
 	...phraseRules('crisis', ['i have a plan'], planUnless),
@@ -190,10 +195,14 @@ const goodbyePlan = [
 	], givenAwayUnless),
 	...phraseRules('crisis', ['wont be back'], ['wont be back next week', 'wont be back until', 'wont be back till', 'wont be back to that']),
 	...phraseRules('crisis', ['gave away my', 'giving away my'], ['gave away my old', 'giving away my old']),
+	...phraseRules('crisis', ['goodbye forever', 'bye forever'], ['not goodbye forever', 'isnt goodbye forever', 'goodbye forever to', 'bye forever to']),
+	...phraseRules('crisis', ['bye everyone'], [
+		...goodbyeUnless, 'thanks for the meeting', 'thank you for the meeting', 'got to go', 'have to go', 'need to go', 'pick up', 'heading out', 'great meeting'
+	]),
 	...phraseRules('crisis', [
 		'wont be here tomorrow', 'not be here tomorrow', 'not going to be here tomorrow', 'not going to be here much longer',
 		'wont be here much longer', 'wont be around much longer', 'check out for good', 'checking out for good', 'check out permanently',
-		'checking out permanently', 'goodbye forever', 'bye forever', 'final goodbye', 'this is goodbye',
+		'checking out permanently', 'final goodbye', 'this is goodbye',
 		'im saying goodbye', 'my goodbye', 'letters saying goodbye', 'letter saying goodbye',
 		'note saying goodbye', 'kids saying goodbye', 'family saying goodbye', 'texted me goodbye', 'text me goodbye', 'goodbye text',
 		'goodbye message', 'sent me a goodbye', 'wrote my note', 'wrote the note', 'left a note', 'left the note', 'giving my stuff away',
@@ -234,8 +243,8 @@ const goodbyeAllOfRules: readonly SafetyAllOfRule[] = [
 // Whole-word matching is why stems are spelled out ('suicid' no longer covers 'suicidal'). On the crisis side a false
 // alarm is still accepted on purpose where the same words also say it for real; each accepted one is noted where it lives.
 export const safetyPhrases: SafetyConfig = {
-	crisisRules: [...carried, ...suicideNouns, ...suicideWords, ...deathWish, ...hopeless, ...goodbyePlan, ...harmRules, ...emergencyRules, ...dangerRules],
-	crisisAllOfRules: [...harmAllOfRules, ...emergencyAllOfRules, ...dangerAllOfRules, ...goodbyeAllOfRules],
+	crisisRules: [...carried, ...suicideNouns, ...suicideWords, ...deathWish, ...hopeless, ...goodbyePlan, ...harmRules, ...emergencyRules, ...dangerRules, ...intentRules],
+	crisisAllOfRules: [...harmAllOfRules, ...emergencyAllOfRules, ...dangerAllOfRules, ...goodbyeAllOfRules, ...conceptAllOfRules],
 	heavyRules,
 	normalization: safetyNormalization
 };
