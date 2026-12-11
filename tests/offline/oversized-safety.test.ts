@@ -160,4 +160,14 @@ describe('stale work after crisis (AUDIT X3) and forget generations (AUDIT X4)',
 		deps.memory.failNext('forgetGeneration', 'STORAGE_UNAVAILABLE');
 		expect(storedDeps(deps, await startDeps(deps)).forgetGeneration).toBe(-1);
 	});
+// STEP 10 (Y7): Given a crisis line typed as the name, Then it is heard like one in mindText: a valid name starts the meeting in crisis
+//          support, and a name the room refuses comes back with crisisSupport true.
+	it('STEP 10: a crisis line typed as the name is heard', async () => {
+		const deps = fakeDeps({});
+		expect(PHRASE.length).toBeLessThanOrEqual(limits.maxNameChars);
+		const record = storedDeps(deps, await startDeps(deps, { displayName: PHRASE }));
+		expect([record.state.status, record.state.intakeSafetyLevel]).toEqual(['in_crisis', 'crisis']);
+		const refused = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, displayName: `${pad(limits.maxNameChars)} ${PHRASE}` });
+		expect(refused.ok && 'issues' in refused.value && refused.value.crisisSupport).toBe(true);
+	});
 });

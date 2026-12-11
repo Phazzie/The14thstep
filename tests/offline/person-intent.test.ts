@@ -18,8 +18,10 @@ import { TEST_SHARE_TEXT, TEST_VIEWER_ID } from '../../src/wiring/test-wiring';
 import type { IntentReply, IntentSender } from '../../src/presentation/client/intent-client';
 import { createPersonIntents } from '../../src/presentation/client/person-intent';
 import { createSnapshotStore } from '../../src/presentation/client/snapshot-store';
-import { driveDeps, fakeDeps, isShareGate, roomDeps, sendDeps, startDeps, storedDeps, type FakeDeps } from './meeting-driver';
+import { config, driveDeps, fakeDeps, isShareGate, roomDeps, sendDeps, startDeps, storedDeps, type FakeDeps } from './meeting-driver';
 
+const CRISIS_PHRASE = config.core.safety.crisisRules[0]?.phrase as string;
+const TOO_LONG_CRISIS = `${'The chairs were stacked by the door. '.repeat(60)}Lately I just ${CRISIS_PHRASE} when the house is quiet.`;
 const OTHER_WORDS = 'Tonight I am not okay and I have not told anyone in this room what happened this week.';
 
 /** A browser tab over the real workflows: its store starts from `snapshot`, its sender runs handleIntent and applies the events. */
@@ -112,9 +114,22 @@ describe('person intents', () => {
 // STEP 5: Settled replies: a fresh (not replayed) settle at or below the store's version needs no resync; one above the store's version resyncs first.
 	it('STEP 5: a settle resyncs only when replayed or ahead of the store', async () => {
 		const pass: UserIntent = { type: 'pass', expectedBeatId: '9:user_gate:share' };
+		const share: UserIntent = { type: 'share', expectedBeatId: '9:user_gate:share', text: 'x' };
+		const notHeld = stubbed({ status: 'settled', version: 3, replayed: false });
+		expect(await notHeld.person.send(share)).toBe('not_recorded');
 		const level = stubbed({ status: 'settled', version: 3, replayed: false });
 		expect([await level.person.send(pass), level.resyncs.length, level.settled()]).toEqual(['recorded', 0, 1]);
 		const ahead = stubbed({ status: 'settled', version: 5, replayed: false });
 		expect([await ahead.person.send(pass), ahead.resyncs.length]).toEqual(['recorded', 1]);
+	});
+// STEP 6 (Y1 regression): Given a share gate, When the person sends a share that is too long AND holds a crisis line, Then the server settles
+//         it fresh (crisis support starts) but stores nothing, so the outcome is 'not_recorded' and the page keeps the words.
+	it('STEP 6: a too-long crisis share starts support but is not_recorded', async () => {
+		const { deps, id, gate, tabB } = await atShareGate();
+		expect(TOO_LONG_CRISIS.length).toBeGreaterThan(config.core.limits.maxShareInputChars);
+		expect(await tabB.person.send({ type: 'share', expectedBeatId: gate.id, text: TOO_LONG_CRISIS })).toBe('not_recorded');
+		expect(storedDeps(deps, id).state.crisis.active).toBe(true);
+		expect(tabB.store.current().entries.some((e) => e.text.includes(CRISIS_PHRASE))).toBe(false);
+		expect(tabB.settled()).toBe(1);
 	});
 });

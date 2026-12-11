@@ -93,3 +93,16 @@ describe('intake validator', () => {
 		expect([logged.includes('Private words'), logged.includes('{name}'), logged.includes('Samantha')]).toEqual([false, false, false]);
 	});
 });
+
+describe('intake line breaks', () => {
+// STEP 10 (Y5): Given mind text whose browser line breaks (CRLF) would push it over maxMindChars only if each counted twice, Then it is
+//          accepted and stored with LF line breaks, matching the page's counter.
+	it('STEP 10: a CRLF line break counts as one character', () => {
+		const lines = Math.floor(limits.maxMindChars / 2) - 1;
+		const posted = 'a\r\n'.repeat(lines) + 'a';
+		expect(posted.length).toBeGreaterThan(limits.maxMindChars);
+		const result = validate({ mindText: posted });
+		expect(result.ok && result.intake.mindText).toBe('a\n'.repeat(lines) + 'a');
+	});
+});
+

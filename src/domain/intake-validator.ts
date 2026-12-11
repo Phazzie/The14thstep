@@ -14,6 +14,8 @@ import type { IntakeOptionsConfig, LimitsConfig, RoomCopyConfig } from '../contr
 
 // U+0000 or a lone UTF-16 surrogate (General_Category Cs matches only unpaired halves in a /u pattern): Postgres stores neither.
 const UNSTORABLE = /[\u0000\p{Cs}]/u;
+// A browser posts every textarea line break as CRLF; the page's counter counts it as one character, so the server does too. (AUDIT Y5)
+const LINE_BREAK = /\r\n?/gu;
 
 export function validateIntake(
 	form: RawIntakeForm,
@@ -37,6 +39,8 @@ export function validateIntake(
 	if (mood === null) issues.push({ field: 'mood', code: 'NOT_AN_OPTION' });
 // STEP 6: mindText is optional: undefined or null -> ''. Any other non-string -> NOT_AN_OPTION. Trim. If longer than limits.maxMindChars -> TOO_LONG. '' is valid and means the person chose not to say.
 //         mindText holding U+0000 or a lone surrogate -> INVALID_CHARACTERS (checked after TOO_LONG), for the same reason as STEP 3. (Changed 2026-12-10, AUDIT Gate 4 G1)
+//         Before trimming, every line break (CRLF or a lone CR) becomes LF, so the length matches the page's counter and the stored text
+//         matches what the person saw. (Changed 2026-12-11, AUDIT Y5)
 	const mindText = readMindText(form.mindText, limits, issues);
 // STEP 7: listeningOnly: true only when the value is exactly 'on' or the boolean true; anything else (undefined, '', 'off') is false. Never an issue.
 	const listeningOnly = form.listeningOnly === 'on' || form.listeningOnly === true;
@@ -74,7 +78,7 @@ function matchOption<T extends string>(raw: unknown, choices: readonly { value: 
 function readMindText(raw: unknown, limits: LimitsConfig, issues: IntakeIssue[]): string | null {
 	if (raw === undefined || raw === null) return String(); // '' (the person chose not to say), written without a string literal.
 	if (typeof raw !== 'string') return addIssue(issues, 'mindText', 'NOT_AN_OPTION');
-	const text = raw.trim();
+	const text = raw.replace(LINE_BREAK, '\n').trim();
 	if (text.length > limits.maxMindChars) return addIssue(issues, 'mindText', 'TOO_LONG');
 	if (UNSTORABLE.test(text)) return addIssue(issues, 'mindText', 'INVALID_CHARACTERS');
 	return text;

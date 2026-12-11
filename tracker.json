@@ -1,10 +1,10 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-11T02:35:46Z",
+ "generatedAt": "2026-12-11T03:00:16Z",
  "totals": {
   "application": {
    "files": 21,
-   "executableLines": 1436,
+   "executableLines": 1442,
    "typeLines": 252
   },
   "contracts": {
@@ -14,8 +14,8 @@
   },
   "domain": {
    "files": 30,
-   "executableLines": 1148,
-   "typeLines": 128
+   "executableLines": 1158,
+   "typeLines": 129
   },
   "fakes": {
    "files": 14,
@@ -34,7 +34,7 @@
   },
   "tests-offline": {
    "files": 17,
-   "executableLines": 2118,
+   "executableLines": 2130,
    "typeLines": 62
   },
   "tests-parity": {
@@ -249,7 +249,7 @@
    "path": "src/application/start-meeting.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 58,
+   "executableLines": 64,
    "typeLines": 13,
    "stepComments": 11,
    "purpose": "Create a meeting from a validated setup form."
@@ -639,7 +639,7 @@
    "path": "src/domain/intake-validator.ts",
    "layer": "domain",
    "status": "audited",
-   "executableLines": 45,
+   "executableLines": 46,
    "typeLines": 2,
    "stepComments": 10,
    "purpose": "Turn an untrusted setup form into a stored UserIntake or a list of field issues."
@@ -759,8 +759,8 @@
    "path": "src/domain/safety-classifier.ts",
    "layer": "domain",
    "status": "audited",
-   "executableLines": 96,
-   "typeLines": 13,
+   "executableLines": 105,
+   "typeLines": 14,
    "stepComments": 7,
    "purpose": "Classify user text as normal, heavy or crisis by configured phrase rules."
   },
@@ -1869,9 +1869,9 @@
    "path": "tests/offline/person-intent.test.ts",
    "layer": "tests-offline",
    "status": "skeleton",
-   "executableLines": 77,
+   "executableLines": 89,
    "typeLines": 4,
-   "stepComments": 5,
+   "stepComments": 6,
    "purpose": "Prove a share the server answered as a replay of another answer is never cleared as sent."
   },
   {

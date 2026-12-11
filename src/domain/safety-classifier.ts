@@ -19,7 +19,8 @@ export function classifySafety(text: string, safety: SafetyConfig): SafetyAssess
 	const skippable = safety.normalization.skippableWords;
 	const forms: readonly Form[] = textForms(text, safety.normalization).map((form, index) => {
 		const words = form.length === 0 ? [] : form.split(' ');
-		return { index, words, skip: new Set(skippable.map((word) => phraseForms(word, safety.normalization)[index] ?? word)), at: positionsOf(words), memo: new Map(), live: new Map() };
+		const skip = new Set(skippable.map((word) => phraseForms(word, safety.normalization)[index] ?? word));
+		return { index, words, skip, at: positionsOf(words), nextKept: nextKeptOf(words, skip), memo: new Map(), live: new Map() };
 	});
 // STEP 2: Match every crisisRules phrase by substring. Collect matching ruleIds in config order. The substring must be whole words: ' ' + normalized text + ' ' contains ' ' + normalized phrase + ' ', so a word edge (start, end or space) sits on both sides and a phrase never fires inside a longer word ("want to die" no longer hits "want to diet", "end my life" no longer hits "spend my life", "jail" no longer hits "jailbreak", "got high" no longer hits "got higher"). A phrase that needs a stem must list each word form (suicide, suicidal, ...). (Changed 2026-12-10, AUDIT Gate 4 C1) A rule whose unless phrases include one present in either form does not fire (the exception cancels that rule only, never another). Then match crisisAllOfRules: one fires when, in one form, every group has at least one phrase present, unless one of its own unless phrases is present; its id follows the phrase-rule ids. (Changed 2026-12-10, AUDIT Gate 4 C2) An unless phrase no longer cancels a rule wherever it appears: it excuses only the matched occurrence it covers (when it is built around the matched phrase, e.g. 'dont want to die like' around 'want to die') or sits within normalization.unlessWindowWords words of (any other unless phrase, e.g. 'when i was drinking' near 'hurt my son'). A rule fires when any occurrence is left unexcused; an all-of rule fires when every group still has an unexcused hit. So 'i want to die tonight, i dont want to die like my dad' stays crisis. (Changed 2026-12-10, AUDIT Gate 4 C3) A phrase also matches when skippable words (normalization.skippableWords: a, the, is, are) stand between its words in the text, never with one of its own words missing; and an all-of rule with withinWords fires only when one unexcused hit from every group fits inside one stretch of that many words. (Changed 2026-12-10, AUDIT Gate 4 C7)
 	const crisisIds = [...matchPhraseRules(forms, safety.crisisRules, safety.normalization), ...matchAllOfRules(forms, safety.crisisAllOfRules, safety.normalization)];
@@ -38,6 +39,7 @@ interface Form {
 	words: readonly string[];
 	skip: ReadonlySet<string>;
 	at: ReadonlyMap<string, readonly number[]>;
+	nextKept: readonly number[];
 	memo: Map<string, Occurrences>;
 	live: Map<readonly string[], Map<string, readonly Hit[]>>;
 }
@@ -60,6 +62,13 @@ function positionsOf(words: readonly string[]): ReadonlyMap<string, readonly num
 		else list.push(i);
 	});
 	return at;
+}
+
+/** For each position i (and words.length), the first position at or after i whose word is not skippable; words.length when none. */
+function nextKeptOf(words: readonly string[], skip: ReadonlySet<string>): readonly number[] {
+	const next: number[] = [words.length];
+	for (let i = words.length - 1; i >= 0; i -= 1) next.push(skip.has(words[i] ?? String()) ? (next[next.length - 1] ?? words.length) : i);
+	return next.reverse();
 }
 
 /** The phrase's form for this text form; '' when it normalizes to nothing. */
@@ -88,16 +97,27 @@ function occurrences(form: Form, phrase: string, norm: SafetyNormalizationConfig
 	return found;
 }
 
-/** The end of a match of the target words starting at word `start`, or -1. Between two target words, skippable text words are passed over. */
+/** The end of a match of the target words starting at word `start`, or -1. Between two target words, skippable text words are passed over.
+ *  The next target word is the first word at or after `at` that equals it, provided only skippable words stand before it: the first kept
+ *  (not skippable) word, or, for a skippable target word, its first position before that kept word. Each step is a lookup or a binary
+ *  search, so a long run of skippable words costs nothing per start. (Changed 2026-12-11, AUDIT Y2: the old loop walked the whole run from
+ *  every start, so "the" repeated 4,000 times took about a second.) */
 function matchFrom(form: Form, target: readonly string[], start: number): number {
 	if (form.words[start] !== target[0]) return -1;
 	let at = start + 1;
 	for (const word of target.slice(1)) {
-		while (at < form.words.length && form.words[at] !== word && form.skip.has(form.words[at] ?? String())) at += 1;
-		if (form.words[at] !== word) return -1;
-		at += 1;
+		const kept = form.nextKept[at] ?? form.words.length;
+		const found = form.skip.has(word) ? firstAtLeast(form.at.get(word) ?? [], at) : kept;
+		if (found > kept || form.words[found] !== word) return -1;
+		at = found + 1;
 	}
 	return at;
+}
+
+/** The first element >= limit in an ascending list, or Infinity. */
+function firstAtLeast(values: readonly number[], limit: number): number {
+	const k = lastAtMost(values, limit - 1) + 1;
+	return values[k] ?? Number.POSITIVE_INFINITY;
 }
 
 /** The index of the last element <= limit in an ascending list, or -1. */

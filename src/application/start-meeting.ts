@@ -44,7 +44,12 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 //             starts in crisis support exactly as a crisis intake does (meeting-factory at version 0) with mindText '' (the refused text is never stored);
 //           - otherwise -> 'intake_rejected' as before, plus 'crisis_entered' { source: 'intake', ruleCount, ruleIds } with meetingId null when the
 //             level is 'crisis', and return ok({ issues, crisisSupport: level is 'crisis' }) so the setup page shows the crisis resources.
-	const assessment: SafetyAssessment = classifyAnyLength(typeof form.mindText === 'string' ? form.mindText.trim() : String(), deps.safety, deps.limits);
+//         (Changed 2026-12-11, AUDIT Y7) The trimmed raw displayName is classified the same way, and the louder of the two assessments is
+//         used (crisis over heavy over normal), so a crisis line typed as a name is heard too.
+	const assessment: SafetyAssessment = louder(
+		classifyAnyLength(typeof form.mindText === 'string' ? form.mindText.trim() : String(), deps.safety, deps.limits),
+		classifyAnyLength(typeof form.displayName === 'string' ? form.displayName.trim() : String(), deps.safety, deps.limits)
+	);
 	const crisis = assessment.level === 'crisis';
 	let validated = validateIntake(form, deps.limits, deps.intakeOptions, deps.roomCopy);
 	if (!validated.ok && crisis && validated.issues.every((issue) => issue.field === 'mindText')) {
@@ -108,6 +113,13 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 }
 
 /** STEP 10's 'crisis_entered' { source: 'intake', ruleCount, ruleIds joined with ',' }; meetingId null when no meeting could start (STEP 2). */
+/** The louder of two assessments: crisis over heavy over normal; the first wins a tie. */
+function louder(first: SafetyAssessment, second: SafetyAssessment): SafetyAssessment {
+	if (first.level === 'crisis' || second.level === 'normal') return first;
+	if (second.level === 'crisis' || first.level === 'normal') return second;
+	return first;
+}
+
 function crisisEntered(at: TelemetryEvent['at'], meetingId: TelemetryEvent['meetingId'], assessment: SafetyAssessment): TelemetryEvent {
 	const ruleIds = assessment.matchedRuleIds;
 	return { name: 'crisis_entered', at, meetingId, fields: { source: 'intake', ruleCount: ruleIds.length, ruleIds: ruleIds.join() } };

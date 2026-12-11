@@ -172,3 +172,16 @@ No Critical findings. Fixes verified with the reviewer's own scenarios and new t
 | X7 | submit-user-share | Minor | Lost crisis share logged the wrong source. | Fixed. |
 | X8 | hooks.server | Minor | The "unavailable" page after a failed boot showed no crisis numbers. | Fixed. Numbers come straight from crisis-script data. |
 | X9 | tests (shim) | Note | One full-suite run hung in snapshot-store.test.ts; three single runs and a full rerun passed. Recheck under real Vitest after install. | Open. |
+
+## Whole-app hostile review, round 3 (2026-12-11)
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| Y1 | presentation/client/person-intent | Major | A crisis share that is never stored (too long, or it lost its gate to another tab) still came back as recorded, so the page cleared the person's words. | Fixed. Every settled share counts as recorded only when the room holds its words; otherwise the words stay in the box with a neutral line. Regression test fails on the old code. |
+| Y2 | safety-classifier | Major | Phrases starting with a skippable word rescanned the whole run of skippable words from every start: "the " x4000 took about 0.7 to 1 s, reachable by anyone through the setup form since X1. | Fixed. Each form precomputes the next kept word; a skippable target word is found by binary search. Same input now about 80 ms; 11,000 fuzzed texts give identical results to the previous classifier. |
+| Y3 | intent route, safety-scan | Minor | A share over the 16,384-byte body cap gets a 413 without a crisis check; a mindText over about 18,200 chars is read head and tail only. | Open. Only text far over every limit; the page's counter stops well before. |
+| Y4 | safety-scan | Minor | Window overlap counts characters, so a phrase padded with 200+ spaces across a seam can be missed. | Open. Only affects text already refused as too long. |
+| Y5 | intake-validator | Minor | Browser line breaks (CRLF) counted twice on the server, once on the page. | Fixed. Line breaks become LF before trimming. Test added. |
+| Y6 | tuning-validator | Minor | The lease budget does not count the X3 reload's database time. | Open. Cost only: the commit still refuses a worker whose lease lapsed. |
+| Y7 | start-meeting | Minor | A crisis line typed as the name was never checked. | Fixed. The name is classified too; the louder result is used. Test added. |
+| Y8 | contracts/config, migrate | Minor | Config comment said 6 scan windows (data says 10); a pre-ledger database with 0003 applied by hand fails with a bare error code. | Comment fixed. The migrate case stays open (hand-applied migrations only). |

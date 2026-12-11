@@ -167,7 +167,7 @@ export interface LimitsConfig {
 	// share or intake answer that is then refused as too long still starts crisis support. These bound the work: src/domain/safety-scan.ts.
 	safetyScanWindowChars: number; // Integer >= max(maxShareInputChars, maxMindChars), so every accepted text is classified whole. Longer text is read in windows of this many characters. v1 2000.
 	safetyScanOverlapChars: number; // Integer >= 0 and < safetyScanWindowChars. Neighbouring windows share this many characters, so a phrase or word window shorter than this is whole in one window. v1 200.
-	safetyScanMaxWindows: number; // Integer >= 2. More windows needed -> only the first max - floor(max / 2) and the last floor(max / 2) are read (head and tail). v1 6 (Changed 2026-12-11, AUDIT X2: 8 windows of worst-case text took about 175 ms; 6 stay under 150 ms).
+	safetyScanMaxWindows: number; // Integer >= 2. More windows needed -> only the first max - floor(max / 2) and the last floor(max / 2) are read (head and tail). v1 10 (Changed 2026-12-11, AUDIT X2, then Y8: raised from 6 to 10 so a whole 16,384-byte intent body is read; the Y2 fix keeps 10 windows of worst-case text near 150 ms).
 }
 
 /**

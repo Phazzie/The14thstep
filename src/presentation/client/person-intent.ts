@@ -5,8 +5,8 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 // INPUTS: store (the page's snapshot store: current, resync), sender (the page's IntentSender), onSettled () => void (the page restarts the advance loop there)
 // OUTPUTS: createPersonIntents(store, sender, onSettled): { send(intent): Promise<PersonOutcome> }, where PersonOutcome is
-//          'recorded' (the room holds the person's act), 'not_recorded' (a share the server answered as a replay of a DIFFERENT answer, so
-//          its words were never stored or safety-checked), 'text_invalid' (SHARE_TEXT_INVALID) or 'not_sent' (any other failure, a refusal or a lost reply)
+//          'recorded' (the room holds the person's act), 'not_recorded' (a settled share whose words the room does not hold: a replay of a
+//          DIFFERENT answer, or a crisis share that started support without being stored), 'text_invalid' (SHARE_TEXT_INVALID) or 'not_sent' (any other failure, a refusal or a lost reply)
 // STATUS: TRANSLATED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 P1, P2, P5). A second tab or a stale composer can send a share with an expectedBeatId the other tab
 //       already answered; the server replays the stored outcome (replayed: true) and runs nothing. The page must not clear that text as sent.
@@ -47,8 +47,10 @@ export function createPersonIntents(store: IntentStore, sender: IntentSender, on
 // STEP 5: A settled share that was replayed counts as recorded only when the room (after the STEP 2 resync) holds a user_share entry with
 //         exactly these words, normalized the way the server stores them (line endings to '\n', ends trimmed). That is a double submit or a
 //         lost reply of the same share. Otherwise the gate was answered by something else, the words were never stored or checked, and the
-//         outcome is 'not_recorded'. A failed resync also ends here as 'not_recorded', the safe side.
-		if (intent.type === 'share' && reply.replayed && !holdsShare(store.current(), intent.text)) return 'not_recorded';
+//         outcome is 'not_recorded'. A failed resync also ends here as 'not_recorded', the safe side. (Changed 2026-12-11, AUDIT Y1: the
+//         check now covers EVERY settled share, replayed or not. A crisis share that was too long, or that lost its gate to another tab,
+//         settles fresh but is never stored; it must not be cleared as recorded either.)
+		if (intent.type === 'share' && !holdsShare(store.current(), intent.text)) return 'not_recorded';
 // STEP 6: Every other settled reply -> 'recorded'.
 		return 'recorded';
 	}
