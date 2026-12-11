@@ -195,3 +195,16 @@ No Critical findings. Fixes verified with the reviewer's own scenarios and new t
 | Z3 | person-intent | Minor | A share that was stored but whose reply was lost came back 'not_sent', so the same words waited in the box to be sent twice. | Fixed. After the resync, a new entry with the words means 'recorded'. Test added. |
 | Z4 | person-intent | Minor | Any earlier entry with the same words counted as recorded. | Fixed. Only a new entry counts (counted before the send). Test added. |
 | Z5 | meeting page | Minor | Held words were shown below the room during crisis support and after the meeting finished, with a "moved on" reason and a pointer to a hidden button. | Fixed. Hidden while crisis support has been shown or the meeting is finished; neutral wording. |
+
+## Whole-app hostile review, round 5 (2026-12-11): no Critical or Major findings
+
+This round ends the review cycle required by DONE.md item 5 for the code that can be checked without installing packages. It must be repeated once the app builds and runs (DONE items 2 to 4).
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| V1 | start-meeting | Minor | Crisis words in mindText beside a blank or refused name sent the person back to fix the name. | Fixed. Refused name or mindText fields are dropped (withheld name, mindText '') and the meeting starts in crisis support. Test added. |
+| V2 | person-intent, snapshot-store | Minor | A stored share whose reply was lost AND whose resync failed or joined an older one is still 'not_sent', so its words wait in the box. | Open. Needs two failures in a row; the person can clear the box. |
+| V3 | start-meeting | Minor | The name was classified at full body length (406 ms for a 500,000-character name). | Fixed. Only the first window of a name is classified. |
+| V4 | withheld name, memory-note-filter | Minor | The swap to "Friend" is never explained, and notes containing the word "friend" are filtered out for that meeting. | Open for the owner's wording of the withheld name. |
+| V5 | meeting page | Minor | A recorded share cleared words typed after pressing Share. | Fixed. The box clears only when it still holds the sent text. |
+| V6 | BLUEPRINT 7.4, intake-validator | Minor | Contract log and a STEP comment were out of date. | Fixed. |

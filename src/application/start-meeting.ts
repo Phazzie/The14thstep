@@ -49,7 +49,12 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 //         (Changed 2026-12-11, AUDIT Z1) A name that classifies heavy or crisis is never used: it is replaced by deps.roomCopy.withheldName
 //         before validation, so those words never reach the transcript, scripted lines or prompts (BLUEPRINT: non-normal intake text never
 //         enters a prompt), and a refused crisis name (too long, braces) still starts the meeting in crisis support like a refused mindText.
-	const nameAssessment = classifyAnyLength(typeof form.displayName === 'string' ? form.displayName.trim() : String(), deps.safety, deps.limits);
+//         (Changed 2026-12-11, AUDIT V3) Only the first safetyScanWindowChars characters of the name are classified: a name is refused far
+//         below that, so a huge name costs one window of work, not ten.
+//         (Changed 2026-12-11, AUDIT V1) When the level is crisis and every issue is on the name or mindText, the refused fields are dropped
+//         (name -> withheldName, mindText -> '') so the meeting starts in crisis support; a person in crisis is never sent back to fix a name.
+	const typedName = typeof form.displayName === 'string' ? form.displayName.trim().slice(0, deps.limits.safetyScanWindowChars) : String();
+	const nameAssessment = classifyAnyLength(typedName, deps.safety, deps.limits);
 	const assessment: SafetyAssessment = louder(
 		classifyAnyLength(typeof form.mindText === 'string' ? form.mindText.trim() : String(), deps.safety, deps.limits),
 		nameAssessment
@@ -57,8 +62,10 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 	const crisis = assessment.level === 'crisis';
 	const named: RawIntakeForm = nameAssessment.level === 'normal' ? form : { ...form, displayName: deps.roomCopy.withheldName };
 	let validated = validateIntake(named, deps.limits, deps.intakeOptions, deps.roomCopy);
-	if (!validated.ok && crisis && validated.issues.every((issue) => issue.field === 'mindText')) {
-		validated = validateIntake({ ...named, mindText: undefined }, deps.limits, deps.intakeOptions, deps.roomCopy);
+	if (!validated.ok && crisis && validated.issues.every((issue) => issue.field === 'mindText' || issue.field === 'displayName')) {
+		const refused = new Set(validated.issues.map((issue) => issue.field));
+		const kept: RawIntakeForm = refused.has('displayName') ? { ...named, displayName: deps.roomCopy.withheldName } : named;
+		validated = validateIntake(refused.has('mindText') ? { ...kept, mindText: undefined } : kept, deps.limits, deps.intakeOptions, deps.roomCopy);
 	}
 	if (!validated.ok) {
 		const issueCodes = validated.issues.map((issue) => issue.code).join();

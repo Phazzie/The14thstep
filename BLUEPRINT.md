@@ -584,3 +584,13 @@ Contracts change only through a note here and the owner's go; all five agents re
     database whose tables predate the ledger (X5); a missing schema no longer halts boot: it is logged, rechecked after a 5xx at most once
     per schemaRecheckMs, and APP_MODE=development skips the probe, so `boot_completed.schema` is 'ready', 'missing', 'unknown' or
     'skipped' (X6); the 503 page of a failed boot lists the crisis resources from crisis-script.data.ts (hooks.server.ts imports it).
+- 2026-12-11 (Gate 4 whole-app reviews 3 to 5):
+  - config.ts: `RoomCopyConfig.withheldName` (v1 'Friend', owner to confirm): the name the room uses when the typed name classifies heavy
+    or crisis, or when a crisis intake's name is refused. content-validator.ts checks it is non-empty, trimmed, at most maxNameChars, has no
+    token delimiter and classifies normal; for that check it now imports domain/safety-classifier.ts. `LimitsConfig.safetyScanMaxWindows`
+    is 10 in v1 (was 6). AUDIT Y8, Z1.
+  - Behaviour only: skippable-word matching uses a precomputed next-kept-word index, identical results (Y2); the intake classifies the
+    name as well as mindText (first window only) and uses the louder result (Y7, V3); CRLF counts as one character in mindText (Y5); a
+    crisis intake whose only refused fields are the name or mindText starts in crisis support (V1); person-intent counts a share as
+    recorded only when a NEW entry holds its words, also after a lost reply (Y1, Z3, Z4); held words are hidden during crisis support and
+    after the meeting (Z5); a recorded share clears the box only if it still holds the sent text (V5).

@@ -89,6 +89,7 @@ function addIssue(issues: IntakeIssue[], field: IntakeIssue['field'], code: Inta
 	return null;
 }
 // STEP 9: Safety classification of mindText is NOT done here; start-meeting.ts calls safety-classifier.ts on the accepted intake and passes the level to meeting-factory.ts. This file only checks shape.
+//         (Changed 2026-12-11, AUDIT V6) start-meeting.ts now classifies the RAW mindText and name through safety-scan.ts BEFORE this validator runs (AUDIT X1, Y7, Z1), so refused text is heard too.
 // Classification happens in start-meeting.ts through safety-classifier.ts.
 // STEP 10: Privacy: the function never logs or echoes field values; IntakeIssue carries only the field name and code.
 // No field value is logged or copied into an issue.

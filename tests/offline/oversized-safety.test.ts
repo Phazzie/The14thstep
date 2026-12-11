@@ -66,12 +66,12 @@ describe('crisis in refused intake answers', () => {
 		expect(record.state.crisis).toMatchObject({ active: true, trigger: { source: 'intake' } });
 		expect(JSON.stringify(deps.telemetry.events()).includes(PHRASE)).toBe(false);
 	});
-// STEP 5: Given crisis words in mindText and a name the room refuses, Then no meeting starts, the issues come back with crisisSupport true,
+// STEP 5: Given crisis words in mindText and another answer the room refuses (a mood outside the options; a refused name is STEP 11), Then no meeting starts, the issues come back with crisisSupport true,
 //         and crisis_entered is recorded with meetingId null and rule ids only.
 	it('STEP 5: crisis words beside another refused answer ask the page to show support', async () => {
 		const deps = fakeDeps({});
-		const result = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, displayName: '', mindText: LONG_MIND });
-		expect(result).toEqual({ ok: true, value: { issues: [{ field: 'displayName', code: 'REQUIRED' }, { field: 'mindText', code: 'TOO_LONG' }], crisisSupport: true } });
+		const result = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, mood: 'not-a-mood', mindText: LONG_MIND });
+		expect(result).toEqual({ ok: true, value: { issues: [{ field: 'mood', code: 'NOT_AN_OPTION' }, { field: 'mindText', code: 'TOO_LONG' }], crisisSupport: true } });
 		const events = entered(deps);
 		expect(events.map((e) => [e.meetingId, e.fields.source])).toEqual([[null, 'intake']]);
 		expect(events[0]?.fields.ruleCount).toBeGreaterThan(0);
@@ -173,4 +173,12 @@ describe('stale work after crisis (AUDIT X3) and forget generations (AUDIT X4)',
 		const long = storedDeps(deps, await startDeps(deps, { displayName: `${pad(limits.maxNameChars)} ${PHRASE}` }));
 		expect([long.state.status, long.intake.displayName]).toEqual(['in_crisis', config.core.roomCopy.withheldName]);
 	});
+// STEP 11 (V1): Given crisis words in mindText and a name the room refuses (blank, the likeliest case), Then the meeting starts in crisis
+//          support under roomCopy.withheldName; nobody in crisis is sent back to fix a name.
+	it('STEP 11: a crisis intake with a refused name starts in crisis under the withheld name', async () => {
+		const deps = fakeDeps({});
+		const record = storedDeps(deps, await startDeps(deps, { displayName: '', mindText: CRISIS_LINE }));
+		expect([record.state.status, record.intake.displayName, record.intake.mindText]).toEqual(['in_crisis', config.core.roomCopy.withheldName, CRISIS_LINE]);
+	});
 });
+
