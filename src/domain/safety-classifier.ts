@@ -15,14 +15,12 @@ import { phraseForms, textForms } from './safety-normalizer';
 
 export function classifySafety(text: string, safety: SafetyConfig): SafetyAssessment {
 
-// STEP 1: Normalize for matching only: lowercase, fold curly quotes and apostrophes to straight ones, then delete every apostrophe (so "don't" and "dont" match alike), turn every other character that is not a letter or digit into a space (so "kill-myself" and "die..." match), collapse every run of whitespace to one space, trim. Phrases get the same normalizing. The stored text is never changed. (Changed 2026-12-10, AUDIT Gate 3 D1: punctuation used to dodge crisis detection.) Last, collapse every run of the same character to one character, so "killll myselfff", "kil myself" and "diiie" match "kill myself" and "die"; phrases get this identical normalizing, so a phrase written "kill myself" is compared as "kil myself" on both sides. (Changed 2026-12-10, AUDIT Gate 4 C1) The normalizing now lives in safety-normalizer.ts and is driven by safety.normalization: Unicode folding with combining marks stripped, data-driven deleted characters, whole-word rewrites (2 -> to, u -> you, ion -> i dont, do not -> dont, gonna -> going to), runs of single letters joined ("d i e"), letter runs collapsed (digits kept, so 100 stays 100), and a second, alternate form of the text with emoji read as words, leetspeak decoded and long numbers read as one count word. A phrase or group is present when it is present in either form; phrases are normalized once into the plain form. (Changed 2026-12-10, AUDIT Gate 4 C2) Each text form is now compared with the phrase form of the same index (the alternate phrase form folds suffixes as the alternate text form does), and the words of each form are split once here, with the configured skippable words beside them. (Changed 2026-12-10, AUDIT Gate 4 C7)
+// STEP 1: Normalize for matching only: lowercase, fold curly quotes and apostrophes to straight ones, then delete every apostrophe (so "don't" and "dont" match alike), turn every other character that is not a letter or digit into a space (so "kill-myself" and "die..." match), collapse every run of whitespace to one space, trim. Phrases get the same normalizing. The stored text is never changed. (Changed 2026-12-10, AUDIT Gate 3 D1: punctuation used to dodge crisis detection.) Last, collapse every run of the same character to one character, so "killll myselfff", "kil myself" and "diiie" match "kill myself" and "die"; phrases get this identical normalizing, so a phrase written "kill myself" is compared as "kil myself" on both sides. (Changed 2026-12-10, AUDIT Gate 4 C1) The normalizing now lives in safety-normalizer.ts and is driven by safety.normalization: Unicode folding with combining marks stripped, data-driven deleted characters, whole-word rewrites (2 -> to, u -> you, ion -> i dont, do not -> dont, gonna -> going to), runs of single letters joined ("d i e"), letter runs collapsed (digits kept, so 100 stays 100), and a second, alternate form of the text with emoji read as words, leetspeak decoded and long numbers read as one count word. A phrase or group is present when it is present in either form; phrases are normalized once into the plain form. (Changed 2026-12-10, AUDIT Gate 4 C2) Each text form is now compared with the phrase form of the same index (the alternate phrase form folds suffixes as the alternate text form does), and the words of each form are split once here, with the configured skippable words beside them. (Changed 2026-12-10, AUDIT Gate 4 C7) Each form also indexes the positions of every word once, and remembers each phrase's occurrences and each rule's unexcused hits for this one call, so no phrase is searched twice per form and the work grows with the text about linearly, never with hits times hits. (Changed 2026-12-11, AUDIT X2)
 	const skippable = safety.normalization.skippableWords;
-	const forms: readonly Form[] = textForms(text, safety.normalization).map((form, index) => ({
-		index,
-		padded: ' ' + form + ' ',
-		words: form.length === 0 ? [] : form.split(' '),
-		skip: new Set(skippable.map((word) => phraseForms(word, safety.normalization)[index] ?? word))
-	}));
+	const forms: readonly Form[] = textForms(text, safety.normalization).map((form, index) => {
+		const words = form.length === 0 ? [] : form.split(' ');
+		return { index, words, skip: new Set(skippable.map((word) => phraseForms(word, safety.normalization)[index] ?? word)), at: positionsOf(words), memo: new Map(), live: new Map() };
+	});
 // STEP 2: Match every crisisRules phrase by substring. Collect matching ruleIds in config order. The substring must be whole words: ' ' + normalized text + ' ' contains ' ' + normalized phrase + ' ', so a word edge (start, end or space) sits on both sides and a phrase never fires inside a longer word ("want to die" no longer hits "want to diet", "end my life" no longer hits "spend my life", "jail" no longer hits "jailbreak", "got high" no longer hits "got higher"). A phrase that needs a stem must list each word form (suicide, suicidal, ...). (Changed 2026-12-10, AUDIT Gate 4 C1) A rule whose unless phrases include one present in either form does not fire (the exception cancels that rule only, never another). Then match crisisAllOfRules: one fires when, in one form, every group has at least one phrase present, unless one of its own unless phrases is present; its id follows the phrase-rule ids. (Changed 2026-12-10, AUDIT Gate 4 C2) An unless phrase no longer cancels a rule wherever it appears: it excuses only the matched occurrence it covers (when it is built around the matched phrase, e.g. 'dont want to die like' around 'want to die') or sits within normalization.unlessWindowWords words of (any other unless phrase, e.g. 'when i was drinking' near 'hurt my son'). A rule fires when any occurrence is left unexcused; an all-of rule fires when every group still has an unexcused hit. So 'i want to die tonight, i dont want to die like my dad' stays crisis. (Changed 2026-12-10, AUDIT Gate 4 C3) A phrase also matches when skippable words (normalization.skippableWords: a, the, is, are) stand between its words in the text, never with one of its own words missing; and an all-of rule with withinWords fires only when one unexcused hit from every group fits inside one stretch of that many words. (Changed 2026-12-10, AUDIT Gate 4 C7)
 	const crisisIds = [...matchPhraseRules(forms, safety.crisisRules, safety.normalization), ...matchAllOfRules(forms, safety.crisisAllOfRules, safety.normalization)];
 // STEP 3: If any crisis rule matched -> { level: 'crisis', matchedRuleIds } (crisis outranks heavy; heavy matches are not collected). Conservative by design: a false positive shows support, a false negative is unacceptable.
@@ -34,28 +32,60 @@ export function classifySafety(text: string, safety: SafetyConfig): SafetyAssess
 	return { level: 'normal', matchedRuleIds: [] };
 }
 
-/** One text form: its index (0 plain, 1 alternate), its padded string, its words, and the skippable words in that form. */
-interface Form { index: number; padded: string; words: readonly string[]; skip: ReadonlySet<string> }
+/** One text form: its index (0 plain, 1 alternate), its words, the skippable words in that form, each word's positions, and this call's memos. */
+interface Form {
+	index: number;
+	words: readonly string[];
+	skip: ReadonlySet<string>;
+	at: ReadonlyMap<string, readonly number[]>;
+	memo: Map<string, Occurrences>;
+	live: Map<readonly string[], Map<string, readonly Hit[]>>;
+}
 
 /** One matched occurrence: word positions [start, end) in one form's word list. */
 interface Hit { start: number; end: number }
+
+/** A phrase's occurrences in one form, ascending by start, their starts, and the largest end among the first k + 1 of them at index k. */
+interface Occurrences { hits: readonly Hit[]; starts: readonly number[]; maxEnd: readonly number[] }
+
+/** An unless phrase as it applies to one matched phrase: whether it is built around that phrase, and its occurrences. */
+interface Exception { covers: boolean; occ: Occurrences }
+
+/** Each word of a form mapped to the ascending positions where it stands. */
+function positionsOf(words: readonly string[]): ReadonlyMap<string, readonly number[]> {
+	const at = new Map<string, number[]>();
+	words.forEach((word, i) => {
+		const list = at.get(word);
+		if (list === undefined) at.set(word, [i]);
+		else list.push(i);
+	});
+	return at;
+}
 
 /** The phrase's form for this text form; '' when it normalizes to nothing. */
 function formOf(phrase: string, form: Form, norm: SafetyNormalizationConfig): string {
 	return phraseForms(phrase, norm)[form.index] ?? String();
 }
 
-/** Every occurrence of a phrase in one form: its words in order, whole words, with only skippable words between them. An empty phrase never matches (content-validator rejects it). */
-function occurrences(form: Form, phrase: string, norm: SafetyNormalizationConfig): readonly Hit[] {
+/** Every occurrence of a phrase in one form: its words in order, whole words, with only skippable words between them. An empty phrase never matches (content-validator rejects it). Remembered per form for this call. */
+function occurrences(form: Form, phrase: string, norm: SafetyNormalizationConfig): Occurrences {
+	const known = form.memo.get(phrase);
+	if (known !== undefined) return known;
 	const target = formOf(phrase, form, norm);
-	if (target.length === 0 || !form.padded.includes(' ' + (target.split(' ')[0] ?? target) + ' ')) return [];
-	const words = target.split(' ');
+	const words = target.length === 0 ? [] : target.split(' ');
 	const hits: Hit[] = [];
-	for (let i = 0; i < form.words.length; i += 1) {
+	const starts: number[] = [];
+	const maxEnd: number[] = [];
+	for (const i of form.at.get(words[0] ?? String()) ?? []) {
 		const end = matchFrom(form, words, i);
-		if (end >= 0) hits.push({ start: i, end });
+		if (end < 0) continue;
+		hits.push({ start: i, end });
+		starts.push(i);
+		maxEnd.push(Math.max(end, maxEnd[maxEnd.length - 1] ?? end));
 	}
-	return hits;
+	const found: Occurrences = { hits, starts, maxEnd };
+	form.memo.set(phrase, found);
+	return found;
 }
 
 /** The end of a match of the target words starting at word `start`, or -1. Between two target words, skippable text words are passed over. */
@@ -70,19 +100,47 @@ function matchFrom(form: Form, target: readonly string[], start: number): number
 	return at;
 }
 
-/** True when one of the rule's unless phrases excuses this occurrence: an unless phrase built around the matched phrase must cover it; any other must sit within norm.unlessWindowWords words of it. */
-function excused(hit: Hit, phrase: string, form: Form, unless: readonly string[], norm: SafetyNormalizationConfig): boolean {
-	const inner = ' ' + formOf(phrase, form, norm) + ' ';
-	return unless.some((exception) => {
-		const covers = (' ' + formOf(exception, form, norm) + ' ').includes(inner);
-		return occurrences(form, exception, norm).some((ex) =>
-			covers ? ex.start <= hit.start && hit.end <= ex.end : Math.max(ex.start - hit.end, hit.start - ex.end, 0) <= norm.unlessWindowWords);
-	});
+/** The index of the last element <= limit in an ascending list, or -1. */
+function lastAtMost(values: readonly number[], limit: number): number {
+	let low = 0;
+	let high = values.length;
+	while (low < high) {
+		const mid = (low + high) >> 1;
+		if ((values[mid] ?? limit) <= limit) low = mid + 1;
+		else high = mid;
+	}
+	return low - 1;
 }
 
-/** The occurrences of the phrase in this form that no unless phrase excuses. */
+/** True when some occurrence starts at or before `startAtMost` and ends at or after `endAtLeast`. */
+function reaches(occ: Occurrences, startAtMost: number, endAtLeast: number): boolean {
+	const k = lastAtMost(occ.starts, startAtMost);
+	return k >= 0 && (occ.maxEnd[k] ?? -1) >= endAtLeast;
+}
+
+/** True when one of the rule's unless phrases excuses this occurrence: an unless phrase built around the matched phrase must cover it; any other must sit within norm.unlessWindowWords words of it. */
+function excused(hit: Hit, exceptions: readonly Exception[], norm: SafetyNormalizationConfig): boolean {
+	const near = norm.unlessWindowWords;
+	return exceptions.some(({ covers, occ }) => (covers ? reaches(occ, hit.start, hit.end) : reaches(occ, hit.end + near, hit.start - near)));
+}
+
+/** The rule's unless phrases as they apply to one matched phrase in this form. */
+function exceptionsFor(form: Form, phrase: string, unless: readonly string[], norm: SafetyNormalizationConfig): readonly Exception[] {
+	const inner = ' ' + formOf(phrase, form, norm) + ' ';
+	return unless.map((exception) => ({ covers: (' ' + formOf(exception, form, norm) + ' ').includes(inner), occ: occurrences(form, exception, norm) }));
+}
+
+/** The occurrences of the phrase in this form that no unless phrase excuses. Remembered per form and unless list for this call. */
 function liveHits(form: Form, phrase: string, unless: readonly string[], norm: SafetyNormalizationConfig): readonly Hit[] {
-	return occurrences(form, phrase, norm).filter((hit) => !excused(hit, phrase, form, unless, norm));
+	const byPhrase = form.live.get(unless) ?? new Map<string, readonly Hit[]>();
+	form.live.set(unless, byPhrase);
+	const known = byPhrase.get(phrase);
+	if (known !== undefined) return known;
+	const hits = occurrences(form, phrase, norm).hits;
+	const exceptions = hits.length === 0 ? [] : exceptionsFor(form, phrase, unless, norm);
+	const live = hits.filter((hit) => !excused(hit, exceptions, norm));
+	byPhrase.set(phrase, live);
+	return live;
 }
 
 function matchPhraseRules(forms: readonly Form[], rules: readonly SafetyPhraseRule[], norm: SafetyNormalizationConfig): readonly string[] {
@@ -93,13 +151,27 @@ function matchPhraseRules(forms: readonly Form[], rules: readonly SafetyPhraseRu
 	return matched;
 }
 
-/** True when every group has an unexcused hit in this form and, with withinWords, one hit per group fits inside one stretch of that many words. */
+/** One group's unexcused hits ascending by start, with the smallest end among hits k and after at index k. */
+interface GroupHits { starts: readonly number[]; minEndFrom: readonly number[]; hits: readonly Hit[] }
+
+function groupHits(hits: readonly Hit[]): GroupHits {
+	const sorted = [...hits].sort((a, b) => a.start - b.start);
+	const minEndFrom: number[] = sorted.map((hit) => hit.end);
+	for (let k = minEndFrom.length - 1; k > 0; k -= 1) minEndFrom[k - 1] = Math.min(minEndFrom[k - 1] ?? 0, minEndFrom[k] ?? 0);
+	return { starts: sorted.map((hit) => hit.start), minEndFrom, hits: sorted };
+}
+
+/** True when every group has an unexcused hit in this form and, with withinWords, one hit per group fits inside one stretch of that many words: for some anchor hit, every group has a hit starting at or after the anchor and ending within the stretch. */
 function allOfFires(form: Form, rule: SafetyAllOfRule, norm: SafetyNormalizationConfig): boolean {
 	const live = rule.groups.map((group) => group.flatMap((phrase) => liveHits(form, phrase, rule.unless, norm)));
 	if (live.length === 0 || live.some((hits) => hits.length === 0)) return false;
 	const within = rule.withinWords;
 	if (within === undefined) return true;
-	return live.flat().some((anchor) => live.every((hits) => hits.some((hit) => hit.start >= anchor.start && hit.end - anchor.start <= within)));
+	const groups = live.map(groupHits);
+	return groups.some((anchors) => anchors.hits.some((anchor) => groups.every((group) => {
+		const k = lastAtMost(group.starts, anchor.start - 1) + 1;
+		return k < group.starts.length && (group.minEndFrom[k] ?? anchor.start + within + 1) - anchor.start <= within;
+	})));
 }
 
 function matchAllOfRules(forms: readonly Form[], rules: readonly SafetyAllOfRule[], norm: SafetyNormalizationConfig): readonly string[] {

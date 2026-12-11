@@ -9,6 +9,7 @@
 // NOTE: This is the one type declaration outside src/contracts/, because SvelteKit requires it at this path. It adds no shape of its own.
 
 // STEP 1: Import the RequestLocals type from ./contracts/boot. RequestLocals is AppServices without identity and cookie, plus viewerId; it carries mode, actions, makeBroadcast, intakeOptions, collapsedCrisisPanel, clientTuning and harness (HarnessLoader | null).
+//         (Changed 2026-12-11, AUDIT X1) RequestLocals also carries inputLimits; nothing here changes.
 import type { RequestLocals } from './contracts/boot';
 
 // STEP 2: Inside `declare global { namespace App { ... } }`, declare interface Locals as extending RequestLocals with no extra fields.

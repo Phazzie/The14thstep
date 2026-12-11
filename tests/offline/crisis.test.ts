@@ -270,6 +270,8 @@ describe('crisis lifecycle', () => {
 // STEP 17: Given a share gate already answered, When a late share with the same expectedBeatId carries crisis words, Then it is not
 //          stored but crisis begins anyway (trigger help_request, telemetry source help_request); repeating it while crisis is active
 //          replays. (Added 2026-12-11, AUDIT W9)
+//          (Changed 2026-12-11, AUDIT X7) The trigger stays help_request, but the crisis_entered telemetry now names the classifier's source
+//          'user_share' and its matched rule count (> 0), not help_request with 0.
 	it('STEP 17: a crisis share that lost its gate still starts crisis support', async () => {
 		const deps = fakeDeps({});
 		const id = await startDeps(deps);
@@ -282,7 +284,8 @@ describe('crisis lifecycle', () => {
 		const state = storedDeps(deps, id).state;
 		expect(state.crisis).toMatchObject({ active: true, trigger: { source: 'help_request' } });
 		expect((await transcript(deps, id)).filter((e) => e.kind === 'user_share').map((e) => e.text)).not.toContain(SHARE);
-		expect(deps.telemetry.events().filter((e) => e.name === 'crisis_entered').map((e) => e.fields.source)).toEqual(['help_request']);
+		const entered = deps.telemetry.events().filter((e) => e.name === 'crisis_entered');
+		expect(entered.map((e) => [e.fields.source, Number(e.fields.ruleCount) > 0])).toEqual([['user_share', true]]);
 		expect(await sendDeps(deps, id, late)).toEqual({ ok: true, value: { version: state.version, replayed: true } });
 	});
 // STEP 18: Given a crisis share that was stored and the person resumed, When the same share request is sent again, Then it replays and

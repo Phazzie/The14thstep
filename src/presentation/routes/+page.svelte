@@ -5,6 +5,7 @@ PURPOSE: Show the setup form.
 ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation/components/ and src/presentation/client/; $app/forms (enhance)
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: data from ./+page.server.ts load: cleanTimeOptions, moodOptions (labels from IntakeOptionsConfig); form: ActionData with issues (readonly IntakeIssue[]) or null
+        (Changed 2026-12-11, AUDIT X1) data.inputLimits (InputLimitsCopyConfig), passed to SetupForm for its length counters; form may carry crisisPanel, read by the root layout
 OUTPUTS: The setup page: heading, SetupForm, field errors
 STATUS: TRANSLATED
 
@@ -18,12 +19,14 @@ STEP 5: On returned issues, move focus to the first field with an issue and anno
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { CleanTimeChoice, IntakeIssue, MoodChoice, RawIntakeForm } from '../../contracts/intake';
+	import type { InputLimitsCopyConfig } from '../../contracts/config';
 	import SetupForm from '../components/SetupForm.svelte';
 
 	interface Props {
 		data: {
 			cleanTimeOptions: readonly { value: CleanTimeChoice; label: string }[];
 			moodOptions: readonly { value: MoodChoice; label: string }[];
+			inputLimits: InputLimitsCopyConfig;
 		};
 		form: { issues: readonly IntakeIssue[] } | null;
 	}
@@ -84,7 +87,7 @@ STEP 5: On returned issues, move focus to the first field with an issue and anno
 		};
 	}}
 >
-	<SetupForm cleanTimeOptions={data.cleanTimeOptions} moodOptions={data.moodOptions} {issues} {submitting} labels={LABELS} />
+	<SetupForm cleanTimeOptions={data.cleanTimeOptions} moodOptions={data.moodOptions} {issues} {submitting} labels={LABELS} limits={data.inputLimits} />
 </form>
 <p class="visually-hidden" aria-live="polite">{issueCountLine}</p>
 

@@ -1,56 +1,56 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-11T01:36:30Z",
+ "generatedAt": "2026-12-11T02:35:46Z",
  "totals": {
   "application": {
    "files": 21,
-   "executableLines": 1415,
-   "typeLines": 249
+   "executableLines": 1436,
+   "typeLines": 252
   },
   "contracts": {
    "files": 28,
    "executableLines": 0,
-   "typeLines": 820
+   "typeLines": 836
   },
   "domain": {
-   "files": 29,
-   "executableLines": 1083,
-   "typeLines": 117
+   "files": 30,
+   "executableLines": 1148,
+   "typeLines": 128
   },
   "fakes": {
    "files": 14,
-   "executableLines": 748,
+   "executableLines": 755,
    "typeLines": 86
   },
   "presentation": {
-   "files": 29,
-   "executableLines": 1263,
-   "typeLines": 205
+   "files": 30,
+   "executableLines": 1291,
+   "typeLines": 214
   },
   "real": {
-   "files": 17,
-   "executableLines": 1237,
+   "files": 18,
+   "executableLines": 1267,
    "typeLines": 82
   },
   "tests-offline": {
-   "files": 16,
-   "executableLines": 2001,
-   "typeLines": 61
+   "files": 17,
+   "executableLines": 2118,
+   "typeLines": 62
   },
   "tests-parity": {
    "files": 7,
-   "executableLines": 865,
+   "executableLines": 870,
    "typeLines": 43
   },
   "tools": {
    "files": 3,
-   "executableLines": 400,
+   "executableLines": 421,
    "typeLines": 12
   },
   "wiring": {
-   "files": 30,
-   "executableLines": 2543,
-   "typeLines": 121
+   "files": 31,
+   "executableLines": 2593,
+   "typeLines": 126
   }
  },
  "rows": [
@@ -119,8 +119,8 @@
    "path": "src/application/enter-crisis.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 48,
-   "typeLines": 7,
+   "executableLines": 51,
+   "typeLines": 8,
    "stepComments": 9,
    "purpose": "Move the meeting into crisis support when the person asks for help."
   },
@@ -209,8 +209,8 @@
    "path": "src/application/run-character-beat.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 103,
-   "typeLines": 22,
+   "executableLines": 111,
+   "typeLines": 23,
    "stepComments": 12,
    "purpose": "Produce one quality-gated character share under a beat claim."
   },
@@ -249,7 +249,7 @@
    "path": "src/application/start-meeting.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 51,
+   "executableLines": 58,
    "typeLines": 13,
    "stepComments": 11,
    "purpose": "Create a meeting from a validated setup form."
@@ -269,8 +269,8 @@
    "path": "src/application/submit-user-share.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 135,
-   "typeLines": 19,
+   "executableLines": 138,
+   "typeLines": 20,
    "stepComments": 11,
    "purpose": "Record the person's spoken share at a share gate."
   },
@@ -290,7 +290,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 40,
+   "typeLines": 42,
    "stepComments": 0,
    "purpose": "Define the shapes the composition root builds at boot so wiring holds no type definitions of its own."
   },
@@ -310,7 +310,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 159,
+   "typeLines": 171,
    "stepComments": 0,
    "purpose": "Define the scoped configuration slices that carry every number, phrase or copy line into core logic."
   },
@@ -370,7 +370,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 47,
+   "typeLines": 48,
    "stepComments": 0,
    "purpose": "Define the one persisted meeting record the server owns, including its fixed plan with its cursor."
   },
@@ -480,7 +480,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 9,
+   "typeLines": 10,
    "stepComments": 0,
    "purpose": "Declare the storage socket for the notes the room keeps about one viewer between meetings."
   },
@@ -669,7 +669,7 @@
    "path": "src/domain/meeting-factory.ts",
    "layer": "domain",
    "status": "audited",
-   "executableLines": 27,
+   "executableLines": 29,
    "typeLines": 8,
    "stepComments": 7,
    "purpose": "Assemble a brand-new meeting record at state version 0."
@@ -759,8 +759,8 @@
    "path": "src/domain/safety-classifier.ts",
    "layer": "domain",
    "status": "audited",
-   "executableLines": 56,
-   "typeLines": 4,
+   "executableLines": 96,
+   "typeLines": 13,
    "stepComments": 7,
    "purpose": "Classify user text as normal, heavy or crisis by configured phrase rules."
   },
@@ -773,6 +773,16 @@
    "typeLines": 9,
    "stepComments": 11,
    "purpose": "Turn user text or a safety phrase into the word forms the safety classifier matches against."
+  },
+  {
+   "kind": "file",
+   "path": "src/domain/safety-scan.ts",
+   "layer": "domain",
+   "status": "skeleton",
+   "executableLines": 21,
+   "typeLines": 2,
+   "stepComments": 4,
+   "purpose": "Classify user text of any length within a bounded amount of work."
   },
   {
    "kind": "file",
@@ -829,7 +839,7 @@
    "path": "src/domain/user-text-validator.ts",
    "layer": "domain",
    "status": "audited",
-   "executableLines": 14,
+   "executableLines": 16,
    "typeLines": 3,
    "stepComments": 7,
    "purpose": "Validate one untrusted text field carried by a user intent."
@@ -929,7 +939,7 @@
    "path": "src/infrastructure/fakes/in-memory-memory-store.ts",
    "layer": "fakes",
    "status": "audited",
-   "executableLines": 121,
+   "executableLines": 127,
    "typeLines": 11,
    "stepComments": 22,
    "purpose": "Hold memory notes in process memory under the exact rules of the Postgres memory store."
@@ -939,7 +949,7 @@
    "path": "src/infrastructure/fakes/record-shape-check.ts",
    "layer": "fakes",
    "status": "skeleton",
-   "executableLines": 138,
+   "executableLines": 139,
    "typeLines": 11,
    "stepComments": 28,
    "purpose": "Tell whether a contract value has exactly the shape the Postgres row codecs would accept."
@@ -1016,6 +1026,16 @@
   },
   {
    "kind": "file",
+   "path": "src/infrastructure/real/migrations/0003-forget-generation.sql",
+   "layer": "real",
+   "status": "skeleton",
+   "executableLines": 7,
+   "typeLines": 0,
+   "stepComments": 3,
+   "purpose": "Decide \"was this meeting started before the owner's last forget?\" by a counter, not by comparing clock times."
+  },
+  {
+   "kind": "file",
    "path": "src/infrastructure/real/postgres-beat-commit.ts",
    "layer": "real",
    "status": "audited",
@@ -1039,7 +1059,7 @@
    "path": "src/infrastructure/real/postgres-meeting-store.ts",
    "layer": "real",
    "status": "audited",
-   "executableLines": 132,
+   "executableLines": 133,
    "typeLines": 8,
    "stepComments": 31,
    "purpose": "Serve the meeting storage seam from Postgres, delegating the commit transaction to postgres-beat-commit.ts."
@@ -1049,7 +1069,7 @@
    "path": "src/infrastructure/real/postgres-memory-store.ts",
    "layer": "real",
    "status": "audited",
-   "executableLines": 98,
+   "executableLines": 112,
    "typeLines": 6,
    "stepComments": 14,
    "purpose": "Store one viewer's memory notes in Postgres."
@@ -1059,7 +1079,7 @@
    "path": "src/infrastructure/real/postgres-row-codec.ts",
    "layer": "real",
    "status": "audited",
-   "executableLines": 203,
+   "executableLines": 205,
    "typeLines": 12,
    "stepComments": 23,
    "purpose": "Convert database rows to contract values at the border, failing closed on any malformed column."
@@ -1069,7 +1089,7 @@
    "path": "src/infrastructure/real/postgres-schema-check.ts",
    "layer": "real",
    "status": "skeleton",
-   "executableLines": 19,
+   "executableLines": 25,
    "typeLines": 2,
    "stepComments": 3,
    "purpose": "Report at boot whether the database holds every table the Postgres stores need."
@@ -1176,6 +1196,16 @@
   },
   {
    "kind": "file",
+   "path": "src/presentation/client/length-counter.ts",
+   "layer": "presentation",
+   "status": "skeleton",
+   "executableLines": 6,
+   "typeLines": 1,
+   "stepComments": 3,
+   "purpose": "Turn a text box's length and its limit into the counter line the browser shows (added 2026-12-11, AUDIT X1)."
+  },
+  {
+   "kind": "file",
    "path": "src/presentation/client/person-intent.ts",
    "layer": "presentation",
    "status": "skeleton",
@@ -1219,8 +1249,8 @@
    "path": "src/presentation/components/Composer.svelte",
    "layer": "presentation",
    "status": "audited",
-   "executableLines": 30,
-   "typeLines": 18,
+   "executableLines": 34,
+   "typeLines": 20,
    "stepComments": 8,
    "purpose": "Collect the person's answer at a user gate."
   },
@@ -1279,8 +1309,8 @@
    "path": "src/presentation/components/SetupForm.svelte",
    "layer": "presentation",
    "status": "audited",
-   "executableLines": 36,
-   "typeLines": 17,
+   "executableLines": 47,
+   "typeLines": 19,
    "stepComments": 8,
    "purpose": "Collect the person's intake answers."
   },
@@ -1329,7 +1359,7 @@
    "path": "src/presentation/routes/+layout.svelte",
    "layer": "presentation",
    "status": "audited",
-   "executableLines": 12,
+   "executableLines": 14,
    "typeLines": 5,
    "stepComments": 6,
    "purpose": "Frame every page with the always-visible crisis line."
@@ -1339,8 +1369,8 @@
    "path": "src/presentation/routes/+page.server.ts",
    "layer": "presentation",
    "status": "audited",
-   "executableLines": 34,
-   "typeLines": 4,
+   "executableLines": 38,
+   "typeLines": 5,
    "stepComments": 8,
    "purpose": "Serve the setup page."
   },
@@ -1350,7 +1380,7 @@
    "layer": "presentation",
    "status": "audited",
    "executableLines": 32,
-   "typeLines": 6,
+   "typeLines": 8,
    "stepComments": 5,
    "purpose": "Show the setup form."
   },
@@ -1380,7 +1410,7 @@
    "layer": "presentation",
    "status": "audited",
    "executableLines": 23,
-   "typeLines": 6,
+   "typeLines": 7,
    "stepComments": 7,
    "purpose": "Load the owner's room snapshot."
   },
@@ -1389,7 +1419,7 @@
    "path": "src/presentation/routes/meeting/[meetingId]/+page.svelte",
    "layer": "presentation",
    "status": "audited",
-   "executableLines": 176,
+   "executableLines": 177,
    "typeLines": 7,
    "stepComments": 11,
    "purpose": "Render the live meeting room."
@@ -1439,8 +1469,8 @@
    "path": "src/wiring/app-wiring.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 74,
-   "typeLines": 12,
+   "executableLines": 94,
+   "typeLines": 14,
    "stepComments": 8,
    "purpose": "Bind the five RoomActions to production adapters built once per process."
   },
@@ -1449,8 +1479,8 @@
    "path": "src/wiring/config-builder.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 42,
-   "typeLines": 2,
+   "executableLines": 46,
+   "typeLines": 4,
    "stepComments": 12,
    "purpose": "Assemble every config slice for boot."
   },
@@ -1459,7 +1489,7 @@
    "path": "src/wiring/content-validator.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 210,
+   "executableLines": 215,
    "typeLines": 9,
    "stepComments": 9,
    "purpose": "Check the text content in the built config against its contract rules."
@@ -1489,10 +1519,20 @@
    "path": "src/wiring/content/flow-tuning.data.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 92,
+   "executableLines": 96,
    "typeLines": 13,
    "stepComments": 12,
    "purpose": "Hold every tuning value the app runs with."
+  },
+  {
+   "kind": "file",
+   "path": "src/wiring/content/input-limits-copy.data.ts",
+   "layer": "wiring",
+   "status": "skeleton",
+   "executableLines": 5,
+   "typeLines": 1,
+   "stepComments": 3,
+   "purpose": "Hold the words the browser shows beside a text box about its length limit (added 2026-12-11, AUDIT X1)."
   },
   {
    "kind": "file",
@@ -1699,7 +1739,7 @@
    "path": "src/wiring/hooks.server.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 77,
+   "executableLines": 81,
    "typeLines": 7,
    "stepComments": 10,
    "purpose": "Prepare every request's locals before any route runs."
@@ -1709,7 +1749,7 @@
    "path": "src/wiring/test-wiring.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 91,
+   "executableLines": 93,
    "typeLines": 23,
    "stepComments": 8,
    "purpose": "Bind the five RoomActions to fresh fakes for one test or harness run."
@@ -1719,7 +1759,7 @@
    "path": "src/wiring/tuning-validator.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 95,
+   "executableLines": 101,
    "typeLines": 7,
    "stepComments": 11,
    "purpose": "Check every numeric config value in the built config against its contract range."
@@ -1749,7 +1789,7 @@
    "path": "tests/offline/crisis.test.ts",
    "layer": "tests-offline",
    "status": "audited",
-   "executableLines": 249,
+   "executableLines": 250,
    "typeLines": 3,
    "stepComments": 19,
    "purpose": "Prove the crisis lifecycle behaves as scripted."
@@ -1813,6 +1853,16 @@
    "typeLines": 3,
    "stepComments": 12,
    "purpose": "Prove the memory notes respect the person's privacy."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/oversized-safety.test.ts",
+   "layer": "tests-offline",
+   "status": "skeleton",
+   "executableLines": 116,
+   "typeLines": 1,
+   "stepComments": 9,
+   "purpose": "Prove crisis words are heard in text the room refuses, and that work stays bounded at any length (added 2026-12-11, AUDIT X1, X3, X4)."
   },
   {
    "kind": "file",
@@ -1929,7 +1979,7 @@
    "path": "tests/parity/memory-store.parity.test.ts",
    "layer": "tests-parity",
    "status": "audited",
-   "executableLines": 143,
+   "executableLines": 148,
    "typeLines": 2,
    "stepComments": 9,
    "purpose": "Prove the Postgres memory store behaves exactly like the in-memory store."
@@ -1989,7 +2039,7 @@
    "path": "tools/migrate.ts",
    "layer": "tools",
    "status": "skeleton",
-   "executableLines": 44,
+   "executableLines": 65,
    "typeLines": 4,
    "stepComments": 5,
    "purpose": "Apply every pending database migration in file-name order."

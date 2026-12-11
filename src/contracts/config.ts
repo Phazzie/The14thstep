@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every non-contract layer
 // INPUTS: none (type definitions only)
 // OUTPUTS: ClientTuningConfig, MeetingFlowConfig, PauseConfig, QualityGateConfig, SafetyConfig, StyleConfig, CrisisScriptConfig, RoomCopyConfig,
-//          PromptCopyConfig, LimitsConfig, LeaseConfig, AiCallConfig, IntakeOptionsConfig, SeedHashConfig, CharacterCatalog,
+//          PromptCopyConfig, LimitsConfig, LeaseConfig, AiCallConfig, IntakeOptionsConfig, SeedHashConfig, CharacterCatalog, InputLimitsCopyConfig,
 //          plus adapter-only slices
 // STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // NOTE: Each workflow and domain file receives only the slice(s) it names in its INPUTS. Nothing receives a whole-app config.
@@ -163,6 +163,25 @@ export interface LimitsConfig {
 	maxNoteChars: number; // Integer >= 1.
 	verbatimRunWords: number; // Integer >= 2. A note sharing this many consecutive words with a user share is rejected.
 	maxNotesPerMeeting: number; // Integer >= 0.
+	// Safety scan of over-long text (added 2026-12-11, AUDIT X1, X2). User text is classified BEFORE its length is checked, so a crisis line in a
+	// share or intake answer that is then refused as too long still starts crisis support. These bound the work: src/domain/safety-scan.ts.
+	safetyScanWindowChars: number; // Integer >= max(maxShareInputChars, maxMindChars), so every accepted text is classified whole. Longer text is read in windows of this many characters. v1 2000.
+	safetyScanOverlapChars: number; // Integer >= 0 and < safetyScanWindowChars. Neighbouring windows share this many characters, so a phrase or word window shorter than this is whole in one window. v1 200.
+	safetyScanMaxWindows: number; // Integer >= 2. More windows needed -> only the first max - floor(max / 2) and the last floor(max / 2) are read (head and tail). v1 6 (Changed 2026-12-11, AUDIT X2: 8 windows of worst-case text took about 175 ms; 6 stay under 150 ms).
+}
+
+/**
+ * What the browser shows beside a text box, so a long answer is never a surprise (added 2026-12-11, AUDIT X1). Built by config-builder.ts:
+ * the three numbers are copied from LimitsConfig, the copy comes from content data. Sent to pages by server loads; the server still checks.
+ */
+export interface InputLimitsCopyConfig {
+	maxNameChars: number; // = LimitsConfig.maxNameChars.
+	maxMindChars: number; // = LimitsConfig.maxMindChars.
+	maxShareInputChars: number; // = LimitsConfig.maxShareInputChars.
+	counterTemplate: string; // e.g. '{used} of {max} characters'. Contains usedToken and maxToken exactly once each.
+	overLimitLine: string; // Shown under a box whose text is over its limit. Never ''. Never blocks sending: the server answers (and still checks safety).
+	usedToken: string; // v1 '{used}'.
+	maxToken: string; // v1 '{max}'.
 }
 
 export interface LeaseConfig {
@@ -218,6 +237,7 @@ export interface PostgresAdapterConfig {
 	connectTimeoutSeconds: number; // Integer seconds >= 1 (driver connect_timeout). v1 10.
 	idleTimeoutSeconds: number; // Integer seconds >= 1 (driver idle_timeout; the driver's 0 = never close, which is not allowed here). v1 30.
 	maxConnections: number; // Integer >= 1 per pool (driver max). v1 10.
+	schemaRecheckMs: number; // Milliseconds >= 1000. While the boot schema probe has not answered 'ready', a request that ends in a 5xx probes again at most this often, and the server log says when the schema is ready or still missing. v1 30000. (Added 2026-12-11, AUDIT X6)
 }
 
 /** Server-Sent Events stream settings (added 2026-12-11, AUDIT W6). Read only by src/infrastructure/real/sse-broadcast.ts via wiring. */

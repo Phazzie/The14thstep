@@ -155,6 +155,7 @@ No seams, no clock, no randomness except the stored seed through `seeded-choice.
 | `intent-guard.ts` | Check that one user intent fits the current beat of the meeting. | UserIntent, MeetingState | Result<void, DomainErrorCode> |
 | `safety-classifier.ts` | Classify user text as normal, heavy or crisis by configured phrase rules. | text, SafetyConfig | SafetyAssessment |
 | `safety-normalizer.ts` | Turn user text or a safety phrase into the word forms the safety classifier matches against. | text, SafetyNormalizationConfig | text forms |
+| `safety-scan.ts` | Classify user text of any length within a bounded amount of work (AUDIT X1). | text, SafetyConfig, LimitsConfig | SafetyAssessment |
 | `style-checker.ts` | List every style rule a generated share breaks before it may be scored. | text, StyleConfig | StyleViolation[] |
 | `quality-gate.ts` | Decide whether a scored, style-checked share may enter the room. | QualityScore, StyleViolation[], QualityGateConfig | GateVerdict |
 | `prompt-sections.ts` | Render titled prompt sections in a fixed order, leaving out any empty section entirely. | section map, PromptCopyConfig.sectionHeadings | string |
@@ -230,6 +231,7 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 | `postgres-row-codec.ts` | Row ↔ contract validation at the border | none |
 | `migrations/0001-initial-schema.sql` | Tables: meetings, transcript_entries, beat_claims, memory_notes, memory_saves (which meetings already saved notes; survives delete-all so a late retry cannot restore deleted notes) | Postgres |
 | `migrations/0002-memory-forgets.sql` | Table memory_forgets: each owner's latest delete-all time, so a meeting started before it stores no notes (AUDIT W3) | Postgres |
+| `migrations/0003-forget-generation.sql` | Columns memory_forgets.generation and meetings.forget_generation: a counter, not a clock, decides whether a meeting may still store notes (AUDIT X4) | Postgres |
 | `postgres-schema-check.ts` | Helper: Report at boot whether the database holds every table the Postgres stores need (AUDIT W5). | `postgres` driver |
 | `xai-ai.ts` | AiSeam | xAI HTTPS API via `fetch` |
 | `xai-response-parser.ts` | Response JSON ↔ contract validation at the border | none |
@@ -274,6 +276,7 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 | `client/room-shape.ts` | Check untrusted values against the room view contract shapes at the browser border. |
 | `client/snapshot-fetch.ts` | Fetch the owner's fresh room snapshot as an explicit result. |
 | `client/person-intent.ts` | Settle one intent the person sent against what the room actually recorded. |
+| `client/length-counter.ts` | Write the length counter line the browser shows under a text box (AUDIT X1). |
 | `routes/meeting/[meetingId]/snapshot/+server.ts` | Answer the owner's snapshot request for a room that is already open. |
 
 ## Section 5 — Composition root (Layer 5, `src/wiring/`), tests and tools
@@ -302,6 +305,7 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 | `src/wiring/content/style-rules.data.ts` | Hold the style blocklists every generated share is checked against. |
 | `src/wiring/content/prompt-copy.data.ts` | Hold the fixed prompt copy that domain prompt builders assemble. |
 | `src/wiring/content/flow-tuning.data.ts` | Hold every tuning value the app runs with. |
+| `src/wiring/content/input-limits-copy.data.ts` | Hold the words the browser shows beside a text box about its length limit (AUDIT X1). |
 | `svelte.config.js` | Tell SvelteKit where this six-layer layout keeps its framework entry points. |
 | `vite.config.ts` | Load the SvelteKit plugin and tell Vitest where the tests live. (Added 2026-12-10, AUDIT Gate 4 P4) |
 | `src/app.html` | The one HTML shell SvelteKit fills on every page. (Added 2026-12-10, AUDIT Gate 4 P4) |
@@ -312,6 +316,7 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 | `tests/offline/quality-gate.test.ts` | Prove the ship-or-skip decision holds the 6/6 bar. |
 | `tests/offline/prompts.test.ts` | Prove every built prompt obeys the prompt rules. |
 | `tests/offline/safety.test.ts` | Prove the safety classifier catches every configured crisis or heavy phrase. |
+| `tests/offline/oversized-safety.test.ts` | Prove crisis words are heard in text the room refuses (AUDIT X1; also the X3, X4 cases). |
 | `tests/offline/intake.test.ts` | Prove the setup form validator's verdicts. |
 | `tests/offline/memory-privacy.test.ts` | Prove the memory notes respect the person's privacy. |
 | `tests/offline/snapshot.test.ts` | Prove the browser snapshot exposes only what the person may see. |
@@ -551,7 +556,31 @@ Contracts change only through a note here and the owner's go; all five agents re
     advisory lock and records them in `schema_migrations`. Boot runs `postgres-schema-check.ts`: tables missing → boot fails ENV_INVALID
     naming `npm run db:migrate`; database unreachable → boot goes on and `boot_completed` carries `schema: 'unknown'` (else 'ready').
     postgres-error-map.ts maps 42P01 to STORAGE_UNAVAILABLE with a message naming the migration. AUDIT W5.
+    (Changed 2026-12-11, AUDIT X6) Tables missing no longer fail boot: see the review 2 entry below for 'missing' and 'skipped'.
   - Behaviour only: xai-response-parser treats `finish_reason: 'length'` as AI_MALFORMED (W7); close-meeting telemetry `notesSaved` is
     the stored count, while the committed `meeting_closed` outcome keeps the accepted count because it is written before notes are
     stored (W8); a share replay is safety-classified, and a crisis share that lost its gate enters crisis with trigger help_request
     unless the stored answer was itself a crisis share (W9); an errno name of letters only is never read as a SQLSTATE (W10).
+- 2026-12-11 (Gate 4 whole-app review 2):
+  - config.ts: `LimitsConfig` gains `safetyScanWindowChars` (>= maxShareInputChars and maxMindChars, v1 2000), `safetyScanOverlapChars`
+    (0 <= overlap < window, v1 200) and `safetyScanMaxWindows` (>= 2, v1 6). New slice `InputLimitsCopyConfig { maxNameChars,
+    maxMindChars, maxShareInputChars, counterTemplate, overLimitLine, usedToken, maxToken }`; `PostgresAdapterConfig.schemaRecheckMs`
+    (>= 1000, v1 30000). tuning-validator.ts and content-validator.ts check them. AUDIT X1, X6.
+  - boot.ts: `BuiltConfig.inputLimits` and `AppServices.inputLimits` (so RequestLocals carries it); built by config-builder.ts from
+    LimitsConfig plus the new input-limits-copy.data.ts. The setup and meeting loads send it to the browser for length counters. AUDIT X1.
+  - workflows.ts: `StartMeetingValue` is `{ meetingId } | { issues; crisisSupport: boolean }`. New domain file safety-scan.ts
+    (`classifyAnyLength`) and `user-text-validator.trimShareText`: intake mindText and every share are classified BEFORE length checks.
+    A refused crisis mindText alone still starts the meeting in crisis (mindText stored as ''); beside other issues the page shows the
+    expanded crisis panel; a refused crisis share (live or replayed) enters crisis with nothing stored. AUDIT X1.
+  - enter-crisis.ts: optional fifth parameter `report { source, ruleIds }`, so a crisis share that lost its gate records crisis_entered
+    with source user_share and its rule count (trigger stays help_request). AUDIT X7.
+  - meeting.ts: `MeetingRecord.forgetGeneration` (integer >= -1; -1 = unknown, stores no notes), stamped by start-meeting.
+    seams/memory-store.ts: new `forgetGeneration(ownerId)`; `saveMeetingNotes`' fourth argument is now that generation (a mismatch stores
+    nothing, ok(0)); `deleteAllNotes` adds 1 to it. New migration `0003-forget-generation.sql`; the schema check also requires its
+    columns. AUDIT X4.
+  - Behaviour only: the safety classifier memoizes phrase occurrences per text and checks exceptions and all-of word windows with sorted
+    prefix/suffix extremes, linear-ish and with identical results (X2); run-character-beat reloads the meeting before each model call and
+    stops with BEAT_IN_PROGRESS once a crisis began or was resumed since its claim (X3); `tools/migrate.ts` baselines 0001 (and 0002) on a
+    database whose tables predate the ledger (X5); a missing schema no longer halts boot: it is logged, rechecked after a 5xx at most once
+    per schemaRecheckMs, and APP_MODE=development skips the probe, so `boot_completed.schema` is 'ready', 'missing', 'unknown' or
+    'skipped' (X6); the 503 page of a failed boot lists the crisis resources from crisis-script.data.ts (hooks.server.ts imports it).

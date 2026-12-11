@@ -82,7 +82,8 @@ describe('intake validator', () => {
 		if (!built.ok) throw new Error(built.error.code);
 		const s = built.value;
 		const rejected = await s.actions.startMeeting(TEST_VIEWER_ID, { ...FORM, displayName: '{name}', mindText: 'Private words here' });
-		expect(rejected).toEqual({ ok: true, value: { issues: [{ field: 'displayName', code: 'INVALID_CHARACTERS' }] } });
+		// (Changed 2026-12-11, AUDIT X1) Issues now come with crisisSupport (false here: the mindText is ordinary).
+		expect(rejected).toEqual({ ok: true, value: { issues: [{ field: 'displayName', code: 'INVALID_CHARACTERS' }], crisisSupport: false } });
 		const started = await s.actions.startMeeting(TEST_VIEWER_ID, { ...FORM, displayName: 'Samantha', mindText: 'Private words here' });
 		expect(started.ok && Object.keys(started.value)).toEqual(['meetingId']);
 		const id = started.ok && 'meetingId' in started.value ? started.value.meetingId : '';

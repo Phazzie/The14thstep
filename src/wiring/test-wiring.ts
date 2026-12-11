@@ -140,6 +140,7 @@ export function createTestServices(overrides: TestOverrides = {}): Result<TestSe
 		intakeOptions: config.core.intakeOptions,
 		collapsedCrisisPanel: { resourceTitle: config.core.crisis.resourceTitle, resourceLines: config.core.crisis.resourceLines },
 		clientTuning: config.clientTuning,
+		inputLimits: config.inputLimits, // AUDIT X1, as in app-wiring
 		harness: null,
 		cookie: { cookieName: config.cookie.cookieName, maxAgeSeconds: config.cookie.maxAgeSeconds, secureCookies: config.cookie.secureCookies }
 	};
@@ -163,6 +164,7 @@ function applyOverrides(built: BuiltConfig, extra: ConfigOverrides): BuiltConfig
 		postgres: Object.freeze({ ...built.postgres, ...extra.postgres }),
 		cookie: Object.freeze({ ...built.cookie, ...extra.cookie }),
 		clientTuning: Object.freeze({ ...built.clientTuning, ...extra.clientTuning }),
-		sse: built.sse // AUDIT W6: no override; the fakes' recording broadcast has no heartbeat.
+		sse: built.sse, // AUDIT W6: no override; the fakes' recording broadcast has no heartbeat.
+		inputLimits: built.inputLimits // AUDIT X1: no override; the numbers follow core.limits as built.
 	});
 }

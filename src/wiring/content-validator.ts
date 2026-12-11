@@ -3,7 +3,7 @@
 // PURPOSE: Check the text content in the built config against its contract rules.
 // ALLOWED IMPORTS: src/contracts/boot.ts (BuiltConfig), src/contracts/config.ts, src/contracts/character.ts, src/contracts/beat.ts, src/contracts/intake.ts, src/contracts/errors.ts, src/contracts/result.ts
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
-// INPUTS: BuiltConfig from config-builder.ts (reads core.catalog, core.flow slug fields, core.roomCopy, core.promptCopy, core.crisis, core.safety, core.style, core.intakeOptions)
+// INPUTS: BuiltConfig from config-builder.ts (reads core.catalog, core.flow slug fields, core.roomCopy, core.promptCopy, core.crisis, core.safety, core.style, core.intakeOptions; inputLimits added 2026-12-11, AUDIT X1)
 // OUTPUTS: Result<void, BootErrorCode>; on failure code CONTENT_INVALID and a message listing every rule id that failed (never content text)
 // STATUS: TRANSLATED
 // NOTE: Numeric ranges, seat counts and the lease budget are checked by tuning-validator.ts; this file checks text and identity only.
@@ -13,7 +13,7 @@
 
 import type { BuiltConfig } from '../contracts/boot';
 import type { CharacterProfile, CoreCharacterSlug } from '../contracts/character';
-import type { PromptSectionKey, SafetyNormalizationConfig, SafetyRule, StyleConfig } from '../contracts/config';
+import type { InputLimitsCopyConfig, PromptSectionKey, SafetyNormalizationConfig, SafetyRule, StyleConfig } from '../contracts/config';
 import type { GatePromptKey, Interaction, RoomLineKey } from '../contracts/beat';
 import type { CleanTimeChoice, MoodChoice } from '../contracts/intake';
 import type { BootErrorCode } from '../contracts/errors';
@@ -322,6 +322,14 @@ function checkIntakeOptions(core: Core, need: Need): void {
 	need([...cleanTimeOptions, ...moodOptions].every((option) => filled(option.label)), 'intake.labels');
 }
 
+// (Added 2026-12-11, AUDIT X1) Input limit copy: usedToken and maxToken are distinct, non-empty and each appears exactly once in counterTemplate;
+// overLimitLine is non-empty and holds neither token. Run by STEP 9 with config.inputLimits.
+function checkInputLimitCopy(copy: InputLimitsCopyConfig, need: Need): void {
+	const once = (token: string): boolean => filled(token) && copy.counterTemplate.split(token).length === 2;
+	need(once(copy.usedToken) && once(copy.maxToken) && copy.usedToken !== copy.maxToken, 'input_limits.counter_template');
+	need(filled(copy.overLimitLine) && !copy.overLimitLine.includes(copy.usedToken) && !copy.overLimitLine.includes(copy.maxToken), 'input_limits.over_limit_line');
+}
+
 // STEP 9: Collect every failing rule id, then return CONTENT_INVALID with the list, or ok when none failed.
 export function validateContent(config: BuiltConfig): Result<void, BootErrorCode> {
 	const failed: string[] = [];
@@ -331,6 +339,7 @@ export function validateContent(config: BuiltConfig): Result<void, BootErrorCode
 	for (const check of [checkCharacters, checkSeats, checkRoomCopy, checkTokens, checkPromptCopy, checkCrisis, checkSafetyAndStyle, checkIntakeOptions]) {
 		check(config.core, need);
 	}
+	checkInputLimitCopy(config.inputLimits, need); // AUDIT X1
 	if (failed.length === 0) return { ok: true, value: undefined };
 	const ruleIds = [...new Set(failed)];
 	return { ok: false, error: { code: 'CONTENT_INVALID', message: 'content rules failed: ' + ruleIds.join(', '), retryAfterMs: null } };

@@ -3,19 +3,21 @@
 // PURPOSE: Load the owner's room snapshot.
 // ALLOWED IMPORTS: src/contracts/* (types only); the bound services on event.locals (set by src/wiring/hooks.server.ts); @sveltejs/kit (redirect, error, fail, json)
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, direct imports of src/wiring/* (services arrive only through event.locals), $env/*, process.env
-// INPUTS: event.params.meetingId (untrusted string), event.locals.viewerId, event.locals.actions, event.locals.clientTuning (ClientTuningConfig)
+// INPUTS: event.params.meetingId (untrusted string), event.locals.viewerId, event.locals.actions, event.locals.clientTuning (ClientTuningConfig), event.locals.inputLimits (added 2026-12-11, AUDIT X1)
 // OUTPUTS: { snapshot: RoomSnapshot; clientTuning: ClientTuningConfig; crisisPanel: CrisisPanelView } or error(404) / error(503) / error(500)
 //          (crisisPanel added 2026-12-10, AUDIT Gate 4 P7: the root layout renders it on the server, so a room loaded mid-crisis shows the expanded banner before any script runs)
+//          (inputLimits: InputLimitsCopyConfig added 2026-12-11, AUDIT X1: the share box's length counter)
 // STATUS: TRANSLATED
 
 import { error, type ServerLoad } from '@sveltejs/kit';
-import type { ClientTuningConfig } from '../../../../contracts/config';
+import type { ClientTuningConfig, InputLimitsCopyConfig } from '../../../../contracts/config';
 import type { CrisisPanelView, RoomSnapshot } from '../../../../contracts/snapshot';
 
 interface MeetingPageData {
 	snapshot: RoomSnapshot;
 	clientTuning: ClientTuningConfig;
 	crisisPanel: CrisisPanelView; // The snapshot's own panel, repeated at the top level for the root layout's server render (P7).
+	inputLimits: InputLimitsCopyConfig; // AUDIT X1: the share counter's limit and copy.
 }
 
 /** invalidate() key for this load. Since AUDIT Gate 4 P3 the page resyncs through ./snapshot/+server.ts instead; the key stays harmless. */
@@ -41,7 +43,8 @@ export const load: ServerLoad<{ meetingId: string }> = async ({ locals, params, 
 // STEP 4: ok -> return { snapshot, clientTuning: locals.clientTuning }. The snapshot is already projected for the browser; do not add fields to it. clientTuning carries the pause, retry and body caps the advance loop and intent client use. Also return crisisPanel: snapshot.crisisPanel beside them (the snapshot itself is unchanged), which the root layout reads from the page data so the server render shows the live panel. (Changed 2026-12-10, AUDIT Gate 4 P7)
 	if (result.ok) {
 		setHeaders({ 'cache-control': PRIVATE_NO_STORE });
-		return { snapshot: result.value, clientTuning: locals.clientTuning, crisisPanel: result.value.crisisPanel };
+		// (Changed 2026-12-11, AUDIT X1) Also inputLimits from locals, for the share box's counter.
+		return { snapshot: result.value, clientTuning: locals.clientTuning, crisisPanel: result.value.crisisPanel, inputLimits: locals.inputLimits };
 	}
 // STEP 5: MEETING_NOT_FOUND -> error(404) with the same generic body whether the meeting is missing or owned by someone else.
 	const code = result.error.code;

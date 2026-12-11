@@ -3,12 +3,12 @@
 // PURPOSE: Move the meeting into crisis support when the person asks for help.
 // ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/meeting.ts, ../contracts/safety.ts, ../contracts/result.ts, ../contracts/errors.ts, ../domain/crisis-transition.ts, ../domain/beat-resolver.ts, ./commit-then-broadcast.ts
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
-// INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'roomCopy' | 'crisis' | 'lease'>; record: MeetingRecord; trigger: CrisisTrigger ({ source: 'help_request' }); broadcast: BroadcastSeam
+// INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'roomCopy' | 'crisis' | 'lease'>; record: MeetingRecord; trigger: CrisisTrigger ({ source: 'help_request' }); broadcast: BroadcastSeam; report: CrisisReport | null (optional; what the crisis_entered telemetry names when a classified share, not a press, started this; added 2026-12-11, AUDIT X7)
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: MEETING_FINISHED, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
 // STATUS: TRANSLATED
 // NOTE: Share-triggered crisis is applied inside submit-user-share.ts and intake crisis inside meeting-factory (via start-meeting.ts), through the same crisis-transition.enterCrisis rule; this file serves the help request.
 
-// SIGNATURE: enterCrisis(deps, record, trigger, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>>
+// SIGNATURE: enterCrisis(deps, record, trigger, broadcast, report = null) -> Promise<Result<IntentValue, WorkflowErrorCode>>
 
 import type { IntentValue, WorkflowDeps } from '../contracts/workflows';
 import type { MeetingRecord } from '../contracts/meeting';
@@ -21,12 +21,15 @@ import { commitThenBroadcast } from './commit-then-broadcast';
 
 export type EnterCrisisDeps = Pick<WorkflowDeps, 'meetings' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'roomCopy' | 'crisis' | 'lease'>;
 type BroadcastSeam = typeof commitThenBroadcast extends (deps: never, input: never, record: never, broadcast: infer Seam) => unknown ? Seam : never;
+/** Telemetry for a crisis a classified share started (its text never stored): the source that classified it and the matched rule ids. AUDIT X7. */
+export interface CrisisReport { source: string; ruleIds: readonly string[] }
 
 export async function enterCrisis(
 	deps: EnterCrisisDeps,
 	record: MeetingRecord,
 	trigger: CrisisTrigger,
-	broadcast: BroadcastSeam
+	broadcast: BroadcastSeam,
+	report: CrisisReport | null = null
 ): Promise<Result<IntentValue, WorkflowErrorCode>> {
 // STEP 1: Status 'finished' never reaches here (intent-guard returns MEETING_FINISHED). ask_for_help carries no key and is otherwise always allowed.
 	// intent-guard already refused a finished meeting with MEETING_FINISHED; enterCrisisState re-checks it.
@@ -76,7 +79,10 @@ export async function enterCrisis(
 		current = reloaded.value;
 	}
 // STEP 9: Telemetry 'crisis_entered' { source: 'help_request', ruleCount: 0, ruleIds: '' } with at = now. Return ok({ version: committed.state.version, replayed: false }).
-	await deps.telemetry.record({ name: 'crisis_entered', at: now, meetingId: record.id, fields: { source: trigger.source, ruleCount: 0, ruleIds: String() } });
+//         (Changed 2026-12-11, AUDIT X7) With a report (a crisis share that lost its gate, or one refused as too long or invalid), the event names report.source ('user_share'), ruleCount = report.ruleIds.length and the ids joined with ',', while the stored trigger stays help_request (no stored share holds those words).
+	const source = report === null ? trigger.source : report.source;
+	const ruleIds = report === null ? [] : report.ruleIds;
+	await deps.telemetry.record({ name: 'crisis_entered', at: now, meetingId: record.id, fields: { source, ruleCount: ruleIds.length, ruleIds: ruleIds.join() } });
 	return ok(version, false);
 }
 

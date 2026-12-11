@@ -172,6 +172,7 @@ function decodeRoster(value: unknown): Roster {
 export function decodeMeetingRow(row: unknown): Result<MeetingRecord, 'CORRUPT_RECORD'> {
 	const head = decoded('meetings', () => {
 // STEP 1: Require a non-null object with columns id, owner_id, created_at, seed, intake, roster, state, version, last_activity_at.
+//         (Changed 2026-12-11, AUDIT X4) And forget_generation, an integer >= -1 (MeetingRecord.forgetGeneration).
 		const r = obj(row, 'meetings');
 // STEP 2: id and owner_id: lowercase UUID v4 (uuid-shape). seed: 64 lowercase hex. created_at: integer > 0.
 		const id = uuid(r.id, 'meetings.id');
@@ -189,7 +190,9 @@ export function decodeMeetingRow(row: unknown): Result<MeetingRecord, 'CORRUPT_R
 		const roster = decodeRoster(r.roster);
 		const version = int(r.version, 'meetings.version', 0);
 		const lastActivityAt = epoch(r.last_activity_at, 'meetings.last_activity_at', 1);
-		return { id, ownerId, createdAt, seed, intake, roster, version, lastActivityAt, state: r.state };
+		// (Changed 2026-12-11, AUDIT X4) forget_generation (int4, migration 0003): an integer >= -1.
+		const forgetGeneration = int(r.forget_generation, 'meetings.forget_generation', -1);
+		return { id, ownerId, createdAt, seed, intake, roster, version, lastActivityAt, forgetGeneration, state: r.state };
 	});
 	if (!head.ok) {
 		return head;
@@ -200,12 +203,12 @@ export function decodeMeetingRow(row: unknown): Result<MeetingRecord, 'CORRUPT_R
 		return state;
 	}
 // STEP 6: The version column must equal state.version and last_activity_at must equal state.lastActivityAt; a mismatch = CORRUPT_RECORD.
-	const { id, ownerId, createdAt, seed, intake, roster, version, lastActivityAt } = head.value;
+	const { id, ownerId, createdAt, seed, intake, roster, version, lastActivityAt, forgetGeneration } = head.value;
 	if (version !== state.value.version || lastActivityAt !== state.value.lastActivityAt) {
 		return { ok: false, error: { code: 'CORRUPT_RECORD', message: 'meetings.version or meetings.last_activity_at differs from state', retryAfterMs: null } };
 	}
 // STEP 7: Return ok(MeetingRecord) built from the checked values only.
-	return { ok: true, value: { id, ownerId, createdAt, seed, intake, roster, state: state.value } };
+	return { ok: true, value: { id, ownerId, createdAt, seed, intake, roster, forgetGeneration, state: state.value } };
 }
 
 // SIGNATURE: decodeEntryRow(row: unknown): Result<TranscriptEntry, 'CORRUPT_RECORD'>
@@ -320,6 +323,7 @@ export function encodeMeetingRow(record: MeetingRecord) {
 	return {
 		id: record.id, owner_id: record.ownerId, created_at: record.createdAt, seed: record.seed, intake: record.intake, roster: record.roster,
 		state: record.state, version: record.state.version, last_activity_at: record.state.lastActivityAt,
+		forget_generation: record.forgetGeneration, // AUDIT X4
 	};
 }
 

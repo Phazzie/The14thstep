@@ -170,6 +170,8 @@ export function isMeetingRecordShape(value: unknown): boolean {
 	if (!isObj(value)) return false;
 // STEP 2: id and ownerId lowercase UUID v4; seed 64 lowercase hex; createdAt integer > 0.
 	if (!isUuid(value.id) || !isUuid(value.ownerId) || typeof value.seed !== 'string' || !SEED_HEX.test(value.seed) || !isInt(value.createdAt, 1)) return false;
+//         (Changed 2026-12-11, AUDIT X4) forgetGeneration: integer >= -1 (meetings.forget_generation).
+	if (!isInt(value.forgetGeneration, -1)) return false;
 // STEP 3: intake: schemaVersion 1, displayName length >= 1, known cleanTime and mood, mindText string ('' allowed), listeningOnly boolean.
 //         displayName or mindText holding U+0000 or a lone surrogate is false (TEXT RULE). (Changed 2026-12-10, AUDIT Gate 4 G1)
 	const intake = value.intake;

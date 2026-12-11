@@ -90,7 +90,8 @@ export async function storeMeetingNotes(deps: SaveMemoryDeps, record: MeetingRec
 // STEP 8: When no note was accepted return ok({ notesSaved: 0, notesRejected }) without a storage call. Otherwise call deps.memory.saveMeetingNotes(record.ownerId, record.id, notes); it is idempotent per (ownerId, meetingId), so a retried close returns the stored count. Any storage error -> notesSaved 0. This step is storeMeetingNotes, run by close-meeting only after its final commit succeeds. (Changed 2026-12-10, AUDIT Gate 3 A1)
 	if (notes.length === 0) return 0;
 //         (Changed 2026-12-11, AUDIT W3) Pass record.createdAt as meetingCreatedAt: storage stores nothing and answers 0 when the person pressed "forget everything" after this meeting started.
-	const stored = await deps.memory.saveMeetingNotes(record.ownerId, record.id, [...notes], record.createdAt);
+//         (Changed 2026-12-11, AUDIT X4) Pass record.forgetGeneration instead of record.createdAt: storage compares forget generations, not clock times.
+	const stored = await deps.memory.saveMeetingNotes(record.ownerId, record.id, [...notes], record.forgetGeneration);
 // STEP 9: Return ok({ notesSaved, notesRejected }).
 	return stored.ok ? stored.value : 0;
 }

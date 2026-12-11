@@ -4,7 +4,7 @@ LAYER: 4 - Presentation
 PURPOSE: Render the live meeting room.
 ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation/components/ and src/presentation/client/ (client/snapshot-fetch.ts and client/person-intent.ts added 2026-12-10, AUDIT Gate 4 P1, P3; no $app module: the $app/navigation import that the header never listed is gone, P12)
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
-INPUTS: data from ./+page.server.ts: snapshot (RoomSnapshot), clientTuning (ClientTuningConfig)
+INPUTS: data from ./+page.server.ts: snapshot (RoomSnapshot), clientTuning (ClientTuningConfig), inputLimits (InputLimitsCopyConfig, passed to Composer; added 2026-12-11, AUDIT X1)
 OUTPUTS: The room view: MeetingCircle, Transcript, one composer control, the "I need help" control; the live crisis panel written to the layout's store
 STATUS: TRANSLATED
 
@@ -23,7 +23,7 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 
 <script lang="ts">
 	import type { Beat } from '../../../../contracts/beat';
-	import type { ClientTuningConfig } from '../../../../contracts/config';
+	import type { ClientTuningConfig, InputLimitsCopyConfig } from '../../../../contracts/config';
 	import type { BeatId, EntryId } from '../../../../contracts/ids';
 	import type { UserIntent } from '../../../../contracts/intents';
 	import type { RoomSnapshot } from '../../../../contracts/snapshot';
@@ -41,7 +41,7 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 	import { useCrisisPanel } from '../../../client/crisis-panel-context';
 
 	interface Props {
-		data: { snapshot: RoomSnapshot; clientTuning: ClientTuningConfig };
+		data: { snapshot: RoomSnapshot; clientTuning: ClientTuningConfig; inputLimits: InputLimitsCopyConfig };
 	}
 
 	let { data }: Props = $props();
@@ -228,6 +228,7 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 			notice={composerNotice}
 			bind:text={draft}
 			labels={CHROME.composer}
+			limits={data.inputLimits}
 			onIntroduce={introduce}
 			onShare={share}
 			onPass={pass}

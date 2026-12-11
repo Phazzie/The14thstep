@@ -80,6 +80,8 @@ export const qualityTuning: QualityGateConfig = {
 // STEP 4: LimitsConfig:
 //   - maxNameChars 40; maxMindChars 1000; maxShareInputChars 2000
 //   - contextEntryCount, maxNotesPerViewer, maxNotesInPrompt, maxNoteChars, verbatimRunWords (>= 2), maxNotesPerMeeting: provisional values set at Gate 3 within config.ts ranges
+//   (Changed 2026-12-11, AUDIT X1/X2) Also safetyScanWindowChars 2000 (>= maxShareInputChars and maxMindChars, so every accepted text is
+//   classified whole), safetyScanOverlapChars 200 and safetyScanMaxWindows 6: text longer than the window is classified in at most 6 windows. (Changed 2026-12-11, AUDIT X1: max windows 10, so any share that fits the 16384-byte intent body is read whole; worst case about 220 ms, only for adversarial text.)
 export const limitsTuning: LimitsConfig = {
 	maxNameChars: 40, // characters
 	maxMindChars: 1000, // characters
@@ -89,7 +91,10 @@ export const limitsTuning: LimitsConfig = {
 	maxNotesInPrompt: 5, // notes (provisional)
 	maxNoteChars: 200, // characters (provisional)
 	verbatimRunWords: 5, // consecutive words (provisional)
-	maxNotesPerMeeting: 5 // notes (provisional)
+	maxNotesPerMeeting: 5, // notes (provisional)
+	safetyScanWindowChars: 2000, // characters per classified window (AUDIT X1)
+	safetyScanOverlapChars: 200, // characters shared by neighbouring windows (AUDIT X1)
+	safetyScanMaxWindows: 10 // windows classified at most per text (AUDIT X1); 10 x 1800 + 200 covers every intent body up to maxIntentBodyBytes (16384) whole (Changed 2026-12-11)
 };
 // STEP 5: LeaseConfig:
 //   - leaseMs 100000 (BLUEPRINT 7.3 item 9); aiCallsPerCandidate 2 (generate + score); leaseMarginMs 10000; so 2 x 2 x 20000 + 10000 = 90000 < leaseMs
@@ -134,11 +139,13 @@ export const clientTuning: ClientTuningConfig = {
 // STEP 10: Adapter values: PostgresAdapterConfig.defaultRetryAfterMs 1000 (never 0). Optional-env defaults read by environment.ts: xaiTimeoutMs 20000, xaiDefaultRetryAfterMs 5000, dbStatementTimeoutMs 5000, identityCookieName 'fourteenth_viewer', identityMaxAgeSeconds 31536000 (one year).
 //          Pool settings (porsager/postgres v3 connect_timeout and idle_timeout are SECONDS, max is the pool size): connectTimeoutSeconds 10,
 //          idleTimeoutSeconds 30, maxConnections 10 per pool. (Changed 2026-12-10, AUDIT Gate 4 G5)
-export const postgresTuning: Pick<PostgresAdapterConfig, 'defaultRetryAfterMs' | 'connectTimeoutSeconds' | 'idleTimeoutSeconds' | 'maxConnections'> = {
+//          (Changed 2026-12-11, AUDIT X6) schemaRecheckMs 30000: how often a booted app may look again at a schema it found not ready.
+export const postgresTuning: Pick<PostgresAdapterConfig, 'defaultRetryAfterMs' | 'connectTimeoutSeconds' | 'idleTimeoutSeconds' | 'maxConnections' | 'schemaRecheckMs'> = {
 	defaultRetryAfterMs: 1000, // ms, never 0
 	connectTimeoutSeconds: 10, // seconds (driver connect_timeout; provisional)
 	idleTimeoutSeconds: 30, // seconds (driver idle_timeout; provisional)
-	maxConnections: 10 // connections per pool (driver max; provisional)
+	maxConnections: 10, // connections per pool (driver max; provisional)
+	schemaRecheckMs: 30000 // ms between schema rechecks after a not-ready boot (AUDIT X6)
 };
 /** Defaults environment.ts applies when an optional variable is absent (never when it is malformed). */
 export const environmentDefaults: {

@@ -57,6 +57,11 @@ function isEpoch(value: unknown): value is EpochMs {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
+/** A forget generation as stored (int4 arrives as a number): an integer >= 0, anything else is a corrupt row (AUDIT X4). */
+function generationOf(value: unknown): Result<number, StorageErrorCode> {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? { ok: true, value } : corrupt('memory_forgets.generation is malformed');
+}
+
 /** The saved count for one (owner, meeting); int4 arrives as a number, anything else is a corrupt row. */
 function savedCount(value: unknown): Result<number, StorageErrorCode> {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? { ok: true, value } : corrupt('memory_saves.saved_count is malformed');
@@ -110,12 +115,26 @@ export class PostgresMemoryStore implements MemoryStoreSeam {
 		});
 	}
 
+// (Added 2026-12-11, AUDIT X4) forgetGeneration(ownerId: ViewerId): Promise<Result<number, StorageErrorCode>>
+	async forgetGeneration(ownerId: ViewerId): Promise<Result<number, StorageErrorCode>> {
+		// A malformed ownerId matches nothing: ok(0) without a query, as in the fake. No row = never forgot = 0.
+		if (!isLowercaseUuidV4(ownerId)) {
+			return { ok: true, value: 0 };
+		}
+		return this.guard('memory_forgets', async () => {
+			const row = (await this.sql`SELECT generation FROM memory_forgets WHERE owner_id = ${ownerId}`)[0];
+			return row === undefined ? { ok: true, value: 0 } : generationOf(row.generation);
+		});
+	}
+
 // SIGNATURE: saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[], meetingCreatedAt: EpochMs): Promise<Result<number, StorageErrorCode>>
-	async saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[], meetingCreatedAt: EpochMs): Promise<Result<number, StorageErrorCode>> {
+	async saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[], meetingForgetGeneration: number): Promise<Result<number, StorageErrorCode>> {
 // STEP 1: If ownerId or meetingId is malformed, any note.ownerId !== ownerId or note.meetingId !== meetingId, or any note fails
 //         decodeNoteRow(encodeNoteRow(note)) → CORRUPT_RECORD, no transaction opened.
 		//         (Changed 2026-12-11, AUDIT W3) meetingCreatedAt must be an integer > 0 too, or CORRUPT_RECORD.
-		if (!isLowercaseUuidV4(ownerId) || !isLowercaseUuidV4(meetingId) || !isEpoch(meetingCreatedAt)) {
+		//         (Changed 2026-12-11, AUDIT X4) The fourth argument is now meetingForgetGeneration, an integer >= -1, or CORRUPT_RECORD.
+		const generationOk = Number.isSafeInteger(meetingForgetGeneration) && meetingForgetGeneration >= -1;
+		if (!isLowercaseUuidV4(ownerId) || !isLowercaseUuidV4(meetingId) || !generationOk) {
 			return corrupt('ownerId or meetingId is not a UUID v4');
 		}
 		const checked = checkedNotes(ownerId, meetingId, notes);
@@ -132,7 +151,13 @@ export class PostgresMemoryStore implements MemoryStoreSeam {
 			await tx`SELECT pg_advisory_xact_lock(hashtext(${ownerId}::text))`;
 			// (Changed 2026-12-11, AUDIT W3) Under the same lock, read memory_forgets: a meeting created at or before the owner's forgotten_at
 			// started before "forget everything", so its save row records 0 and no note is written (STEP 3 then answers 0 on a retry too).
-			const forgotten = (await tx`SELECT 1 AS hit FROM memory_forgets WHERE owner_id = ${ownerId} AND forgotten_at >= ${meetingCreatedAt}`).length > 0;
+			// (Changed 2026-12-11, AUDIT X4) The test is now the owner's generation (0 with no row) !== meetingForgetGeneration, read under the lock.
+			const current = (await tx`SELECT generation FROM memory_forgets WHERE owner_id = ${ownerId}`)[0];
+			const generation = current === undefined ? { ok: true as const, value: 0 } : generationOf(current.generation);
+			if (!generation.ok) {
+				return generation;
+			}
+			const forgotten = generation.value !== meetingForgetGeneration;
 			const marked = await tx`INSERT INTO memory_saves (owner_id, meeting_id, saved_count) VALUES (${ownerId}, ${meetingId}, ${forgotten ? 0 : checked.length})
 				ON CONFLICT (owner_id, meeting_id) DO NOTHING RETURNING saved_count`;
 // STEP 3: Zero rows returned = already saved: SELECT saved_count, COMMIT, return ok(that count). Nothing else is written (idempotent).
@@ -200,8 +225,10 @@ export class PostgresMemoryStore implements MemoryStoreSeam {
 //         the stored value and at), so a meeting that started before this delete stores no notes when it closes later.
 			await tx`SELECT pg_advisory_xact_lock(hashtext(${ownerId}::text))`;
 			const deleted = await tx`DELETE FROM memory_notes WHERE owner_id = ${ownerId} RETURNING id`;
-			await tx`INSERT INTO memory_forgets (owner_id, forgotten_at) VALUES (${ownerId}, ${at})
-				ON CONFLICT (owner_id) DO UPDATE SET forgotten_at = GREATEST(memory_forgets.forgotten_at, EXCLUDED.forgotten_at)`;
+			// (Changed 2026-12-11, AUDIT X4) The upsert also adds 1 to generation (a new row starts at 1), which is what saves compare.
+			await tx`INSERT INTO memory_forgets (owner_id, forgotten_at, generation) VALUES (${ownerId}, ${at}, 1)
+				ON CONFLICT (owner_id) DO UPDATE SET forgotten_at = GREATEST(memory_forgets.forgotten_at, EXCLUDED.forgotten_at),
+				generation = memory_forgets.generation + 1`;
 			return { ok: true, value: deleted.length };
 		}));
 	}

@@ -1,7 +1,7 @@
 // FILE: src/application/submit-user-share.ts
 // LAYER: 2 - Application
 // PURPOSE: Record the person's spoken share at a share gate.
-// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/meeting.ts, ../contracts/intents.ts, ../contracts/transcript.ts, ../contracts/safety.ts, ../contracts/result.ts, ../contracts/errors.ts, ../domain/user-text-validator.ts, ../domain/safety-classifier.ts, ../domain/beat-completion.ts, ../domain/crisis-transition.ts, ../domain/beat-resolver.ts, ../domain/beat-id.ts, ./commit-then-broadcast.ts, ./enter-crisis.ts (AUDIT W9: a crisis share that lost its gate still enters crisis)
+// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/meeting.ts, ../contracts/intents.ts, ../contracts/transcript.ts, ../contracts/safety.ts, ../contracts/result.ts, ../contracts/errors.ts, ../domain/user-text-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/beat-completion.ts, ../domain/crisis-transition.ts, ../domain/beat-resolver.ts, ../domain/beat-id.ts, ./commit-then-broadcast.ts, ./enter-crisis.ts (AUDIT W9: a crisis share that lost its gate still enters crisis)
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'roomCopy' | 'crisis' | 'limits' | 'lease'>; record: MeetingRecord; intent: share intent; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: SHARE_TEXT_INVALID, WRONG_BEAT_KIND, STALE_BEAT, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
@@ -14,10 +14,11 @@ import type { IntentValue, WorkflowDeps } from '../contracts/workflows';
 import type { ClaimKey, MeetingRecord, MeetingState } from '../contracts/meeting';
 import type { UserIntent } from '../contracts/intents';
 import type { BeatOutcome, DraftEntry } from '../contracts/transcript';
+import type { SafetyAssessment } from '../contracts/safety';
 import type { Failure, Result } from '../contracts/result';
 import type { CommitErrorCode, StorageErrorCode, WorkflowErrorCode } from '../contracts/errors';
-import { validateShareText } from '../domain/user-text-validator';
-import { classifySafety } from '../domain/safety-classifier';
+import { trimShareText, validateShareText } from '../domain/user-text-validator';
+import { classifyAnyLength } from '../domain/safety-scan';
 import { completeBeat } from '../domain/beat-completion';
 import { enterCrisis } from '../domain/crisis-transition';
 import { resolveBeat } from '../domain/beat-resolver';
@@ -52,8 +53,13 @@ export async function submitUserShare(
 	if (first.id !== intent.expectedBeatId) return fail('STALE_BEAT', null);
 	const key: ClaimKey = { meetingId: record.id, beatId: first.id };
 // STEP 2: Validate intent.text with user-text-validator.validateShareText(intent.text, deps.limits). SHARE_TEXT_INVALID returns before any id or time is drawn.
+//         (Changed 2026-12-11, AUDIT X1) Safety comes first: STEP 4's classification now runs here, before validation, on
+//         trimShareText(intent.text) through safety-scan.classifyAnyLength (bounded work at any length; '' when intent.text is not a string).
+//         Text refused as SHARE_TEXT_INVALID (too long, U+0000, lone surrogate) that classified 'crisis' still enters crisis through
+//         rejectedCrisisShare: nothing is stored, no id is drawn, and the gate stays open for after Resume.
+	const assessment = assess(deps, intent.text);
 	const validated = validateShareText(intent.text, deps.limits);
-	if (!validated.ok) return fail(validated.error.code, null);
+	if (!validated.ok) return assessment.level === 'crisis' ? rejectedCrisisShare(deps, record, assessment, broadcast) : fail(validated.error.code, null);
 	const text = validated.value;
 // STEP 3: Read now = deps.clock.now() and draw the entry id with deps.random.newId() (CLOCK_UNAVAILABLE | ENTROPY_UNAVAILABLE -> SERVICE_UNAVAILABLE).
 	const clock = deps.clock.now();
@@ -61,7 +67,7 @@ export async function submitUserShare(
 	if (!clock.ok || !id.ok) return fail('SERVICE_UNAVAILABLE', null);
 	const now = clock.value;
 // STEP 4: Classify the trimmed text with safety-classifier.classifySafety(text, deps.safety). The assessment carries rule ids only.
-	const assessment = classifySafety(text, deps.safety);
+//         (Changed 2026-12-11, AUDIT X1) Done in STEP 2 before validation; for accepted text the result is exactly classifySafety(text).
 	const crisis = assessment.level === 'crisis';
 	let current = record;
 	let version = record.state.version;
@@ -102,7 +108,7 @@ export async function submitUserShare(
 //          of a plain replay that would drop the disclosure.
 		const settled = await settleFailure(deps, committed.error, key, first.kind, now, attempt);
 		if (settled.exit !== null) return settled.exit;
-		if (settled.lost !== null) return settleLostShare(deps, settled.lost, key, crisis, broadcast);
+		if (settled.lost !== null) return settleLostShare(deps, settled.lost, key, assessment, broadcast);
 		current = settled.retry;
 	}
 // STEP 11: Telemetry with at = now: 'crisis_entered' { source: 'user_share', ruleCount, ruleIds joined with ',' } when crisis, otherwise 'beat_completed' { beatKind: 'user_gate', level }. Never the text. Return ok({ version: committed.state.version, replayed: false }).
@@ -145,14 +151,28 @@ async function settleFailure(
  * replay answer, so a crisis disclosure that lost the race to another tab (or a pass) still enters crisis. Invalid text simply replays.
  */
 export async function replayShare(deps: ShareDeps, record: MeetingRecord, intent: ShareIntent, broadcast: BroadcastSeam): Promise<Result<IntentValue, WorkflowErrorCode>> {
-	const validated = validateShareText(intent.text, deps.limits);
-	const crisis = validated.ok && classifySafety(validated.value, deps.safety).level === 'crisis';
-	return settleLostShare(deps, record, { meetingId: record.id, beatId: intent.expectedBeatId }, crisis, broadcast);
+	// (Changed 2026-12-11, AUDIT X1) Classified whatever its length or characters: invalid text that classifies 'crisis' enters crisis too.
+	return settleLostShare(deps, record, { meetingId: record.id, beatId: intent.expectedBeatId }, assess(deps, intent.text), broadcast);
+}
+
+/** AUDIT X1: the safety assessment of a share's raw text, before (and whatever) validation says; '' (normal) when it is not a string. */
+function assess(deps: ShareDeps, raw: unknown): SafetyAssessment {
+	return classifyAnyLength(typeof raw === 'string' ? trimShareText(raw) : String(), deps.safety, deps.limits);
+}
+
+/**
+ * AUDIT X1: a share refused by validation (too long, invalid characters) whose text classified 'crisis'. Nothing is stored; crisis begins
+ * through enter-crisis (trigger help_request, so Resume returns to this same open gate), telemetry naming user_share and the rule ids.
+ * A finished meeting answers SHARE_TEXT_INVALID as before (the helpline banner stays on screen).
+ */
+function rejectedCrisisShare(deps: ShareDeps, record: MeetingRecord, assessment: SafetyAssessment, broadcast: BroadcastSeam): Promise<Result<IntentValue, WorkflowErrorCode>> {
+	if (record.state.status === 'finished') return Promise.resolve(fail('SHARE_TEXT_INVALID', null));
+	return enterCrisisWorkflow(deps, record, { source: 'help_request' }, broadcast, { source: 'user_share', ruleIds: assessment.matchedRuleIds });
 }
 
 /**
  * AUDIT W9: this share lost its gate to another answer and was never stored. Not crisis -> ok replayed. Crisis -> enter crisis through
- * enter-crisis (trigger help_request, since no stored share holds these words), which itself replays while crisis is already active.
+ * enter-crisis (trigger help_request, since no stored share holds these words; telemetry source user_share since AUDIT X7), which itself replays while crisis is already active.
  * Idempotent per key: when the stored answer at this gate is itself a crisis-flagged share, that share already entered crisis, so a
  * repeat of the same request replays instead of entering crisis a second time. A finished meeting replays (the helpline banner stays on screen).
  */
@@ -160,11 +180,11 @@ async function settleLostShare(
 	deps: ShareDeps,
 	record: MeetingRecord,
 	key: ClaimKey,
-	crisis: boolean,
+	assessment: SafetyAssessment,
 	broadcast: BroadcastSeam
 ): Promise<Result<IntentValue, WorkflowErrorCode>> {
 	const replayed = ok(record.state.version, true);
-	if (!crisis || record.state.status === 'finished') return replayed;
+	if (assessment.level !== 'crisis' || record.state.status === 'finished') return replayed;
 	const stored = await deps.meetings.loadOutcome(key);
 	if (!stored.ok) return storageFailure(stored.error);
 	const winnerId = stored.value !== null && stored.value.kind === 'entries_added' ? stored.value.entryIds[0] : undefined;
@@ -173,7 +193,8 @@ async function settleLostShare(
 		if (!winner.ok) return storageFailure(winner.error);
 		if (winner.value.crisisFlagged) return replayed;
 	}
-	return enterCrisisWorkflow(deps, record, { source: 'help_request' }, broadcast);
+	// (Changed 2026-12-11, AUDIT X7) Telemetry names the classifier's source (user_share) and its rule ids; the stored trigger stays help_request.
+	return enterCrisisWorkflow(deps, record, { source: 'help_request' }, broadcast, { source: 'user_share', ruleIds: assessment.matchedRuleIds });
 }
 
 /** The next-beat rule (D7): resolve the beat at nextState's cursor and turn every skipped conditional into a skip outcome. */

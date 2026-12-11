@@ -50,7 +50,7 @@ function state(version: number, crisis = false): MeetingState {
 }
 
 const record = (id: string, crisis = false): MeetingRecord => ({
-	id, ownerId: OWNER, createdAt: T0, seed: 'ab'.repeat(32),
+	id, ownerId: OWNER, createdAt: T0, seed: 'ab'.repeat(32), forgetGeneration: 0, // forgetGeneration added 2026-12-11, AUDIT X4
 	intake: { schemaVersion: 1, displayName: 'Sam', cleanTime: 'under_year', mood: 'numb', mindText: crisis ? 'scripted crisis test text' : '', listeningOnly: false },
 	roster: { schemaVersion: 1, seats: [{ slug: 'marcus', seatOrder: 0, role: 'chair' }, { slug: 'heather', seatOrder: 1, role: 'member' }], visitorProfiles: [], speakingOrder: ['heather'] },
 	state: state(0, crisis)
@@ -81,7 +81,7 @@ beforeAll(async () => {
 	if (PG_SKIP_REASON !== null) return;
 	schema = await openSchema();
 	const { PostgresMeetingStore } = await import('../../src/infrastructure/real/postgres-meeting-store');
-	realStore = new PostgresMeetingStore({ connectionString: schema.connectionString, statementTimeoutMs: 5000, defaultRetryAfterMs: RETRY, connectTimeoutSeconds: 10, idleTimeoutSeconds: 30, maxConnections: 10 });
+	realStore = new PostgresMeetingStore({ connectionString: schema.connectionString, statementTimeoutMs: 5000, defaultRetryAfterMs: RETRY, connectTimeoutSeconds: 10, idleTimeoutSeconds: 30, maxConnections: 10, schemaRecheckMs: 30000 });
 });
 afterAll(async () => {
 	await realStore?.close();

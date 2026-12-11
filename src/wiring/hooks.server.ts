@@ -1,10 +1,11 @@
 // FILE: src/wiring/hooks.server.ts
 // LAYER: 5 - Composition root
 // PURPOSE: Prepare every request's locals before any route runs.
-// ALLOWED IMPORTS: @sveltejs/kit (ServerInit, Handle types), src/contracts/*, src/wiring/app-wiring.ts; src/wiring/environment.ts (readOriginNotice only; added 2026-12-10, AUDIT Gate 4 P11); src/wiring/dev-wiring.ts ONLY through a dynamic import inside an import.meta.env.DEV branch
+// ALLOWED IMPORTS: @sveltejs/kit (ServerInit, Handle types), src/contracts/*, src/wiring/app-wiring.ts; src/wiring/environment.ts (readOriginNotice only; added 2026-12-10, AUDIT Gate 4 P11); src/wiring/content/crisis-script.data.ts (crisisScript, static data only; added 2026-12-11, AUDIT whole-app review 2); src/wiring/dev-wiring.ts ONLY through a dynamic import inside an import.meta.env.DEV branch
 // FORBIDDEN IMPORTS: src/domain/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/test-wiring.ts and src/wiring/harness-loader.ts (dev-wiring reaches them)
 // INPUTS: the SvelteKit request event (cookies, url, route id, locals)
 // OUTPUTS: init (boots eagerly, before any request); handle (fills event.locals to the RequestLocals contract: viewerId, mode, actions, makeBroadcast, intakeOptions, collapsedCrisisPanel, clientTuning, harness; returns the resolved response)
+//          (Changed 2026-12-11, AUDIT X1) locals also carry inputLimits.
 // STATUS: TRANSLATED
 // NOTE: svelte.config.js points kit.files.hooks.server at this file, so the hook lives in wiring, not presentation.
 
@@ -14,6 +15,8 @@
 // is served. handle awaits the same promise and answers 503 if it ever finds no booted app (a framework that skipped init, or a dev server
 // that keeps serving after init failed), and never runs a route without services.
 // GAP: with no booted app there is no config, and this file may not import the crisis content, so that 503 page carries no crisis lines.
+//      (Closed 2026-12-11, AUDIT whole-app review 2) This file now imports crisis-script.data.ts directly (static data, no boot needed), so
+//      the 503 page shows its resourceTitle and resourceLines even when boot failed.
 // GAP: bootApp returns no ClockSeam, so request_failed (STEP 10) is stamped with Date.now(); the composition root is outside the determinism rule.
 
 import type { Cookies, Handle, ServerInit } from '@sveltejs/kit';
@@ -23,6 +26,7 @@ import type { ViewerId } from '../contracts/ids';
 import type { Result } from '../contracts/result';
 import { bootApp, type BootedApp } from './app-wiring';
 import { readOriginNotice } from './environment';
+import { crisisScript } from './content/crisis-script.data';
 
 type BootResult = Result<BootedApp, BootErrorCode>;
 type Panel = AppServices['collapsedCrisisPanel'];
@@ -95,6 +99,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		intakeOptions: services.intakeOptions,
 		collapsedCrisisPanel: services.collapsedCrisisPanel,
 		clientTuning: services.clientTuning,
+		inputLimits: services.inputLimits, // AUDIT X1
 		harness: services.harness,
 		viewerId
 	};
@@ -105,8 +110,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return new Response(NOT_FOUND_LINE, { status: NOT_FOUND_STATUS, headers: PLAIN_HEADERS });
 	}
 // STEP 10: handle: resolve the request; when the response status is 5xx, record telemetry request_failed with fields { routeId, status } only, never body text.
+//          (Changed 2026-12-11, AUDIT X6) A 5xx also starts app.recheckSchema() without awaiting it: a schema that was missing or unknown at
+//          boot is looked at again (rate-limited in app-wiring), so a migration run after boot is noticed and logged without a restart.
 	const response = await resolve(event);
 	if (response.status >= SERVER_ERROR_MIN) {
+		void app.recheckSchema();
 		await telemetry.record({ name: 'request_failed', at: Date.now(), meetingId: null, fields: { routeId: event.route.id ?? NO_ROUTE, status: response.status } });
 	}
 	return response;
@@ -144,7 +152,10 @@ function setIdentityCookie(cookies: Cookies, cookie: AppServices['cookie'], cred
 }
 
 /** STEP 7 page: plain text, the standard unavailable line, then the crisis resources when a booted config holds them. */
+// (Changed 2026-12-11, AUDIT whole-app review 2) With no booted app (panel null) the resources come straight from crisis-script.data.ts,
+// so a failed boot's 503 page still lists every crisis number.
 function unavailable(panel: Panel | null): Response {
-	const lines = panel === null ? [UNAVAILABLE_LINE] : [UNAVAILABLE_LINE, '', panel.resourceTitle, ...panel.resourceLines];
+	const shown = panel ?? { resourceTitle: crisisScript.resourceTitle, resourceLines: crisisScript.resourceLines };
+	const lines = [UNAVAILABLE_LINE, '', shown.resourceTitle, ...shown.resourceLines];
 	return new Response(lines.join('\n'), { status: UNAVAILABLE_STATUS, headers: PLAIN_HEADERS });
 }

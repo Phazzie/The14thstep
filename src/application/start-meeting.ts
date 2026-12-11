@@ -1,10 +1,10 @@
 // FILE: src/application/start-meeting.ts
 // LAYER: 2 - Application
 // PURPOSE: Create a meeting from a validated setup form.
-// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/intake.ts, ../contracts/meeting.ts, ../contracts/safety.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/telemetry.ts, ../domain/intake-validator.ts, ../domain/safety-classifier.ts, ../domain/roster-builder.ts, ../domain/plan-builder.ts, ../domain/meeting-factory.ts, ../domain/beat-resolver.ts
+// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/intake.ts, ../contracts/meeting.ts, ../contracts/safety.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/telemetry.ts, ../domain/intake-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/roster-builder.ts, ../domain/plan-builder.ts, ../domain/meeting-factory.ts, ../domain/beat-resolver.ts
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
-// INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash'>; viewerId: ViewerId; form: RawIntakeForm
-// OUTPUTS: Promise<Result<StartMeetingValue, WorkflowErrorCode>>; ok({ issues }) for form errors (no meeting created); errors: ROSTER_INVALID, PLAN_INVALID, STATE_INVALID, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
+// INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'memory' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash'> ('memory' added 2026-12-11, AUDIT X4: the owner's forget generation); viewerId: ViewerId; form: RawIntakeForm
+// OUTPUTS: Promise<Result<StartMeetingValue, WorkflowErrorCode>>; ok({ issues, crisisSupport }) for form errors (no meeting created; crisisSupport added 2026-12-11, AUDIT X1); errors: ROSTER_INVALID, PLAN_INVALID, STATE_INVALID, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
 // STATUS: TRANSLATED
 // NOTE: Intake crisis (D4) is built by meeting-factory at version 0; this file never calls crisis-transition and never changes the version.
 
@@ -19,7 +19,7 @@ import type { Result } from '../contracts/result';
 import type { WorkflowErrorCode } from '../contracts/errors';
 import type { TelemetryEvent } from '../contracts/seams/telemetry';
 import { validateIntake } from '../domain/intake-validator';
-import { classifySafety } from '../domain/safety-classifier';
+import { classifyAnyLength } from '../domain/safety-scan';
 import { buildRoster } from '../domain/roster-builder';
 import { buildPlan } from '../domain/plan-builder';
 import { createMeetingRecord } from '../domain/meeting-factory';
@@ -27,7 +27,7 @@ import { resolveBeat } from '../domain/beat-resolver';
 
 export type StartDeps = Pick<
 	WorkflowDeps,
-	'meetings' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash'
+	'meetings' | 'memory' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash'
 >;
 type ActionCounts = Readonly<Record<MeetingRecord['roster']['seats'][number]['slug'], number>>;
 
@@ -37,11 +37,24 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 	if (!clock.ok) return fail('SERVICE_UNAVAILABLE', null);
 	const now = clock.value;
 // STEP 2: Validate the form with intake-validator.validateIntake(form, deps.limits, deps.intakeOptions, deps.roomCopy). On { issues } record telemetry 'intake_rejected' { issueCount, issueCodes joined with ',' } (never field values) and return ok({ issues }): no id drawn, nothing stored.
-	const validated = validateIntake(form, deps.limits, deps.intakeOptions, deps.roomCopy);
+//         (Changed 2026-12-11, AUDIT X1) Safety comes first: STEP 4's classification now runs here, before validation, on the trimmed raw
+//         mindText ('' when it is not a string) through safety-scan.classifyAnyLength (bounded work at any length). Then:
+//           - every answer valid -> go on as before (the assessment is exactly classifySafety of the stored mindText);
+//           - 'crisis' and every issue is on mindText (too long, invalid characters) -> validate again without the mindText, so the meeting
+//             starts in crisis support exactly as a crisis intake does (meeting-factory at version 0) with mindText '' (the refused text is never stored);
+//           - otherwise -> 'intake_rejected' as before, plus 'crisis_entered' { source: 'intake', ruleCount, ruleIds } with meetingId null when the
+//             level is 'crisis', and return ok({ issues, crisisSupport: level is 'crisis' }) so the setup page shows the crisis resources.
+	const assessment: SafetyAssessment = classifyAnyLength(typeof form.mindText === 'string' ? form.mindText.trim() : String(), deps.safety, deps.limits);
+	const crisis = assessment.level === 'crisis';
+	let validated = validateIntake(form, deps.limits, deps.intakeOptions, deps.roomCopy);
+	if (!validated.ok && crisis && validated.issues.every((issue) => issue.field === 'mindText')) {
+		validated = validateIntake({ ...form, mindText: undefined }, deps.limits, deps.intakeOptions, deps.roomCopy);
+	}
 	if (!validated.ok) {
 		const issueCodes = validated.issues.map((issue) => issue.code).join();
 		await deps.telemetry.record({ name: 'intake_rejected', at: now, meetingId: null, fields: { issueCount: validated.issues.length, issueCodes } });
-		return { ok: true, value: { issues: validated.issues } };
+		if (crisis) await deps.telemetry.record(crisisEntered(now, null, assessment));
+		return { ok: true, value: { issues: validated.issues, crisisSupport: crisis } };
 	}
 	const intake = validated.intake;
 // STEP 3: Draw the meeting id with deps.random.newId() and the seed with deps.random.newSeed(), both before any domain work. ENTROPY_UNAVAILABLE -> SERVICE_UNAVAILABLE. newSeed is called exactly once per meeting, here and nowhere else.
@@ -49,7 +62,11 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 	const seed = deps.random.newSeed();
 	if (!meetingId.ok || !seed.ok) return fail('SERVICE_UNAVAILABLE', null);
 // STEP 4: Classify intake.mindText with safety-classifier.classifySafety(intake.mindText, deps.safety) ('' classifies 'normal'). The assessment carries rule ids only.
-	const assessment: SafetyAssessment = classifySafety(intake.mindText, deps.safety);
+//         (Changed 2026-12-11, AUDIT X1) Done in STEP 2, before validation, so a refused mindText is classified too.
+//         (Changed 2026-12-11, AUDIT X4) Also read the owner's forget generation with deps.memory.forgetGeneration(viewerId); any storage error
+//         gives -1 (unknown: this meeting will store no notes) and never blocks the meeting, which may be someone in crisis.
+	const generation = await deps.memory.forgetGeneration(viewerId);
+	const forgetGeneration = generation.ok ? generation.value : -1;
 // STEP 5: Build the roster with roster-builder.buildRoster(deps.catalog, deps.flow, seed, deps.seedHash). ROSTER_INVALID is returned unchanged; it means bad content data, not bad input.
 	const roster = buildRoster(deps.catalog, deps.flow, seed.value, deps.seedHash);
 	if (!roster.ok) return fail(roster.error.code, null);
@@ -63,7 +80,8 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 	if (!plan.ok) return fail(plan.error.code, null);
 // STEP 7: Assemble the record with meeting-factory.createMeetingRecord({ meetingId, ownerId: viewerId, seed, now, intake, roster, plan, intakeSafetyLevel: assessment.level }); its STATE_INVALID error is returned unchanged. state.version is 0 in every case; when the level is 'crisis' the factory applies crisis-transition.enterCrisis({ source: 'intake' }) inside itself (D4), so the record is already in crisis at version 0. 'heavy' at intake changes nothing in v1 except keeping mindText out of prompts.
 	const created = createMeetingRecord({
-		meetingId: meetingId.value, ownerId: viewerId, seed: seed.value, now, intake, roster: roster.value, plan: plan.value, intakeSafetyLevel: assessment.level
+		meetingId: meetingId.value, ownerId: viewerId, seed: seed.value, now, intake, roster: roster.value, plan: plan.value, intakeSafetyLevel: assessment.level,
+		forgetGeneration
 	});
 	if (!created.ok) return fail(created.error.code, null);
 // STEP 8: Resolve the first beat with beat-resolver.resolveBeat(record, null, deps.flow, deps.pauses) (crisis_support for an intake crisis) and set record.state.activeBeat = beat and record.state.cursor = beat.cursor, so the first page load already has a persisted beat. createMeeting stores no skip rows, so a non-empty skippedConditionCursors here is PLAN_INVALID (a plan never opens on a conditional).
@@ -79,18 +97,20 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 		return code === 'STORAGE_TIMEOUT' || code === 'STORAGE_UNAVAILABLE' ? fail('BEAT_RETRYABLE', retryAfterMs) : fail('SERVICE_UNAVAILABLE', null);
 	}
 // STEP 10: Record telemetry 'meeting_started' { listeningOnly, crisisAtIntake, visitorCount }, and when the level is 'crisis' also 'crisis_entered' { source: 'intake', ruleCount, ruleIds joined with ',' }. Ignore TELEMETRY_DROPPED. Never log name, mood, clean time or mind text.
-	const crisis = assessment.level === 'crisis';
 	const events: TelemetryEvent[] = [{
 		name: 'meeting_started', at: now, meetingId: record.id,
 		fields: { listeningOnly: intake.listeningOnly, crisisAtIntake: crisis, visitorCount: record.roster.visitorProfiles.length }
 	}];
-	if (crisis) {
-		const ruleIds = assessment.matchedRuleIds;
-		events.push({ name: 'crisis_entered', at: now, meetingId: record.id, fields: { source: 'intake', ruleCount: ruleIds.length, ruleIds: ruleIds.join() } });
-	}
+	if (crisis) events.push(crisisEntered(now, record.id, assessment));
 	for (const event of events) await deps.telemetry.record(event);
 // STEP 11: Return ok({ meetingId: record.id }). The meeting id is the only thing that travels in the URL.
 	return { ok: true, value: { meetingId: record.id } };
+}
+
+/** STEP 10's 'crisis_entered' { source: 'intake', ruleCount, ruleIds joined with ',' }; meetingId null when no meeting could start (STEP 2). */
+function crisisEntered(at: TelemetryEvent['at'], meetingId: TelemetryEvent['meetingId'], assessment: SafetyAssessment): TelemetryEvent {
+	const ruleIds = assessment.matchedRuleIds;
+	return { name: 'crisis_entered', at, meetingId, fields: { source: 'intake', ruleCount: ruleIds.length, ruleIds: ruleIds.join() } };
 }
 
 function fail(code: WorkflowErrorCode, retryAfterMs: number | null): Result<never, WorkflowErrorCode> {

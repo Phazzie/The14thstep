@@ -4,10 +4,11 @@
 // ALLOWED IMPORTS: ../contracts/result.ts, ../contracts/errors.ts (DomainErrorCode), ../contracts/config.ts (LimitsConfig, RoomCopyConfig)
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: raw: unknown (the share text or the topic from the intent body); limits: LimitsConfig (maxShareInputChars); roomCopy: RoomCopyConfig (topicOptions)
-// OUTPUTS: validateShareText -> Result<string, 'SHARE_TEXT_INVALID'>; validateTopic -> Result<string, 'TOPIC_INVALID'>
+// OUTPUTS: validateShareText -> Result<string, 'SHARE_TEXT_INVALID'>; validateTopic -> Result<string, 'TOPIC_INVALID'>; trimShareText -> string (STEP 2's normalizing alone, so submit-user-share can classify the exact text it would store before any check; added 2026-12-11, AUDIT X1)
 // STATUS: TRANSLATED
 
 // SIGNATURE: validateShareText(raw: unknown, limits: LimitsConfig): Result<string, Extract<DomainErrorCode, 'SHARE_TEXT_INVALID'>>; validateTopic(raw: unknown, roomCopy: RoomCopyConfig): Result<string, Extract<DomainErrorCode, 'TOPIC_INVALID'>>
+// SIGNATURE: trimShareText(raw: string): string
 
 import type { Result } from '../contracts/result';
 import type { DomainErrorCode } from '../contracts/errors';
@@ -21,11 +22,12 @@ export function validateShareText(raw: unknown, limits: LimitsConfig): Result<st
 // STEP 1: validateShareText: if raw is not a string -> err SHARE_TEXT_INVALID.
 	if (typeof raw !== 'string') return fail('SHARE_TEXT_INVALID');
 // STEP 2: Normalize line endings to '\n', trim the ends, keep inner newlines (people write in paragraphs). Do not collapse inner whitespace; the person's words are stored as written.
-	const text = raw.replace(/\r\n?/gu, '\n').trim();
+	const text = trimShareText(raw);
 // STEP 3: If the trimmed text is '' -> err SHARE_TEXT_INVALID. If its length > limits.maxShareInputChars -> err SHARE_TEXT_INVALID (reject, never truncate the person's words).
 //         Text holding U+0000 or a lone surrogate -> err SHARE_TEXT_INVALID too, because Postgres cannot store either and would refuse the commit on every retry. (Changed 2026-12-10, AUDIT Gate 4 G1)
 	if (text.length === 0 || text.length > limits.maxShareInputChars) return fail('SHARE_TEXT_INVALID');
 	if (UNSTORABLE.test(text)) return fail('SHARE_TEXT_INVALID');
+//         (Changed 2026-12-11, AUDIT X1) These checks no longer come first: submit-user-share classifies trimShareText(raw) for safety before calling this, so a crisis line in a share refused here as too long or invalid still starts crisis support (the refused text is never stored).
 // STEP 4: Return ok(trimmed). The failure message is a fixed code-only message; the person's text is never put into Failure.message.
 	return { ok: true, value: text };
 }
@@ -36,6 +38,10 @@ export function validateTopic(raw: unknown, roomCopy: RoomCopyConfig): Result<st
 // STEP 6: No match -> err TOPIC_INVALID. Match -> ok(the configured option string), so the stored topic is always the config's own copy.
 	if (option === undefined) return fail('TOPIC_INVALID');
 	return { ok: true, value: option };
+}
+/** STEP 2's normalizing alone: line endings to '\n', ends trimmed. Exported so the safety check reads exactly the text this validator would accept. */
+export function trimShareText(raw: string): string {
+	return raw.replace(/\r\n?/gu, '\n').trim();
 }
 // STEP 7: retryAfterMs is always null on these failures.
 function fail<E extends Extract<DomainErrorCode, 'SHARE_TEXT_INVALID' | 'TOPIC_INVALID'>>(code: E): Result<string, E> {

@@ -26,5 +26,6 @@ export async function bootDevApp(): Promise<Result<BootedApp, BootErrorCode>> {
 	// The harness runs its scenarios on fresh fakes and fixture AI (harness-loader.ts -> test-wiring.ts); the app's own actions stay real.
 	const harness = services.mode === 'development' ? createHarnessLoader() : null;
 // STEP 3: Return { services, telemetry } with no other change; the actions stay the real ones.
-	return { ok: true, value: Object.freeze({ services: Object.freeze({ ...services, harness }), telemetry }) };
+//         (Changed 2026-12-11, AUDIT X6) recheckSchema is passed through unchanged too (BootedApp gained it).
+	return { ok: true, value: Object.freeze({ ...booted.value, services: Object.freeze({ ...services, harness }), telemetry }) };
 }

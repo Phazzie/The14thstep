@@ -50,6 +50,7 @@ export interface MeetingRecord {
 	id: MeetingId;
 	ownerId: ViewerId; // The only viewer allowed to load or act on this meeting. Every workflow compares it before doing anything.
 	createdAt: EpochMs;
+	forgetGeneration: number; // Integer >= -1. The owner's forget generation (MemoryStoreSeam.forgetGeneration) read when the meeting was created; notes are stored at close only while it still matches, so a "forget everything" after creation wins whatever the app clocks say. -1 = it could not be read: this meeting never stores notes. Never changes. (Added 2026-12-11, AUDIT X4)
 	seed: MeetingSeed;
 	intake: UserIntake; // Stored server-side only. Never sent to the browser except displayName and listeningOnly via RoomSnapshot.
 	roster: Roster;

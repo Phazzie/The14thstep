@@ -158,3 +158,17 @@ No Critical findings. Fixes verified with the reviewer's own scenarios and new t
 | W8 | close-meeting | Minor | notesSaved reported prepared count. | Telemetry uses stored count; committed outcome keeps accepted count (order fixed in A1). |
 | W9 | submit-user-share | Minor | A share that lost a race skipped safety classification. | Fixed. Replays are classified; a crisis share enters crisis once. |
 | W10 | postgres-error-map | Minor | errno names read as SQLSTATE. | Fixed. |
+
+## Whole-app hostile review, round 2 (2026-12-11)
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| X1 | submit-user-share, start-meeting, user-text-validator | Critical | Text over the length limit was refused before the crisis check, so "I want to kill myself tonight" inside a too-long share or intake answer never started crisis support. | Fixed. New domain/safety-scan.ts classifies first, in overlapping windows (2000 chars, 200 overlap, at most 10 windows, so any share that fits the 16384-byte request body is read whole); a refused crisis text still starts crisis support and is never stored. Length counters on the forms. 9 new tests. |
+| X2 | safety-classifier | Major | Adversarial text (1000 pill emoji) took 2.6 s of blocking work per message. | Fixed. Near-linear matching; worst case seen 35 ms for a normal-length message and 269 ms for a 16,000-character adversarial body. Crisis list results identical (md5 of every output unchanged). |
+| X3 | stores, character beat | Minor | After a crisis and Resume, an old worker could still spend an AI call. | Fixed. The worker reloads before each AI call and stops if its claim is dead. |
+| X4 | memory stores | Minor | Forget used app-clock times; clock skew could let old notes back in. | Fixed. Per-owner forget generation stamped on each meeting (migration 0003). |
+| X5 | tools/migrate.ts | Minor | A database made before the ledger failed to migrate. | Fixed. Baselines a pre-ledger schema, refuses a half-made one. |
+| X6 | boot schema check | Minor | Check memoized forever; dev needed a database. | Fixed. Rechecks after failures (at most every 30 s); dev skips it. |
+| X7 | submit-user-share | Minor | Lost crisis share logged the wrong source. | Fixed. |
+| X8 | hooks.server | Minor | The "unavailable" page after a failed boot showed no crisis numbers. | Fixed. Numbers come straight from crisis-script data. |
+| X9 | tests (shim) | Note | One full-suite run hung in snapshot-store.test.ts; three single runs and a full rerun passed. Recheck under real Vitest after install. | Open. |

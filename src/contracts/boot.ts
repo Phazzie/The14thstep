@@ -9,7 +9,7 @@
 
 import type { ViewerId } from './ids';
 import type { RoomSnapshot } from './snapshot';
-import type { ClientTuningConfig, CookieIdentityConfig, IntakeOptionsConfig, PostgresAdapterConfig, SseAdapterConfig, XaiAdapterConfig, CrisisScriptConfig } from './config';
+import type { ClientTuningConfig, CookieIdentityConfig, InputLimitsCopyConfig, IntakeOptionsConfig, PostgresAdapterConfig, SseAdapterConfig, XaiAdapterConfig, CrisisScriptConfig } from './config';
 import type { RoomActions, WorkflowDeps } from './workflows';
 import type { IdentitySeam } from './seams/identity';
 import type { BroadcastStream } from './seams/broadcast';
@@ -40,6 +40,7 @@ export interface BuiltConfig {
 	cookie: CookieIdentityConfig;
 	clientTuning: ClientTuningConfig;
 	sse: SseAdapterConfig; // Added 2026-12-11, AUDIT W6: the intent stream's heartbeat interval.
+	inputLimits: InputLimitsCopyConfig; // Added 2026-12-11, AUDIT X1: text-box limits and counter copy for the browser.
 }
 
 /** Dev-only scenario renderer. Built only by the development entry of src/wiring; null in production, so the production bundle never contains fakes. */
@@ -56,6 +57,7 @@ export interface AppServices {
 	intakeOptions: IntakeOptionsConfig; // Labels for the setup form.
 	collapsedCrisisPanel: Pick<CrisisScriptConfig, 'resourceTitle' | 'resourceLines'>; // Shown on every page, before any meeting exists.
 	clientTuning: ClientTuningConfig;
+	inputLimits: InputLimitsCopyConfig; // Added 2026-12-11, AUDIT X1: the setup form and the composer show a length counter from it.
 	harness: HarnessLoader | null; // null unless mode = 'development' AND the dev entry built it.
 	cookie: Pick<CookieIdentityConfig, 'cookieName' | 'maxAgeSeconds' | 'secureCookies'>; // Read only by hooks.server.ts to set the cookie. Never the secret.
 }

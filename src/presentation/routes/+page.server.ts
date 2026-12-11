@@ -3,16 +3,19 @@
 // PURPOSE: Serve the setup page.
 // ALLOWED IMPORTS: src/contracts/* (types only); the bound services on event.locals (set by src/wiring/hooks.server.ts); @sveltejs/kit (redirect, error, fail, json)
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, direct imports of src/wiring/* (services arrive only through event.locals), $env/*, process.env
-// INPUTS: event.locals.viewerId (ViewerId), event.locals.actions (RoomActions), event.locals.intakeOptions (IntakeOptionsConfig labels for the form), event.request FormData
+// INPUTS: event.locals.viewerId (ViewerId), event.locals.actions (RoomActions), event.locals.intakeOptions (IntakeOptionsConfig labels for the form), event.request FormData;
+//         event.locals.inputLimits and event.locals.collapsedCrisisPanel (added 2026-12-11, AUDIT X1)
 // OUTPUTS: load: { cleanTimeOptions, moodOptions }; actions.default: redirect 303 to /meeting/{meetingId}, or fail(400, { issues }), or error(503)
+//          (Changed 2026-12-11, AUDIT X1) load also returns inputLimits; fail(400) also carries crisisPanel (expanded) when crisisSupport is true.
 // STATUS: TRANSLATED
 
 import { error, fail, redirect, type Actions, type ServerLoad } from '@sveltejs/kit';
 import type { WorkflowErrorCode } from '../../contracts/errors';
-import type { IntakeOptionsConfig } from '../../contracts/config';
+import type { InputLimitsCopyConfig, IntakeOptionsConfig } from '../../contracts/config';
+import type { CrisisPanelView } from '../../contracts/snapshot';
 import type { RawIntakeForm } from '../../contracts/intake';
 
-type SetupPageData = Pick<IntakeOptionsConfig, 'cleanTimeOptions' | 'moodOptions'>;
+type SetupPageData = Pick<IntakeOptionsConfig, 'cleanTimeOptions' | 'moodOptions'> & { inputLimits: InputLimitsCopyConfig };
 
 const SEE_OTHER = 303;
 const BAD_REQUEST = 400;
@@ -23,9 +26,11 @@ const GENERIC_ERROR_LINE = 'Something went wrong. Please try again.';
 const INVALID_FORM_LINE = 'The form could not be read. Please try again.';
 
 // STEP 1: load: read the option lists from event.locals.intakeOptions (wiring put them there). Return only labels and values; nothing about any meeting. The crisis banner copy comes from +layout.server.ts.
+//         (Changed 2026-12-11, AUDIT X1) Also return locals.inputLimits, so the form can show each box's length and limit.
 export const load: ServerLoad = ({ locals }): SetupPageData => ({
 	cleanTimeOptions: locals.intakeOptions.cleanTimeOptions,
-	moodOptions: locals.intakeOptions.moodOptions
+	moodOptions: locals.intakeOptions.moodOptions,
+	inputLimits: locals.inputLimits
 });
 
 export const actions: Actions = {
@@ -52,7 +57,12 @@ export const actions: Actions = {
 		if (result.ok) {
 			if ('meetingId' in result.value) redirect(SEE_OTHER, `/meeting/${result.value.meetingId}`);
 // STEP 6: ok + { issues } -> fail(400, { issues }). Return the issues only; never echo the submitted mindText back in the response.
-			return fail(BAD_REQUEST, { issues: result.value.issues });
+//         (Changed 2026-12-11, AUDIT X1) When crisisSupport is true (crisis words in an answer that could not start a meeting), also return
+//         crisisPanel = the collapsed panel's title and resource lines with expanded true; the root layout shows it open. Still no answer echoed.
+			if (!result.value.crisisSupport) return fail(BAD_REQUEST, { issues: result.value.issues });
+			const { resourceTitle, resourceLines } = locals.collapsedCrisisPanel;
+			const crisisPanel: CrisisPanelView = { expanded: true, title: resourceTitle, resourceLines };
+			return fail(BAD_REQUEST, { issues: result.value.issues, crisisPanel });
 		}
 // STEP 7: error SERVICE_UNAVAILABLE or BEAT_RETRYABLE (storage timeout or outage at setup) -> error(503) with the standard "the room is unavailable for a moment, please try again" message. Any other WorkflowErrorCode -> error(500) with a generic message. Never put Failure.message in the page; log nothing here (the workflow already recorded telemetry).
 		const code: WorkflowErrorCode = result.error.code;

@@ -19,7 +19,9 @@ const RETRY = 1000;
 const CAP = 4;
 const T0 = 1_800_000_000_000;
 /** meetingCreatedAt for every seeded meeting (AUDIT W3): before T0, and no test forgets before it unless the case says so. */
-const STARTED = T0 - 3_600_000;
+// (Changed 2026-12-11, AUDIT X4) The fourth argument is now the meeting's forget generation: every owner here is fresh (generation 0),
+// and no test forgets before a seeded save unless the case says so.
+const STARTED = 0;
 let counter = 0;
 const uuid = (): string => `fedcba00-0000-4000-8000-${(counter += 1).toString(16).padStart(12, '0')}`;
 const code = (r: { ok: boolean; error?: { code: string } }): string => (r.ok ? 'ok' : (r.error as { code: string }).code);
@@ -47,7 +49,7 @@ beforeAll(async () => {
 	if (PG_SKIP_REASON !== null) return;
 	schema = await openSchema();
 	const { PostgresMemoryStore } = await import('../../src/infrastructure/real/postgres-memory-store');
-	realStore = new PostgresMemoryStore({ connectionString: schema.connectionString, statementTimeoutMs: 5000, defaultRetryAfterMs: RETRY, connectTimeoutSeconds: 10, idleTimeoutSeconds: 30, maxConnections: 10 }, CAP);
+	realStore = new PostgresMemoryStore({ connectionString: schema.connectionString, statementTimeoutMs: 5000, defaultRetryAfterMs: RETRY, connectTimeoutSeconds: 10, idleTimeoutSeconds: 30, maxConnections: 10, schemaRecheckMs: 30000 }, CAP);
 });
 afterAll(async () => {
 	await schema?.drop();
@@ -159,28 +161,37 @@ for (const side of sides) {
 
 // STEP 8: Given deleteAllNotes(owner, at), Then a meeting created at or before at stores nothing when it is saved later (ok(0), and 0 again on a
 //         retry), a meeting created after at stores as usual, other owners are untouched, and a non-positive at is CORRUPT_RECORD. (Added 2026-12-11, AUDIT W3)
+//         (Changed 2026-12-11, AUDIT X4) Read "created at or before at" as "stamped with an older forget generation": forgetGeneration(owner)
+//         counts deleteAllNotes calls, and saveMeetingNotes stores only when the meeting's generation still equals it.
 		it('STEP 8: notes from a meeting that started before "forget" are never stored', async () => {
+			// (Changed 2026-12-11, AUDIT X4) Generations, not times: forgetGeneration counts deleteAllNotes calls (0, then 1, then 2), a meeting
+			// stamped with an older generation stores nothing (ok(0), and 0 again on a retry) whatever the clocks say, and -1 (unknown) never stores.
 			const { store, fake } = side.make();
 			const owner = uuid();
 			const other = uuid();
-			const forgetAt = T0 + 100;
-			expect(value(await store.deleteAllNotes(owner, forgetAt))).toBe(0);
-			expect(value(await store.deleteAllNotes(owner, T0))).toBe(0); // An earlier time never moves the mark back.
+			expect(value(await store.forgetGeneration(owner))).toBe(0);
+			expect(value(await store.deleteAllNotes(owner, T0 + 100))).toBe(0);
+			expect(value(await store.forgetGeneration(owner))).toBe(1);
+			expect(value(await store.deleteAllNotes(owner, T0))).toBe(0); // An earlier clock reading still counts as a newer forget.
+			expect(value(await store.forgetGeneration(owner))).toBe(2);
 			const early = uuid();
 			const earlyNotes = [note(owner, early, T0 + 200), note(owner, early, T0 + 201)];
-			expect(value(await store.saveMeetingNotes(owner, early, earlyNotes, T0 + 50))).toBe(0);
-			expect(value(await store.saveMeetingNotes(owner, early, earlyNotes, T0 + 50))).toBe(0);
-			const sameMs = uuid();
-			expect(value(await store.saveMeetingNotes(owner, sameMs, [note(owner, sameMs, T0 + 202)], forgetAt))).toBe(0);
+			expect(value(await store.saveMeetingNotes(owner, early, earlyNotes, 1))).toBe(0);
+			expect(value(await store.saveMeetingNotes(owner, early, earlyNotes, 1))).toBe(0);
+			const unknown = uuid();
+			expect(value(await store.saveMeetingNotes(owner, unknown, [note(owner, unknown, T0 + 202)], -1))).toBe(0);
 			const late = uuid();
 			const lateNotes = [note(owner, late, T0 + 300)];
-			expect(value(await store.saveMeetingNotes(owner, late, lateNotes, forgetAt + 1))).toBe(1);
+			expect(value(await store.saveMeetingNotes(owner, late, lateNotes, 2))).toBe(1);
 			expect(await all(store, owner)).toEqual(lateNotes);
 			const theirs = uuid();
 			const theirNotes = [note(other, theirs, T0 + 400)];
-			expect(value(await store.saveMeetingNotes(other, theirs, theirNotes, T0 + 50))).toBe(1);
+			expect(value(await store.saveMeetingNotes(other, theirs, theirNotes, 0))).toBe(1);
+			expect(value(await store.forgetGeneration(other))).toBe(0);
+			expect(value(await store.forgetGeneration('not-a-uuid'))).toBe(0);
 			expect(code(await store.deleteAllNotes(owner, 0))).toBe('CORRUPT_RECORD');
-			expect(code(await store.saveMeetingNotes(owner, uuid(), lateNotes, 0))).toBe('CORRUPT_RECORD');
+			expect(code(await store.saveMeetingNotes(owner, uuid(), lateNotes, -2))).toBe('CORRUPT_RECORD');
+			expect(code(await store.saveMeetingNotes(owner, uuid(), lateNotes, 1.5))).toBe('CORRUPT_RECORD');
 			if (fake !== null) expect(fake.snapshot(owner)).toEqual(lateNotes);
 		});
 
@@ -193,7 +204,7 @@ for (const side of sides) {
 				const meetingId = uuid();
 				const notes = [note(owner, meetingId, T0 + 20), note(owner, meetingId, T0 + 21)];
 				const forget = () => store.deleteAllNotes(owner, T0 + 10);
-				const save = () => store.saveMeetingNotes(owner, meetingId, notes, T0 + 5);
+				const save = () => store.saveMeetingNotes(owner, meetingId, notes, 0); // generation 0: stamped before the forget (AUDIT X4)
 				const results = round % 2 === 0 ? await Promise.all([save(), forget()]) : await Promise.all([forget(), save()]);
 				expect(results.map((r) => code(r))).toEqual(['ok', 'ok']);
 				expect(await all(store, owner)).toEqual([]);

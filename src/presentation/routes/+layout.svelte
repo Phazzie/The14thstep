@@ -2,7 +2,7 @@
 FILE: src/presentation/routes/+layout.svelte
 LAYER: 4 - Presentation
 PURPOSE: Frame every page with the always-visible crisis line.
-ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation/components/ and src/presentation/client/; ./+layout.server.ts data (through the data prop, not an import); $app/state (page: the merged page data, read for a page's crisisPanel; added 2026-12-10, AUDIT Gate 4 P7)
+ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation/components/ and src/presentation/client/; ./+layout.server.ts data (through the data prop, not an import); $app/state (page: the merged page data, read for a page's crisisPanel; added 2026-12-10, AUDIT Gate 4 P7; page.form too, added 2026-12-11, AUDIT X1)
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: data.collapsedCrisisPanel (CrisisPanelView) from ./+layout.server.ts; the live crisis panel store from client/crisis-panel-context.ts; children (slot)
 OUTPUTS: The page frame: skip link, CrisisBanner, main landmark holding the child page (error pages included)
@@ -14,6 +14,8 @@ STEP 3: Render CrisisBanner on every page, before the child page: with the live 
 STEP 4: Render the child page inside one <main> landmark.
 STEP 5: Respect prefers-reduced-motion globally: no transitions longer than the CSS token for reduced motion.
 STEP 6: Render nothing that reads intake answers.
+(Changed 2026-12-11, AUDIT X1) STEP 3's order gains page.form's crisisPanel, after the live panel and before the page data's: the setup
+action returns one, expanded, when an answer it refused held crisis words.
 -->
 
 <script lang="ts">
@@ -36,6 +38,9 @@ STEP 6: Render nothing that reads intake answers.
 	// (STEP 3) The live panel when a page holds one, then a page load's own crisisPanel (the server render of a meeting), else the
 	// collapsed panel from the layout load. Never written here.
 	const pagePanel = $derived.by((): CrisisPanelView | null => {
+		// AUDIT X1: a form action's crisisPanel (the setup page refused an answer that held crisis words) comes before the page data's.
+		const fromForm: unknown = (page.form as { crisisPanel?: unknown } | null)?.crisisPanel;
+		if (isPanel(fromForm)) return fromForm;
 		const candidate: unknown = page.data.crisisPanel;
 		return isPanel(candidate) ? candidate : null;
 	});

@@ -25,7 +25,7 @@ const kept = (drafts: readonly DraftNote[]): string[] => filterNotes(drafts, [TE
 const extract = (notes: readonly DraftNote[]) => ({ 'extract.happy': [{ ok: true as const, value: notes }] });
 const noteId = (n: number): string => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`;
 const meetingId = (n: number): string => `bbbbbbbb-bbbb-4bbb-8bbb-${String(n).padStart(12, '0')}`;
-const STARTED = 1; // meetingCreatedAt for notes saved by hand: no test forgets before it (AUDIT W3).
+const STARTED = 0; // The meeting's forget generation for notes saved by hand: no test forgets before it (AUDIT W3; generation, not a time, since AUDIT X4).
 const stored = (n: number, meeting: number, createdAt: number): MemoryNote => ({
 	schemaVersion: 1, id: noteId(n), ownerId: TEST_VIEWER_ID, meetingId: meetingId(meeting), kind: 'theme', aboutSlug: null,
 	text: `Theme number ${n} about the drive home`, createdAt, timesUsed: 0, lastUsedAt: null

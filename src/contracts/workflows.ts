@@ -27,7 +27,11 @@ import type {
 	PauseConfig, PromptCopyConfig, QualityGateConfig, RoomCopyConfig, SafetyConfig, SeedHashConfig, StyleConfig
 } from './config';
 
-export type StartMeetingValue = { meetingId: MeetingId } | { issues: readonly IntakeIssue[] }; // issues = form errors to show; no meeting created.
+export type StartMeetingValue = { meetingId: MeetingId } | { issues: readonly IntakeIssue[]; crisisSupport: boolean }; // issues = form errors to show; no meeting created.
+// (Changed 2026-12-11, AUDIT X1) crisisSupport: the mindText classified 'crisis' (it is classified before validation) but other answers
+// also need fixing, so no meeting could start; the setup page then shows the crisis resources expanded beside the issues. When only the
+// mindText itself was refused (too long, invalid characters) and it classified 'crisis', no issues come back: the meeting starts in crisis
+// support with mindText '' and the refused text is never stored.
 
 /** What one intent request returns after its events were broadcast. The snapshot version lets the client resync. */
 export interface IntentValue {

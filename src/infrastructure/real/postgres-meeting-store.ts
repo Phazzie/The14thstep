@@ -121,9 +121,11 @@ export class PostgresMeetingStore implements MeetingStoreSeam {
 		const sql = this.sql;
 		return this.guard('meetings', async () => {
 // STEP 4: INSERT INTO meetings (encoded) RETURNING *; a 23505 on the primary key → DUPLICATE_ENTRY.
-			const inserted = await sql`INSERT INTO meetings (id, owner_id, created_at, seed, intake, roster, state, version, last_activity_at)
+			// (Changed 2026-12-11, AUDIT X4) forget_generation (migration 0003) is inserted too.
+			const inserted = await sql`INSERT INTO meetings (id, owner_id, created_at, seed, intake, roster, state, version, last_activity_at, forget_generation)
 				VALUES (${row.id}, ${row.owner_id}, ${row.created_at}, ${row.seed}, ${sql.json(asJson(row.intake))}::jsonb,
-				${sql.json(asJson(row.roster))}::jsonb, ${sql.json(asJson(row.state))}::jsonb, ${row.version}, ${row.last_activity_at})
+				${sql.json(asJson(row.roster))}::jsonb, ${sql.json(asJson(row.state))}::jsonb, ${row.version}, ${row.last_activity_at},
+				${row.forget_generation})
 				RETURNING *`;
 // STEP 5: Decode the RETURNING row with decodeMeetingRow; return it.
 			return decodeMeetingRow(inserted[0]);

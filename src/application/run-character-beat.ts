@@ -43,6 +43,8 @@ export interface CharacterBeatRun {
 type Profile = WorkflowDeps['catalog']['core'][number];
 /** One candidate loop's end: a shipped text with its score, or the skip reason. */
 type LoopEnd = { shipped: true; text: string; score: QualityScore } | { shipped: false; reason: SkipReason };
+/** AUDIT X3: the loop stopped before a model call because a crisis began (or began and ended) after this run loaded the meeting. */
+type ClaimDead = { shipped: false; reason: null };
 
 export async function runCharacterBeat(
 	deps: CharacterBeatDeps,
@@ -100,7 +102,12 @@ export async function runCharacterBeat(
 		deps.promptCopy, deps.aiCalls, deps.roomCopy, deps.intakeOptions
 	);
 // STEP 9: Candidate loop, at most deps.quality.maxCandidatesPerBeat times: deps.ai.generateText(request); style-checker.checkStyle(text, deps.style); when clean, quality-score-prompt.buildQualityScorePrompt(profile, beat.interaction, text, deps.promptCopy, deps.aiCalls) scored with deps.ai.scoreShare; then quality-gate.judgeShare(score or null, violations, deps.quality). Stop at the first { ship: true }. Rejected text is discarded and never stored, logged or shown.
-	const end = await candidateLoop(deps, request, profile, beat);
+//         (Changed 2026-12-11, AUDIT X3) Before each generateText, reload the meeting with deps.meetings.loadMeeting(record.id). When it is
+//         now in crisis, its status changed, or crisis.supportCount differs from record's (a crisis began and was resumed meanwhile), storage
+//         has already released this claim (AUDIT W2), so stop before the model call: release, BEAT_IN_PROGRESS with
+//         deps.lease.inProgressRetryAfterMs (the commit would have failed CLAIM_LOST anyway). A failed reload is ignored: the commit still
+//         refuses a dead claim. This costs one read per candidate and saves a model call nobody could see.
+	const end = await candidateLoop(deps, request, profile, beat, () => claimStillLive(deps, record));
 // STEP 10: AI failure mapping inside the loop: AI_TIMEOUT | AI_RATE_LIMITED | AI_UNAVAILABLE -> release, telemetry 'beat_retryable' { code }, BEAT_RETRYABLE with the Failure's retryAfterMs. AI_AUTH_FAILED | AI_BAD_REQUEST -> release, telemetry 'beat_retryable' { code }, SERVICE_UNAVAILABLE (never a skip reason). AI_REFUSED | AI_EMPTY | AI_MALFORMED from generateText -> stop the loop with skip reason equal to that code. A scorer failure of a skip kind counts as AI_MALFORMED for that candidate and the loop continues.
 	if (!end.ok) {
 		const { code, retryAfterMs } = end.error;
@@ -109,6 +116,7 @@ export async function runCharacterBeat(
 	}
 // STEP 11: Outcome: shipped -> one DraftEntry { id, meetingId: record.id, beatId: beat.id, speaker: { kind: 'character', slug: beat.slug }, kind: 'character_share', text, interaction: beat.interaction, crisisFlagged: false, parentEntryId: null, quality: score, createdAt: now } and outcome { kind: 'entries_added', entryIds: [id] }. Not shipped -> outcome { kind: 'character_skipped', slug: beat.slug, reason } ('QUALITY_REJECTED' when the gate refused every candidate), no entries, telemetry 'character_skipped' { slug, reason }.
 	const loop = end.value;
+	if (!loop.shipped && loop.reason === null) return release('BEAT_IN_PROGRESS', deps.lease.inProgressRetryAfterMs); // AUDIT X3, STEP 9
 	if (!loop.shipped) {
 		await deps.telemetry.record({ name: 'character_skipped', at: now, meetingId: record.id, fields: { slug: beat.slug, reason: loop.reason } });
 		const outcome: BeatOutcome = { kind: 'character_skipped', slug: beat.slug, reason: loop.reason };
@@ -140,10 +148,12 @@ async function candidateLoop(
 	deps: CharacterBeatDeps,
 	request: PromptRequest,
 	profile: Profile,
-	beat: CharacterShareBeat
-): Promise<Result<LoopEnd, AiErrorCode>> {
+	beat: CharacterShareBeat,
+	stillLive: () => Promise<boolean>
+): Promise<Result<LoopEnd | ClaimDead, AiErrorCode>> {
 	let reason: SkipReason = 'QUALITY_REJECTED';
 	for (let candidate = 0; candidate < deps.quality.maxCandidatesPerBeat; candidate += 1) {
+		if (!(await stillLive())) return { ok: true, value: { shipped: false, reason: null } };
 		const generated = await deps.ai.generateText(request);
 		if (!generated.ok) {
 			const code = generated.error.code;
@@ -167,6 +177,14 @@ async function candidateLoop(
 		reason = verdict.reason;
 	}
 	return { ok: true, value: { shipped: false, reason } };
+}
+
+/** STEP 9 (AUDIT X3): false only when a fresh read shows crisis began, or began and ended, since record was loaded. */
+async function claimStillLive(deps: CharacterBeatDeps, record: MeetingRecord): Promise<boolean> {
+	const latest = await deps.meetings.loadMeeting(record.id);
+	if (!latest.ok) return true;
+	const now = latest.value.state;
+	return !now.crisis.active && now.status === record.state.status && now.crisis.supportCount === record.state.crisis.supportCount;
 }
 
 function isSkipKind(code: AiErrorCode): code is Extract<AiErrorCode, SkipReason> {

@@ -5,6 +5,7 @@
 // FORBIDDEN IMPORTS: src/presentation/* (wiring never imports presentation); src/infrastructure/fakes/*, src/wiring/test-wiring.ts, src/wiring/dev-wiring.ts, src/wiring/harness-loader.ts (the production bundle never contains fakes)
 // INPUTS: none (reads the environment through environment.ts)
 // OUTPUTS: bootApp(): Promise<Result<{ services: AppServices; telemetry: TelemetrySeam }, BootErrorCode>>, memoized per process. services is the contract AppServices (src/contracts/boot.ts) with harness null; telemetry is returned beside it for hooks.server.ts to record request_failed.
+//          (Changed 2026-12-11, AUDIT X6) BootedApp also carries recheckSchema(), which hooks.server.ts calls after a 5xx response.
 // STATUS: TRANSLATED
 
 // SIGNATURE: bootApp(): Promise<Result<BootedApp, BootErrorCode>>   (BootedApp = { services: AppServices; telemetry: TelemetrySeam })
@@ -28,7 +29,7 @@ import { CryptoRandom } from '../infrastructure/real/crypto-random';
 import { SignedCookieIdentity } from '../infrastructure/real/signed-cookie-identity';
 import { ConsoleTelemetry } from '../infrastructure/real/console-telemetry';
 import { createSseBroadcast } from '../infrastructure/real/sse-broadcast';
-import { checkSchema } from '../infrastructure/real/postgres-schema-check';
+import { checkSchema, type SchemaStatus } from '../infrastructure/real/postgres-schema-check';
 import { startMeeting } from '../application/start-meeting';
 import { loadRoom } from '../application/load-room';
 import { handleIntent } from '../application/handle-intent';
@@ -43,14 +44,18 @@ import { validateTuning } from './tuning-validator';
 export interface BootedApp {
 	services: AppServices;
 	telemetry: TelemetrySeam;
+	/** Look at the database schema again when the last look was not 'ready', at most once per schemaRecheckMs; logs a change. Never throws. (AUDIT X6) */
+	recheckSchema: () => Promise<void>;
 }
 
 type BootResult = Result<BootedApp, BootErrorCode>;
 type Sockets = Pick<WorkflowDeps, 'meetings' | 'memory' | 'ai' | 'clock' | 'random' | 'telemetry'>;
-type Built = BootedApp & { clock: ClockSeam; postgres: BuiltConfig['postgres'] };
+type Built = Omit<BootedApp, 'recheckSchema'> & { clock: ClockSeam; postgres: BuiltConfig['postgres'] };
+type SchemaLook = SchemaStatus | 'skipped';
 
 const DATABASE_URL_REFUSED = 'environment rejected: DATABASE_URL ENV_INVALID (the driver refused the connection string)';
-const SCHEMA_MISSING = 'database schema missing or out of date: DATABASE_URL ENV_INVALID (run npm run db:migrate, then restart)';
+const SCHEMA_MISSING = 'database schema missing or out of date: run npm run db:migrate (the app looks again after a failed request; no restart needed)';
+const SCHEMA_READY = 'database schema ready';
 
 /** STEPs 1-6: everything bootApp builds, before the one boot_completed event. */
 function buildServices(): Result<Built, BootErrorCode> {
@@ -95,6 +100,7 @@ function buildServices(): Result<Built, BootErrorCode> {
 // STEP 6: Build AppServices with exactly the contract fields:
 //   - mode (from AppEnvironment), actions, identity, makeBroadcast
 //   - intakeOptions = core.intakeOptions; collapsedCrisisPanel = { resourceTitle, resourceLines } from core.crisis; clientTuning = BuiltConfig.clientTuning
+//   - (Changed 2026-12-11, AUDIT X1) inputLimits = BuiltConfig.inputLimits
 //   - cookie = { cookieName, maxAgeSeconds, secureCookies } from BuiltConfig.cookie (never signingSecret)
 //   - harness = null (only dev-wiring.ts attaches a loader)
 	const services: AppServices = Object.freeze({
@@ -105,6 +111,7 @@ function buildServices(): Result<Built, BootErrorCode> {
 		intakeOptions: config.core.intakeOptions,
 		collapsedCrisisPanel: Object.freeze({ resourceTitle: config.core.crisis.resourceTitle, resourceLines: config.core.crisis.resourceLines }),
 		clientTuning: config.clientTuning,
+		inputLimits: config.inputLimits, // AUDIT X1: the length limits and counter copy the browser shows
 		harness: null,
 		cookie: Object.freeze({ cookieName: config.cookie.cookieName, maxAgeSeconds: config.cookie.maxAgeSeconds, secureCookies: config.cookie.secureCookies })
 	});
@@ -126,14 +133,42 @@ async function bootOnce(): Promise<BootResult> {
 	const { services, telemetry, clock, postgres } = built.value;
 	// Schema probe (added 2026-12-11, AUDIT W5): a reachable database without every table stops boot with ENV_INVALID naming
 	// npm run db:migrate; an unreachable one lets boot go on (pools stay lazy) and the event below says schema 'unknown'.
-	const schema = await checkSchema(postgres);
-	if (schema === 'missing') return { ok: false, error: { code: 'ENV_INVALID', message: SCHEMA_MISSING, retryAfterMs: null } };
+	// (Changed 2026-12-11, AUDIT X6) A missing schema no longer stops boot, because a boot that raced a migration then stayed down for good:
+	// boot goes on, logs SCHEMA_MISSING loudly, and requests answer STORAGE_UNAVAILABLE (42P01) until the schema is there. Any look that was
+	// not 'ready' is repeated by recheckSchema() after a failed request, at most once per postgres.schemaRecheckMs. APP_MODE=development
+	// skips the probe ('skipped'), so a dev or harness boot needs no database.
+	const schema: SchemaLook = services.mode === 'development' ? 'skipped' : await checkSchema(postgres);
+	if (schema === 'missing') console.error(`boot warning: ${SCHEMA_MISSING}`);
 // STEP 8: Record telemetry boot_completed with fields { mode } only; no secret or content value in any field.
 //         (Changed 2026-12-11, AUDIT W5: the fields are { mode, schema }, where schema is 'ready' or 'unknown' from the boot schema probe.)
+//         (Changed 2026-12-11, AUDIT X6: schema may also be 'missing', or 'skipped' in development.)
 	// Fire and forget: a clock failure skips the event (there is no honest timestamp), and TELEMETRY_DROPPED is ignored.
 	const at = clock.now();
 	if (at.ok) await telemetry.record({ name: 'boot_completed', at: at.value, meetingId: null, fields: { mode: services.mode, schema } });
-	return { ok: true, value: Object.freeze({ services, telemetry }) };
+	const recheckSchema = schemaRechecker(schema, clock, postgres);
+	return { ok: true, value: Object.freeze({ services, telemetry, recheckSchema }) };
+}
+
+/** AUDIT X6: the lazy recheck. Stops looking once the schema is 'ready' (or was skipped); one look at a time; logs only a change. */
+function schemaRechecker(first: SchemaLook, clock: ClockSeam, postgres: BuiltConfig['postgres']): BootedApp['recheckSchema'] {
+	let last = first;
+	let lastAt = clock.now();
+	let looking = false;
+	return async () => {
+		if (last === 'ready' || last === 'skipped' || looking) return;
+		const now = clock.now();
+		if (!now.ok || (lastAt.ok && now.value - lastAt.value < postgres.schemaRecheckMs)) return;
+		looking = true;
+		lastAt = now;
+		try {
+			const next = await checkSchema(postgres);
+			if (next !== last && next === 'ready') console.info(`boot notice: ${SCHEMA_READY}`);
+			if (next !== last && next === 'missing') console.error(`boot warning: ${SCHEMA_MISSING}`);
+			last = next;
+		} finally {
+			looking = false;
+		}
+	};
 }
 
 /** STEP 2 helper: open both lazy Postgres pools. Only these constructors can throw (the driver parses the connection string). */

@@ -49,6 +49,8 @@ const MIN_FUZZY_LETTERS = 4;
 const MAX_TEMPERATURE = 2;
 const MAX_UINT32 = 0xffffffff;
 const UTF8_MAX_BYTES_PER_CHAR = 4;
+const MIN_SCAN_WINDOWS = 2; // AUDIT X1: one head window and one tail window at least.
+const MIN_SCHEMA_RECHECK_MS = 1000; // AUDIT X6: PostgresAdapterConfig.schemaRecheckMs floor.
 
 const isInt = (value: number, min: number): boolean => Number.isInteger(value) && value >= min;
 const isMs = (value: number): boolean => Number.isFinite(value) && value >= 0;
@@ -107,6 +109,11 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	need(isInt(norm.letterRunJoinMin, MIN_LETTER_RUN_JOIN), 'safety.letter_run_join_min');
 	need(isInt(norm.unlessWindowWords, 0), 'safety.unless_window_words');
 	need(isInt(norm.fuzzyMinLetters, MIN_FUZZY_LETTERS), 'safety.fuzzy_min_letters');
+//         (Changed 2026-12-11, AUDIT X1) Safety scan: safetyScanWindowChars an integer >= maxShareInputChars and >= maxMindChars (every accepted
+//         text is classified whole, exactly as before); safetyScanOverlapChars an integer in [0, safetyScanWindowChars); safetyScanMaxWindows an integer >= 2.
+	need(isInt(limits.safetyScanWindowChars, Math.max(limits.maxShareInputChars, limits.maxMindChars, 1)), 'limits.safetyScanWindowChars');
+	need(isInt(limits.safetyScanOverlapChars, 0) && limits.safetyScanOverlapChars < limits.safetyScanWindowChars, 'limits.safetyScanOverlapChars');
+	need(isInt(limits.safetyScanMaxWindows, MIN_SCAN_WINDOWS), 'limits.safetyScanMaxWindows');
 // STEP 7: AI calls: aiCalls.perPurpose has every PromptPurpose, each maxOutputTokens integer >= 1 and temperature 0..2.
 	for (const purpose of Object.keys(PURPOSES)) {
 		const call = aiCalls.perPurpose[purpose as PromptPurpose];
@@ -125,6 +132,8 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	need(isInt(config.postgres.connectTimeoutSeconds, 1), 'postgres.connect_timeout_seconds');
 	need(isInt(config.postgres.idleTimeoutSeconds, 1), 'postgres.idle_timeout_seconds');
 	need(isInt(config.postgres.maxConnections, 1), 'postgres.max_connections');
+//         (Changed 2026-12-11, AUDIT X6) postgres.schemaRecheckMs is an integer >= 1000.
+	need(isInt(config.postgres.schemaRecheckMs, MIN_SCHEMA_RECHECK_MS), 'postgres.schema_recheck_ms');
 	need(isInt(config.cookie.maxAgeSeconds, MIN_COOKIE_MAX_AGE_SECONDS), 'cookie.max_age_seconds');
 	need(config.cookie.cookieName.trim() !== '', 'cookie.cookie_name');
 // STEP 10: Client tuning: maxPauseMs, maxRetryAfterMs, reducedMotionMaxPauseMs >= 0 with reducedMotionMaxPauseMs <= maxPauseMs; defaultRetryAfterMs >= 1 and <= maxRetryAfterMs; maxIntentBodyBytes > limits.maxShareInputChars * 4 (UTF-8 worst case), so a valid share is never refused with 413; maxAutoRetries integer >= 0.

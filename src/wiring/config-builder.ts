@@ -1,16 +1,18 @@
 // FILE: src/wiring/config-builder.ts
 // LAYER: 5 - Composition root
 // PURPOSE: Assemble every config slice for boot.
-// ALLOWED IMPORTS: src/contracts/boot.ts (AppEnvironment, BuiltConfig), src/contracts/config.ts, src/wiring/content/*.data.ts
+// ALLOWED IMPORTS: src/contracts/boot.ts (AppEnvironment, BuiltConfig), src/contracts/config.ts, src/wiring/content/*.data.ts (input-limits-copy.data.ts added 2026-12-11, AUDIT X1)
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
 // INPUTS: AppEnvironment (from environment.ts, or test-wiring's fixed test record), every src/wiring/content/*.data.ts export
-// OUTPUTS: BuiltConfig (src/contracts/boot.ts): { core, xai, postgres, cookie, clientTuning, sse }, where core holds catalog, flow, pauses, quality, safety, style, crisis, roomCopy, promptCopy, limits, lease, aiCalls, intakeOptions, seedHash
+// OUTPUTS: BuiltConfig (src/contracts/boot.ts): { core, xai, postgres, cookie, clientTuning, sse, inputLimits (AUDIT X1) }, where core holds catalog, flow, pauses, quality, safety, style, crisis, roomCopy, promptCopy, limits, lease, aiCalls, intakeOptions, seedHash
 // STATUS: TRANSLATED
 
 // SIGNATURE: buildConfig(env: AppEnvironment): BuiltConfig
 
 import type { AppEnvironment, BuiltConfig } from '../contracts/boot';
-import type { CharacterCatalog, CookieIdentityConfig, MeetingFlowConfig, PostgresAdapterConfig, XaiAdapterConfig } from '../contracts/config';
+import type {
+	CharacterCatalog, CookieIdentityConfig, InputLimitsCopyConfig, MeetingFlowConfig, PostgresAdapterConfig, XaiAdapterConfig
+} from '../contracts/config';
 import { coreCharacters } from './content/characters.data';
 import { visitorPool } from './content/visitors.data';
 import { roomCopy } from './content/room-copy.data';
@@ -21,6 +23,7 @@ import { safetyPhrases } from './content/safety-phrases.data';
 import { styleRules } from './content/style-rules.data';
 import { promptCopy } from './content/prompt-copy.data';
 import { seatAssignments } from './content/seat-assignments.data';
+import { inputLimitsCopy } from './content/input-limits-copy.data';
 import {
 	aiCallTuning, clientTuning, flowTuning, leaseTuning, limitsTuning, pauseTuning, postgresTuning, qualityTuning, seedHashTuning, sseTuning, styleTuning
 } from './content/flow-tuning.data';
@@ -51,6 +54,7 @@ export function buildConfig(env: AppEnvironment): BuiltConfig {
 //   - xai (XaiAdapterConfig): baseUrl = xaiBaseUrl, model = xaiModel, apiKey = xaiApiKey, timeoutMs = xaiTimeoutMs, defaultRetryAfterMs = xaiDefaultRetryAfterMs
 //   - postgres (PostgresAdapterConfig): connectionString = databaseUrl, statementTimeoutMs = dbStatementTimeoutMs, defaultRetryAfterMs from flow-tuning.data.ts (v1 1000, never 0)
 //     connectTimeoutSeconds, idleTimeoutSeconds and maxConnections from flow-tuning.data.ts postgresTuning too (v1 10, 30, 10). (Changed 2026-12-10, AUDIT Gate 4 G5)
+//     schemaRecheckMs from postgresTuning too (v1 30000). (Changed 2026-12-11, AUDIT X6)
 //   - cookie (CookieIdentityConfig): cookieName = identityCookieName, signingSecret = identitySigningSecret, maxAgeSeconds = identityMaxAgeSeconds, secureCookies = (mode !== 'development')
 	const xai: XaiAdapterConfig = {
 		baseUrl: env.xaiBaseUrl, model: env.xaiModel, apiKey: env.xaiApiKey, timeoutMs: env.xaiTimeoutMs, defaultRetryAfterMs: env.xaiDefaultRetryAfterMs
@@ -58,7 +62,7 @@ export function buildConfig(env: AppEnvironment): BuiltConfig {
 	const postgres: PostgresAdapterConfig = {
 		connectionString: env.databaseUrl, statementTimeoutMs: env.dbStatementTimeoutMs, defaultRetryAfterMs: postgresTuning.defaultRetryAfterMs,
 		connectTimeoutSeconds: postgresTuning.connectTimeoutSeconds, idleTimeoutSeconds: postgresTuning.idleTimeoutSeconds,
-		maxConnections: postgresTuning.maxConnections
+		maxConnections: postgresTuning.maxConnections, schemaRecheckMs: postgresTuning.schemaRecheckMs
 	};
 	const cookie: CookieIdentityConfig = {
 		cookieName: env.identityCookieName, signingSecret: env.identitySigningSecret, maxAgeSeconds: env.identityMaxAgeSeconds,
@@ -67,9 +71,14 @@ export function buildConfig(env: AppEnvironment): BuiltConfig {
 // STEP 10: clientTuning (ClientTuningConfig) from flow-tuning.data.ts: maxPauseMs, maxRetryAfterMs, maxIntentBodyBytes, maxAutoRetries, reducedMotionMaxPauseMs, defaultRetryAfterMs.
 	const client = clientTuning;
 	// The intent stream's heartbeat (SseAdapterConfig) comes from flow-tuning.data.ts too. (Changed 2026-12-11, AUDIT W6)
+	// inputLimits (InputLimitsCopyConfig): the three length limits from limitsTuning plus the copy from input-limits-copy.data.ts. (Changed 2026-12-11, AUDIT X1)
+	const inputLimits: InputLimitsCopyConfig = {
+		maxNameChars: limitsTuning.maxNameChars, maxMindChars: limitsTuning.maxMindChars, maxShareInputChars: limitsTuning.maxShareInputChars,
+		...inputLimitsCopy
+	};
 // STEP 11: Deep-freeze every slice so no workflow can mutate shared config at runtime.
 	// structuredClone first, so freezing never reaches the imported content modules and every boot gets its own copy.
-	const built: BuiltConfig = deepFreeze(structuredClone({ core, xai, postgres, cookie, clientTuning: client, sse: sseTuning }));
+	const built: BuiltConfig = deepFreeze(structuredClone({ core, xai, postgres, cookie, clientTuning: client, sse: sseTuning, inputLimits }));
 // STEP 12: Return the BuiltConfig. Validation is NOT done here: content-validator.ts and tuning-validator.ts run next, called by the boot of app-wiring and test-wiring.
 	return built;
 }
