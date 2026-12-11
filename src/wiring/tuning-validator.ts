@@ -3,7 +3,7 @@
 // PURPOSE: Check every numeric config value in the built config against its contract range.
 // ALLOWED IMPORTS: src/contracts/boot.ts (BuiltConfig), src/contracts/config.ts, src/contracts/beat.ts (BeatKind), src/contracts/intake.ts (CleanTimeChoice), src/contracts/prompt.ts (PromptPurpose), src/contracts/errors.ts, src/contracts/result.ts
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
-// INPUTS: BuiltConfig from config-builder.ts (core.flow numbers, core.pauses, core.quality, core.limits, core.lease, core.aiCalls, core.seedHash, core.style.maxShareChars, core.safety.normalization numbers, xai, postgres, cookie, clientTuning)
+// INPUTS: BuiltConfig from config-builder.ts (core.flow numbers, core.pauses, core.quality, core.limits, core.lease, core.aiCalls, core.seedHash, core.style.maxShareChars, core.safety.normalization numbers, xai, postgres, cookie, clientTuning, sse)
 // OUTPUTS: Result<void, BootErrorCode>; on failure code CONTENT_INVALID and a message listing every rule id that failed
 // STATUS: TRANSLATED
 
@@ -39,6 +39,7 @@ const PURPOSES: Readonly<Record<PromptPurpose, true>> = {
 const QUALITY_LOCK = 6;
 const MIN_LEASE_MS = 1000;
 const MIN_XAI_TIMEOUT_MS = 1000;
+const MIN_SSE_HEARTBEAT_MS = 1000; // AUDIT W6: SseAdapterConfig.heartbeatMs floor.
 const MIN_STATEMENT_TIMEOUT_MS = 100;
 const MIN_COOKIE_MAX_AGE_SECONDS = 60;
 const MIN_VERBATIM_RUN_WORDS = 2;
@@ -133,6 +134,8 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	need(isMs(client.defaultRetryAfterMs) && client.defaultRetryAfterMs >= 1 && client.defaultRetryAfterMs <= client.maxRetryAfterMs, 'client.default_retry_after_ms');
 	need(isInt(client.maxIntentBodyBytes, 1) && client.maxIntentBodyBytes > limits.maxShareInputChars * UTF8_MAX_BYTES_PER_CHAR, 'client.max_intent_body_bytes');
 	need(isInt(client.maxAutoRetries, 0), 'client.max_auto_retries');
+	// The intent stream's heartbeat is an integer >= MIN_SSE_HEARTBEAT_MS, so a comment frame never floods the stream. (Changed 2026-12-11, AUDIT W6)
+	need(isInt(config.sse.heartbeatMs, MIN_SSE_HEARTBEAT_MS), 'sse.heartbeat_ms');
 // STEP 11: Collect every failing rule id, then return CONTENT_INVALID with the list, or ok when none failed.
 	if (failed.length === 0) return { ok: true, value: undefined };
 	return { ok: false, error: { code: 'CONTENT_INVALID', message: 'tuning rules failed: ' + failed.join(', '), retryAfterMs: null } };

@@ -10,6 +10,7 @@
 // STATUS: TRANSLATED
 // PARITY: tests/parity/memory-store.parity.test.ts runs the same cases against this file and postgres-memory-store.ts.
 // STATE (private): notes Map<NoteId, MemoryNote>; savedMeetings Map<`${ownerId}|${meetingId}`, number /* stored count */>;
+//                  forgottenAt Map<ViewerId, EpochMs> (the latest deleteAllNotes time per owner; Postgres table memory_forgets, AUDIT W3);
 //                  pendingFailures Map<method name, StorageErrorCode>.
 // COPY RULE: deep-copy (structuredClone) on every write and every read.
 // ID RULE: an ownerId, meetingId or noteId that is not a lowercase UUID v4 matches nothing (Postgres checks the shape before any uuid cast).
@@ -94,6 +95,7 @@ function fail<T>(code: StorageErrorCode, message: string, retryAfterMs: number |
 export class InMemoryMemoryStore implements MemoryStoreSeam, FakeMemoryStoreControls {
 	private readonly notes = new Map<NoteId, MemoryNote>();
 	private readonly savedMeetings = new Map<string, number>();
+	private readonly forgottenAt = new Map<ViewerId, EpochMs>();
 	private readonly pendingFailures = new Map<string, StorageErrorCode>();
 	private readonly maxNotesPerViewer: number;
 	private readonly retryAfterMs: number;
@@ -159,8 +161,8 @@ export class InMemoryMemoryStore implements MemoryStoreSeam, FakeMemoryStoreCont
 		return { ok: true, value: owned.slice(0, limit).map(copyNote) };
 	}
 
-// SIGNATURE: saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[]): Promise<Result<number, StorageErrorCode>>
-	async saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[]): Promise<Result<number, StorageErrorCode>> {
+// SIGNATURE: saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[], meetingCreatedAt: EpochMs): Promise<Result<number, StorageErrorCode>>
+	async saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[], meetingCreatedAt: EpochMs): Promise<Result<number, StorageErrorCode>> {
 // STEP 1: Consume any injected failure for saveMeetingNotes.
 		const injected = this.injected<number>('saveMeetingNotes');
 		if (injected !== null) {
@@ -173,7 +175,8 @@ export class InMemoryMemoryStore implements MemoryStoreSeam, FakeMemoryStoreCont
 //         where a bare 'visitor-' is not one. (Changed 2026-12-10, AUDIT Gate 3 F3)
 //         text or aboutSlug holding U+0000 or a lone surrogate also fails the shape, as decodeNoteRow refuses it. (Changed 2026-12-10, AUDIT Gate 4 G1)
 		// decodeNoteRow also requires createdAt > 0, lastUsedAt > 0 or null and aboutSlug a CharacterSlug or null; hasNoteShape checks those too.
-		if (!isUuid(ownerId) || !isUuid(meetingId)) {
+		//         (Changed 2026-12-11, AUDIT W3) meetingCreatedAt must be an integer > 0 too, or CORRUPT_RECORD.
+		if (!isUuid(ownerId) || !isUuid(meetingId) || !isPositiveInteger(meetingCreatedAt)) {
 			return fail('CORRUPT_RECORD', 'ownerId or meetingId is not a UUID v4');
 		}
 		if (notes.some((note) => typeof note !== 'object' || note === null || note.ownerId !== ownerId || note.meetingId !== meetingId || !hasNoteShape(note))) {
@@ -184,6 +187,13 @@ export class InMemoryMemoryStore implements MemoryStoreSeam, FakeMemoryStoreCont
 		const storedCount = this.savedMeetings.get(saveKey);
 		if (storedCount !== undefined) {
 			return { ok: true, value: storedCount };
+		}
+//         (Changed 2026-12-11, AUDIT W3) Forgotten meeting: when forgottenAt[ownerId] >= meetingCreatedAt, the meeting started before the
+//         owner's last "forget everything": record savedMeetings[...] = 0, store nothing, return ok(0). Postgres checks memory_forgets the same way.
+		const forgotten = this.forgottenAt.get(ownerId);
+		if (forgotten !== undefined && forgotten >= meetingCreatedAt) {
+			this.savedMeetings.set(saveKey, 0);
+			return { ok: true, value: 0 };
 		}
 // STEP 4: If any note.id already exists, return DUPLICATE_ENTRY and write nothing.
 		// Ids repeated inside the batch collide on the primary key in Postgres too.
@@ -227,8 +237,8 @@ export class InMemoryMemoryStore implements MemoryStoreSeam, FakeMemoryStoreCont
 		return { ok: true, value: undefined };
 	}
 
-// SIGNATURE: deleteAllNotes(ownerId: ViewerId): Promise<Result<number, StorageErrorCode>>
-	async deleteAllNotes(ownerId: ViewerId): Promise<Result<number, StorageErrorCode>> {
+// SIGNATURE: deleteAllNotes(ownerId: ViewerId, at: EpochMs): Promise<Result<number, StorageErrorCode>>
+	async deleteAllNotes(ownerId: ViewerId, at: EpochMs): Promise<Result<number, StorageErrorCode>> {
 // STEP 1: Consume any injected failure for deleteAllNotes.
 		const injected = this.injected<number>('deleteAllNotes');
 		if (injected !== null) {
@@ -238,12 +248,19 @@ export class InMemoryMemoryStore implements MemoryStoreSeam, FakeMemoryStoreCont
 		if (!isUuid(ownerId)) {
 			return { ok: true, value: 0 };
 		}
+//         (Changed 2026-12-11, AUDIT W3) An at that is not an integer > 0 returns CORRUPT_RECORD and deletes nothing.
+		if (!isPositiveInteger(at)) {
+			return fail('CORRUPT_RECORD', 'forgotten_at is not an epoch');
+		}
 // STEP 3: Delete every note with ownerId; count them.
 		const owned = this.notesOf(ownerId);
 		for (const note of owned) {
 			this.notes.delete(note.id);
 		}
 // STEP 4: Keep savedMeetings entries (so an old meeting's retried save does not resurrect deleted notes; Postgres keeps memory_saves rows too).
+//         (Changed 2026-12-11, AUDIT W3) Set forgottenAt[ownerId] to the later of its stored value and at, so a meeting that started before
+//         this delete and closes after it stores nothing (saveMeetingNotes). The fake runs each call to completion, so the two never interleave.
+		this.forgottenAt.set(ownerId, Math.max(this.forgottenAt.get(ownerId) ?? at, at));
 // STEP 5: Return ok(count). A second call returns ok(0).
 		return { ok: true, value: owned.length };
 	}

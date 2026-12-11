@@ -71,6 +71,8 @@ export interface RoomSnapshot {
  * Sent through BroadcastSeam ONLY after the matching storage commit succeeded.
  * One commit may emit several events that share one version. Clients apply every event with version >= their current version
  * and skip only an exact (type, version) pair they already applied.
+ * (Changed 2026-12-11, AUDIT W1) For entry_updated the pair is (type, version, entry.id): a commit that starts or ends crisis, or finishes
+ * the meeting, re-projects every earlier character_share whose canExpand flipped, one entry_updated each.
  */
 export type RoomEvent =
 	| { type: 'entries_committed'; version: number; entries: readonly EntryView[] }

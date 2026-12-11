@@ -108,9 +108,10 @@ export async function runBeatCommit(sql: Sql, input: CommitBeatInput, retryAfter
 	try {
 		const entries = await sql.begin(READ_COMMITTED, async (tx) => {
 // STEP 6 (C7): BEGIN. SELECT version FROM meetings WHERE id FOR UPDATE. No row → rollback, NOT_FOUND.
+//              (Changed 2026-12-11, AUDIT W2) The same SELECT also reads whether the stored state is in crisis, for STEP 12's lease release.
 //              BEGIN states READ COMMITTED explicitly (sql.begin(READ_COMMITTED, ...)), so the lock-and-recheck reasoning of STEPs 6-11 never
 //              depends on a server or role default. (Changed 2026-12-10, AUDIT Gate 4 G4)
-			const locked = (await tx`SELECT version FROM meetings WHERE id = ${meetingId} FOR UPDATE`)[0];
+			const locked = (await tx`SELECT version, (state #>> '{crisis,active}') = 'true' AS in_crisis FROM meetings WHERE id = ${meetingId} FOR UPDATE`)[0];
 			if (locked === undefined) stop('NOT_FOUND', 'no meetings row');
 // STEP 7 (C8): Version compare-and-set: stored version !== expectedVersion → rollback, VERSION_CONFLICT.
 			if (locked.version !== input.expectedVersion) stop('VERSION_CONFLICT', 'stored version differs from expectedVersion');
@@ -164,6 +165,13 @@ export async function runBeatCommit(sql: Sql, input: CommitBeatInput, retryAfter
 					VALUES (${meetingId}, ${recordOutcomeWithoutClaim.key.beatId}, NULL, NULL, ${tx.json(asJson(encodeOutcomeJson(recordOutcomeWithoutClaim.outcome)))}::jsonb)
 					ON CONFLICT (meeting_id, beat_id) DO NOTHING RETURNING beat_id`;
 				if (recorded.length === 0) stop('DUPLICATE_ENTRY', 'beat outcome already stored');
+			}
+//          (Changed 2026-12-11, AUDIT W2) When the stored state (read in STEP 6 as in_crisis) or nextState has crisis.active true, also
+//          UPDATE beat_claims SET lease_token = NULL, lease_expires_at = NULL WHERE meeting_id AND lease_token IS NOT NULL: every live lease
+//          is released (the row kept, as releaseClaim does), so a worker that claimed before the crisis gets CLAIM_LOST and never commits
+//          after it. The in-memory fake does the same.
+			if (locked.in_crisis === true || state.crisis.active) {
+				await tx`UPDATE beat_claims SET lease_token = NULL, lease_expires_at = NULL WHERE meeting_id = ${meetingId} AND lease_token IS NOT NULL`;
 			}
 // STEP 13: Write the skip outcomes: for each distinct skipOutcomes[i].key, INSERT beat_claims (meeting_id, beat_id, outcome
 //          {kind:'condition_skipped'}) ON CONFLICT (meeting_id, beat_id) DO NOTHING. A row already present is a no-op, never DUPLICATE_ENTRY.

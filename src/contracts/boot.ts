@@ -9,7 +9,7 @@
 
 import type { ViewerId } from './ids';
 import type { RoomSnapshot } from './snapshot';
-import type { ClientTuningConfig, CookieIdentityConfig, IntakeOptionsConfig, PostgresAdapterConfig, XaiAdapterConfig, CrisisScriptConfig } from './config';
+import type { ClientTuningConfig, CookieIdentityConfig, IntakeOptionsConfig, PostgresAdapterConfig, SseAdapterConfig, XaiAdapterConfig, CrisisScriptConfig } from './config';
 import type { RoomActions, WorkflowDeps } from './workflows';
 import type { IdentitySeam } from './seams/identity';
 import type { BroadcastStream } from './seams/broadcast';
@@ -39,6 +39,7 @@ export interface BuiltConfig {
 	postgres: PostgresAdapterConfig;
 	cookie: CookieIdentityConfig;
 	clientTuning: ClientTuningConfig;
+	sse: SseAdapterConfig; // Added 2026-12-11, AUDIT W6: the intent stream's heartbeat interval.
 }
 
 /** Dev-only scenario renderer. Built only by the development entry of src/wiring; null in production, so the production bundle never contains fakes. */

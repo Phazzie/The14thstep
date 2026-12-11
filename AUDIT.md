@@ -141,3 +141,20 @@ Reviewer scenarios (persist before broadcast, failure table 0.5 for every AI cod
 | # | File | Severity | Finding | Resolution |
 |---|---|---|---|---|
 | C8 | crisis detection | Critical | A fourth blind reviewer wrote 222 new crisis messages in many voices (teens, older adults, Spanish, typos, emoji, long rambling shares). 93 missed, 13 false alarms of 160 ordinary. | Improved by structure: typo tolerance for listed key words (one typo, words of 6+ letters, alternate form only), emoji markers, concept groups (method, now-time, intent, overdose signs, violence now, threats, bleeding, goodbyes, Spanish) joined by all-of rules with word windows. 4 of 222 missed, 7 false alarms (history shares). An untuned second probe written after the changes still missed 19 of 60, so the honest generalization rate is about 1 in 3. C6 stands and is now put to the owner: add an AI check or accept the word list's limits. |
+
+## Whole-app hostile review, round 1 (2026-12-11)
+
+No Critical findings. Fixes verified with the reviewer's own scenarios and new tests (272 offline and parity tests pass; Postgres 16 stand-in parity 135 pass).
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| W1 | commit-then-broadcast, snapshot-store | Major | "Tell me more" stayed pressable during crisis and after the meeting ended. | Fixed. entry_updated sent for every share whose canExpand flips. |
+| W2 | stores' commitBeat | Minor | A share generated before a crisis could land after Resume. | Fixed. A commit into crisis releases every live lease in both stores. |
+| W3 | memory stores | Minor | A close in another tab right after "forget" brought notes back. | Fixed. Per-owner lock and a forget time; meetings started before it store no notes. |
+| W4 | memory page | Minor | Delete-all removes notes only; page copy could promise more. | Copy now says exactly what is deleted. Wider deletion stays owner decision 7.3 #8. |
+| W5 | deployment | Minor | No migration runner; a fresh database answered 503 forever. | Fixed. tools/migrate.ts (npm run db:migrate); boot fails clearly when tables are missing. |
+| W6 | sse-broadcast | Minor | No bytes until first event; proxies could cut the stream. | Fixed. Open comment and configured heartbeat. |
+| W7 | xai-response-parser | Minor | Truncated AI text accepted. | Fixed. finish_reason length is AI_MALFORMED. |
+| W8 | close-meeting | Minor | notesSaved reported prepared count. | Telemetry uses stored count; committed outcome keeps accepted count (order fixed in A1). |
+| W9 | submit-user-share | Minor | A share that lost a race skipped safety classification. | Fixed. Replays are classified; a crisis share enters crisis once. |
+| W10 | postgres-error-map | Minor | errno names read as SQLSTATE. | Fixed. |

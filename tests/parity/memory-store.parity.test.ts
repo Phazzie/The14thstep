@@ -18,6 +18,8 @@ import { openSchema, PG_SKIP_REASON, type ParitySchema } from './postgres-schema
 const RETRY = 1000;
 const CAP = 4;
 const T0 = 1_800_000_000_000;
+/** meetingCreatedAt for every seeded meeting (AUDIT W3): before T0, and no test forgets before it unless the case says so. */
+const STARTED = T0 - 3_600_000;
 let counter = 0;
 const uuid = (): string => `fedcba00-0000-4000-8000-${(counter += 1).toString(16).padStart(12, '0')}`;
 const code = (r: { ok: boolean; error?: { code: string } }): string => (r.ok ? 'ok' : (r.error as { code: string }).code);
@@ -33,7 +35,7 @@ const note = (ownerId: string, meetingId: string, createdAt: number, over: Parti
 async function seed(store: MemoryStoreSeam, ownerId: string, count: number, from = T0): Promise<MemoryNote[]> {
 	const meetingId = uuid();
 	const notes = Array.from({ length: count }, (_, i) => note(ownerId, meetingId, from + i * 1000));
-	expect(value(await store.saveMeetingNotes(ownerId, meetingId, notes))).toBe(count);
+	expect(value(await store.saveMeetingNotes(ownerId, meetingId, notes, STARTED))).toBe(count);
 	return notes;
 }
 const all = async (store: MemoryStoreSeam, ownerId: string) => value(await store.listNotes(ownerId, 100));
@@ -77,9 +79,9 @@ for (const side of sides) {
 			const owner = uuid();
 			const meetingId = uuid();
 			const first = [note(owner, meetingId, T0), note(owner, meetingId, T0 + 1)];
-			expect(value(await store.saveMeetingNotes(owner, meetingId, first))).toBe(2);
+			expect(value(await store.saveMeetingNotes(owner, meetingId, first, STARTED))).toBe(2);
 			const retry = [note(owner, meetingId, T0 + 2), note(owner, meetingId, T0 + 3), note(owner, meetingId, T0 + 4)];
-			expect(value(await store.saveMeetingNotes(owner, meetingId, retry))).toBe(2);
+			expect(value(await store.saveMeetingNotes(owner, meetingId, retry, STARTED))).toBe(2);
 			expect(await all(store, owner)).toEqual(newestFirst(first));
 			if (fake !== null) expect(fake.snapshot(owner)).toEqual(newestFirst(first));
 		});
@@ -105,10 +107,10 @@ for (const side of sides) {
 			const other = uuid();
 			await seed(store, owner, 3);
 			const kept = await seed(store, other, 2);
-			expect(value(await store.deleteAllNotes(owner))).toBe(3);
+			expect(value(await store.deleteAllNotes(owner, T0 + 1_000_000))).toBe(3);
 			expect(await all(store, owner)).toEqual([]);
 			expect(await all(store, other)).toEqual(newestFirst(kept));
-			expect(value(await store.deleteAllNotes(owner))).toBe(0);
+			expect(value(await store.deleteAllNotes(owner, T0 + 1_000_000))).toBe(0);
 		});
 
 // STEP 5: Given the per-viewer cap, Then both sides drop the same notes.
@@ -132,9 +134,9 @@ for (const side of sides) {
 			for (const bad of ['a\u0000b', 'a\ud800b', 'a\udc00b']) {
 				const meetingId = uuid();
 				const notes = [note(owner, meetingId, T0), note(owner, meetingId, T0 + 1, { text: bad })];
-				expect(code(await store.saveMeetingNotes(owner, meetingId, notes))).toBe('CORRUPT_RECORD');
+				expect(code(await store.saveMeetingNotes(owner, meetingId, notes, STARTED))).toBe('CORRUPT_RECORD');
 				const slugged = [note(owner, meetingId, T0, { aboutSlug: `visitor-${bad}` as MemoryNote['aboutSlug'] })];
-				expect(code(await store.saveMeetingNotes(owner, meetingId, slugged))).toBe('CORRUPT_RECORD');
+				expect(code(await store.saveMeetingNotes(owner, meetingId, slugged, STARTED))).toBe('CORRUPT_RECORD');
 			}
 			expect(await all(store, owner)).toEqual([]);
 		});
@@ -148,10 +150,53 @@ for (const side of sides) {
 					const meetingId = uuid();
 					return { meetingId, notes: [note(owner, meetingId, T0 + b * 10 + 1), note(owner, meetingId, T0 + b * 10 + 2)] };
 				});
-				const results = await Promise.all(batches.map((b) => store.saveMeetingNotes(owner, b.meetingId, b.notes)));
+				const results = await Promise.all(batches.map((b) => store.saveMeetingNotes(owner, b.meetingId, b.notes, STARTED)));
 				expect(results.map((r) => code(r))).toEqual(batches.map(() => 'ok'));
 				const newest = newestFirst(batches.flatMap((b) => b.notes)).slice(0, CAP).map((n) => n.id).sort();
 				expect((await all(store, owner)).map((n) => n.id).sort()).toEqual(newest);
+			}
+		});
+
+// STEP 8: Given deleteAllNotes(owner, at), Then a meeting created at or before at stores nothing when it is saved later (ok(0), and 0 again on a
+//         retry), a meeting created after at stores as usual, other owners are untouched, and a non-positive at is CORRUPT_RECORD. (Added 2026-12-11, AUDIT W3)
+		it('STEP 8: notes from a meeting that started before "forget" are never stored', async () => {
+			const { store, fake } = side.make();
+			const owner = uuid();
+			const other = uuid();
+			const forgetAt = T0 + 100;
+			expect(value(await store.deleteAllNotes(owner, forgetAt))).toBe(0);
+			expect(value(await store.deleteAllNotes(owner, T0))).toBe(0); // An earlier time never moves the mark back.
+			const early = uuid();
+			const earlyNotes = [note(owner, early, T0 + 200), note(owner, early, T0 + 201)];
+			expect(value(await store.saveMeetingNotes(owner, early, earlyNotes, T0 + 50))).toBe(0);
+			expect(value(await store.saveMeetingNotes(owner, early, earlyNotes, T0 + 50))).toBe(0);
+			const sameMs = uuid();
+			expect(value(await store.saveMeetingNotes(owner, sameMs, [note(owner, sameMs, T0 + 202)], forgetAt))).toBe(0);
+			const late = uuid();
+			const lateNotes = [note(owner, late, T0 + 300)];
+			expect(value(await store.saveMeetingNotes(owner, late, lateNotes, forgetAt + 1))).toBe(1);
+			expect(await all(store, owner)).toEqual(lateNotes);
+			const theirs = uuid();
+			const theirNotes = [note(other, theirs, T0 + 400)];
+			expect(value(await store.saveMeetingNotes(other, theirs, theirNotes, T0 + 50))).toBe(1);
+			expect(code(await store.deleteAllNotes(owner, 0))).toBe('CORRUPT_RECORD');
+			expect(code(await store.saveMeetingNotes(owner, uuid(), lateNotes, 0))).toBe('CORRUPT_RECORD');
+			if (fake !== null) expect(fake.snapshot(owner)).toEqual(lateNotes);
+		});
+
+// STEP 9: Given a save for a meeting that started before the forget and the forget itself running at the same time, Then the owner ends with
+//         no notes whichever runs first (the Postgres side serializes both with the per-owner advisory lock). (Added 2026-12-11, AUDIT W3)
+		it('STEP 9: a racing save of an earlier meeting and a forget leave no notes in either order', async () => {
+			const { store } = side.make();
+			for (let round = 0; round < 3; round += 1) {
+				const owner = uuid();
+				const meetingId = uuid();
+				const notes = [note(owner, meetingId, T0 + 20), note(owner, meetingId, T0 + 21)];
+				const forget = () => store.deleteAllNotes(owner, T0 + 10);
+				const save = () => store.saveMeetingNotes(owner, meetingId, notes, T0 + 5);
+				const results = round % 2 === 0 ? await Promise.all([save(), forget()]) : await Promise.all([forget(), save()]);
+				expect(results.map((r) => code(r))).toEqual(['ok', 'ok']);
+				expect(await all(store, owner)).toEqual([]);
 			}
 		});
 	});

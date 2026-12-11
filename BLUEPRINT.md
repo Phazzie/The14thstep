@@ -229,6 +229,8 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 | `postgres-memory-store.ts` | MemoryStoreSeam | `postgres` driver |
 | `postgres-row-codec.ts` | Row ↔ contract validation at the border | none |
 | `migrations/0001-initial-schema.sql` | Tables: meetings, transcript_entries, beat_claims, memory_notes, memory_saves (which meetings already saved notes; survives delete-all so a late retry cannot restore deleted notes) | Postgres |
+| `migrations/0002-memory-forgets.sql` | Table memory_forgets: each owner's latest delete-all time, so a meeting started before it stores no notes (AUDIT W3) | Postgres |
+| `postgres-schema-check.ts` | Helper: Report at boot whether the database holds every table the Postgres stores need (AUDIT W5). | `postgres` driver |
 | `xai-ai.ts` | AiSeam | xAI HTTPS API via `fetch` |
 | `xai-response-parser.ts` | Response JSON ↔ contract validation at the border | none |
 | `system-clock.ts` | ClockSeam | `Date.now` |
@@ -320,6 +322,8 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 | `tests/parity/broadcast.parity.test.ts` | Prove the SSE broadcast emits the same event sequence as the recording broadcast. |
 | `tools/check-boundaries.ts` | Fail the build on any boundary rule from AGENTS.md. |
 | `tools/count-executable-lines.ts` | Enforce the 250-executable-line ceiling for every file. |
+| `tools/migrate.ts` | Apply every pending database migration in file-name order (AUDIT W5, `npm run db:migrate`). |
+| `tests/parity/postgres-error-map.test.ts` | Prove the Postgres error map labels each driver failure with the right storage code. |
 | `src/wiring/content/seat-assignments.data.ts` | Hold which core character takes each fixed part of the meeting. |
 | `src/wiring/dev-wiring.ts` | Attach the scenario harness to the app services in development. |
 | `src/wiring/harness-loader.ts` | Drive fresh fakes to one named meeting scenario for the dev harness. |
@@ -332,7 +336,7 @@ publishes. Every workflow returns `Result<_, WorkflowErrorCode>`.
 
 `package.json` (JSON allows no comments, so it is specified here): scripts `dev`, `build`, `check`, `test:offline`
 (`vitest run tests/offline`), `test:parity` (`vitest run tests/parity`, needs `TEST_DATABASE_URL` and `XAI_API_KEY`),
-`check:boundaries`, `check:lines`. Dependencies: `@sveltejs/kit`, `svelte`, `postgres`, `vitest`, `typescript`.
+`check:boundaries`, `check:lines` (changed 2026-12-11, AUDIT W5: also `db:migrate`, `node tools/migrate.ts`, needs `DATABASE_URL`). Dependencies: `@sveltejs/kit`, `svelte`, `postgres`, `vitest`, `typescript`.
 (Changed 2026-12-10, AUDIT Gate 4 P4: also `start` (`node build`) and `preview`; `check` is `svelte-kit sync && svelte-check`.
 Runtime dependency `postgres`; dev dependencies add `@sveltejs/adapter-node` (7.3 default), `@sveltejs/vite-plugin-svelte`, `vite`,
 `svelte-check`, `@types/node` and `@playwright/test` for the browser walk. Node 22.18 or later runs the tools' .ts directly.
@@ -416,6 +420,8 @@ Contracts change only through a note here and the owner's go; all five agents re
 7. What "Stay here with support" does. Default chosen: it ends the meeting gently with scripted lines and no summary or
    memory. The alternative is keeping the meeting paused with a later way back in.
 8. How long the person's intake "what's on your mind" text is kept in the database (no retention rule yet).
+   (2026-12-11, AUDIT W4) "Forget all notes" on the memory page deletes memory notes only; meetings, transcripts and intake text
+   stay, and the page now says so. Whether it should also delete meetings and intake text is part of this decision.
 9. The v1 lease is 100 seconds, so a stuck beat can block the room that long before another try takes over.
 10. Visitor seats. The old app seated two visitors, which left one seat with no round share. Default chosen: one visitor,
     so all six non-chair seats speak once across the three rounds and the meeting keeps its length. The alternative is two
@@ -527,3 +533,25 @@ Contracts change only through a note here and the owner's go; all five agents re
     each with exceptions around the matched words) and safety-phrases-intent.data.ts (intent, last-word, door, emoji and Spanish phrases).
     The suicide typo phrases share the suicide-loss exceptions, three emergency all-of rules gained a word window, and meeting sign-offs
     and a last meeting before a move are excused around the matched goodbye. AUDIT Gate 4 C8.
+- 2026-12-11 (Gate 4 whole-app review):
+  - snapshot.ts: no shape change. The RoomEvent dedupe pair for `entry_updated` is (type, version, entry.id), so one commit can update
+    several entries. commit-then-broadcast.ts now publishes one `entry_updated` per character share whose `canExpand` flips when a commit
+    enters or leaves crisis or finishes the meeting, so "Tell me more" never stays live in the browser. AUDIT W1.
+  - seams/meeting-store.ts: `commitBeat` releases every live lease of the meeting (beat_claims rows keep their key, token and expiry
+    become null) when the stored state or nextState is in crisis, in both stores. A generation that was in flight when crisis began
+    then commits CLAIM_LOST (BEAT_IN_PROGRESS to the client) and can never land after Resume. AUDIT W2.
+  - seams/memory-store.ts: `saveMeetingNotes(ownerId, meetingId, notes, meetingCreatedAt)` and `deleteAllNotes(ownerId, at)`. Delete-all
+    takes the same per-owner advisory lock as a save and records the forget time; a meeting created at or before it stores no notes
+    (ok(0)). New migration `0002-memory-forgets.sql` (table memory_forgets). AUDIT W3. Memory page copy names exactly what is deleted
+    (notes) and what is not (meetings, transcripts, intake text); widening it stays owner decision 7.3 #8. AUDIT W4.
+  - config.ts + boot.ts: new adapter slice `SseAdapterConfig { heartbeatMs }` (integer >= 1000, v1 15000, `sseTuning` in
+    flow-tuning.data.ts) as `BuiltConfig.sse`. `createSseBroadcast(heartbeatMs)` writes `: open` at once and `: heartbeat` every
+    heartbeatMs until close or cancel; the intent client skips comment-only blocks. AUDIT W6.
+  - Tooling: `tools/migrate.ts` (`npm run db:migrate`) applies pending migrations/*.sql in file-name order in one transaction under an
+    advisory lock and records them in `schema_migrations`. Boot runs `postgres-schema-check.ts`: tables missing → boot fails ENV_INVALID
+    naming `npm run db:migrate`; database unreachable → boot goes on and `boot_completed` carries `schema: 'unknown'` (else 'ready').
+    postgres-error-map.ts maps 42P01 to STORAGE_UNAVAILABLE with a message naming the migration. AUDIT W5.
+  - Behaviour only: xai-response-parser treats `finish_reason: 'length'` as AI_MALFORMED (W7); close-meeting telemetry `notesSaved` is
+    the stored count, while the committed `meeting_closed` outcome keeps the accepted count because it is written before notes are
+    stored (W8); a share replay is safety-classified, and a crisis share that lost its gate enters crisis with trigger help_request
+    unless the stored answer was itself a crisis share (W9); an errno name of letters only is never read as a SQLSTATE (W10).

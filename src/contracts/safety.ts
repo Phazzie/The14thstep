@@ -36,3 +36,4 @@ export interface CrisisState {
 	supportCount: number; // Integer >= 0. Incremented by 1 ONLY by markSupportShown. The crisis_support beat id uses subject supportCount + 1 (the value it will become); the crisis_choice beat id uses supportCount after it was shown, so both share the same number.
 }
 // In-flight work at crisis entry: the workflow that enters crisis releases any live beat claim it holds before committing, so the interrupted beat can be claimed again after resume.
+// (Changed 2026-12-11, AUDIT W2) Storage also releases every live lease of the meeting in any commit made while crisis.active is true before or after it, so a claim taken before the crisis (held by another request) can never commit after it: that worker's commit fails CLAIM_LOST and it must claim afresh.

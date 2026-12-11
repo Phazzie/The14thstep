@@ -28,6 +28,7 @@ import { CryptoRandom } from '../infrastructure/real/crypto-random';
 import { SignedCookieIdentity } from '../infrastructure/real/signed-cookie-identity';
 import { ConsoleTelemetry } from '../infrastructure/real/console-telemetry';
 import { createSseBroadcast } from '../infrastructure/real/sse-broadcast';
+import { checkSchema } from '../infrastructure/real/postgres-schema-check';
 import { startMeeting } from '../application/start-meeting';
 import { loadRoom } from '../application/load-room';
 import { handleIntent } from '../application/handle-intent';
@@ -46,9 +47,10 @@ export interface BootedApp {
 
 type BootResult = Result<BootedApp, BootErrorCode>;
 type Sockets = Pick<WorkflowDeps, 'meetings' | 'memory' | 'ai' | 'clock' | 'random' | 'telemetry'>;
-type Built = BootedApp & { clock: ClockSeam };
+type Built = BootedApp & { clock: ClockSeam; postgres: BuiltConfig['postgres'] };
 
 const DATABASE_URL_REFUSED = 'environment rejected: DATABASE_URL ENV_INVALID (the driver refused the connection string)';
+const SCHEMA_MISSING = 'database schema missing or out of date: DATABASE_URL ENV_INVALID (run npm run db:migrate, then restart)';
 
 /** STEPs 1-6: everything bootApp builds, before the one boot_completed event. */
 function buildServices(): Result<Built, BootErrorCode> {
@@ -88,7 +90,8 @@ function buildServices(): Result<Built, BootErrorCode> {
 		forgetMemory: (viewerId) => forgetMemory(deps, viewerId)
 	} satisfies RoomActions);
 // STEP 5: makeBroadcast: a zero-argument function that returns a new BroadcastStream { broadcast, stream, opened, writeFinal, close } from the sse-broadcast factory for each call; never share a stream across requests.
-	const makeBroadcast: AppServices['makeBroadcast'] = () => createSseBroadcast();
+	// Each stream writes a heartbeat comment every BuiltConfig.sse.heartbeatMs. (Changed 2026-12-11, AUDIT W6)
+	const makeBroadcast: AppServices['makeBroadcast'] = () => createSseBroadcast(config.sse.heartbeatMs);
 // STEP 6: Build AppServices with exactly the contract fields:
 //   - mode (from AppEnvironment), actions, identity, makeBroadcast
 //   - intakeOptions = core.intakeOptions; collapsedCrisisPanel = { resourceTitle, resourceLines } from core.crisis; clientTuning = BuiltConfig.clientTuning
@@ -105,7 +108,7 @@ function buildServices(): Result<Built, BootErrorCode> {
 		harness: null,
 		cookie: Object.freeze({ cookieName: config.cookie.cookieName, maxAgeSeconds: config.cookie.maxAgeSeconds, secureCookies: config.cookie.secureCookies })
 	});
-	return { ok: true, value: { services, telemetry: sockets.telemetry, clock } };
+	return { ok: true, value: { services, telemetry: sockets.telemetry, clock, postgres: config.postgres } };
 }
 
 let bootPromise: Promise<BootResult> | null = null;
@@ -120,11 +123,16 @@ export function bootApp(): Promise<BootResult> {
 async function bootOnce(): Promise<BootResult> {
 	const built = buildServices();
 	if (!built.ok) return built;
-	const { services, telemetry, clock } = built.value;
+	const { services, telemetry, clock, postgres } = built.value;
+	// Schema probe (added 2026-12-11, AUDIT W5): a reachable database without every table stops boot with ENV_INVALID naming
+	// npm run db:migrate; an unreachable one lets boot go on (pools stay lazy) and the event below says schema 'unknown'.
+	const schema = await checkSchema(postgres);
+	if (schema === 'missing') return { ok: false, error: { code: 'ENV_INVALID', message: SCHEMA_MISSING, retryAfterMs: null } };
 // STEP 8: Record telemetry boot_completed with fields { mode } only; no secret or content value in any field.
+//         (Changed 2026-12-11, AUDIT W5: the fields are { mode, schema }, where schema is 'ready' or 'unknown' from the boot schema probe.)
 	// Fire and forget: a clock failure skips the event (there is no honest timestamp), and TELEMETRY_DROPPED is ignored.
 	const at = clock.now();
-	if (at.ok) await telemetry.record({ name: 'boot_completed', at: at.value, meetingId: null, fields: { mode: services.mode } });
+	if (at.ok) await telemetry.record({ name: 'boot_completed', at: at.value, meetingId: null, fields: { mode: services.mode, schema } });
 	return { ok: true, value: Object.freeze({ services, telemetry }) };
 }
 

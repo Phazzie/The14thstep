@@ -4,7 +4,7 @@
 // ALLOWED IMPORTS: src/contracts/boot.ts (AppEnvironment, BuiltConfig), src/contracts/config.ts, src/wiring/content/*.data.ts
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
 // INPUTS: AppEnvironment (from environment.ts, or test-wiring's fixed test record), every src/wiring/content/*.data.ts export
-// OUTPUTS: BuiltConfig (src/contracts/boot.ts): { core, xai, postgres, cookie, clientTuning }, where core holds catalog, flow, pauses, quality, safety, style, crisis, roomCopy, promptCopy, limits, lease, aiCalls, intakeOptions, seedHash
+// OUTPUTS: BuiltConfig (src/contracts/boot.ts): { core, xai, postgres, cookie, clientTuning, sse }, where core holds catalog, flow, pauses, quality, safety, style, crisis, roomCopy, promptCopy, limits, lease, aiCalls, intakeOptions, seedHash
 // STATUS: TRANSLATED
 
 // SIGNATURE: buildConfig(env: AppEnvironment): BuiltConfig
@@ -22,7 +22,7 @@ import { styleRules } from './content/style-rules.data';
 import { promptCopy } from './content/prompt-copy.data';
 import { seatAssignments } from './content/seat-assignments.data';
 import {
-	aiCallTuning, clientTuning, flowTuning, leaseTuning, limitsTuning, pauseTuning, postgresTuning, qualityTuning, seedHashTuning, styleTuning
+	aiCallTuning, clientTuning, flowTuning, leaseTuning, limitsTuning, pauseTuning, postgresTuning, qualityTuning, seedHashTuning, sseTuning, styleTuning
 } from './content/flow-tuning.data';
 
 export function buildConfig(env: AppEnvironment): BuiltConfig {
@@ -66,9 +66,10 @@ export function buildConfig(env: AppEnvironment): BuiltConfig {
 	};
 // STEP 10: clientTuning (ClientTuningConfig) from flow-tuning.data.ts: maxPauseMs, maxRetryAfterMs, maxIntentBodyBytes, maxAutoRetries, reducedMotionMaxPauseMs, defaultRetryAfterMs.
 	const client = clientTuning;
+	// The intent stream's heartbeat (SseAdapterConfig) comes from flow-tuning.data.ts too. (Changed 2026-12-11, AUDIT W6)
 // STEP 11: Deep-freeze every slice so no workflow can mutate shared config at runtime.
 	// structuredClone first, so freezing never reaches the imported content modules and every boot gets its own copy.
-	const built: BuiltConfig = deepFreeze(structuredClone({ core, xai, postgres, cookie, clientTuning: client }));
+	const built: BuiltConfig = deepFreeze(structuredClone({ core, xai, postgres, cookie, clientTuning: client, sse: sseTuning }));
 // STEP 12: Return the BuiltConfig. Validation is NOT done here: content-validator.ts and tuning-validator.ts run next, called by the boot of app-wiring and test-wiring.
 	return built;
 }

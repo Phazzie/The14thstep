@@ -99,6 +99,7 @@ export function createIntentClient(meetingId: MeetingId, onEvent: (event: RoomEv
 	}
 
 // STEP 4: Read the stream frame by frame (event: line plus one data: line). Parse each data line as JSON inside a guard.
+//         (Changed 2026-12-11, AUDIT W6: a block made only of SSE comment lines, the server's open and heartbeat frames, is skipped without counting as dropped.)
 	async function readStream(response: Response): Promise<IntentReply> {
 		const reader = response.body?.getReader();
 		if (!reader) return { status: 'transport_error' };
@@ -126,7 +127,7 @@ export function createIntentClient(meetingId: MeetingId, onEvent: (event: RoomEv
 
 	/** One `event:` + `data:` block; a final reply, or null after passing a commit event on (or dropping a bad frame). */
 	function handleFrame(block: string): IntentReply | null {
-		if (block.trim() === '') return null;
+		if (block.trim() === '' || isCommentOnly(block)) return null;
 		let name = '';
 		let data = '';
 		for (const line of block.split('\n')) {
@@ -158,6 +159,11 @@ export function createIntentClient(meetingId: MeetingId, onEvent: (event: RoomEv
 // STEP 8: On network loss, or a stream that ends with neither final frame, resolve transport_error. The caller resyncs from the server; nothing is assumed committed.
 	// The reads above return transport_error on network loss (fetch or read rejecting) and on a stream that ends with no final frame.
 	return { send, droppedFrameCount: () => dropped };
+}
+
+/** AUDIT W6: true when every non-empty line of a block is an SSE comment (starts with ':'). */
+function isCommentOnly(block: string): boolean {
+	return block.split('\n').every((line) => line === '' || line.startsWith(':'));
 }
 
 function finalReply(event: Final): IntentReply {

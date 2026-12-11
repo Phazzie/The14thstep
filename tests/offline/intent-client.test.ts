@@ -105,4 +105,11 @@ describe('intent client', () => {
 		expect(await first).toEqual({ status: 'settled', version: 4, replayed: false });
 		expect(bodies).toEqual([{ type: 'share', expectedBeatId: GATE.id, text: 'hello' }]);
 	});
+// STEP 6: SSE comment frames (the server's ': open' and ': heartbeat' lines, AUDIT W6) are skipped: they reach no handler and are not
+//         counted as dropped. (Added 2026-12-11, AUDIT W6)
+	it('STEP 6: comment frames are skipped without counting as dropped', async () => {
+		const { client, events } = make(() => sse(': open\n\n', frame(beatChanged(GATE)), ': heartbeat\n\n', ': heartbeat\n\n', frame(settled)));
+		expect(await client.send(ADVANCE)).toEqual({ status: 'settled', version: 4, replayed: false });
+		expect([events.length, client.droppedFrameCount()]).toEqual([1, 0]);
+	});
 });

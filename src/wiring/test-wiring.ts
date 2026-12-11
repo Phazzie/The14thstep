@@ -162,6 +162,7 @@ function applyOverrides(built: BuiltConfig, extra: ConfigOverrides): BuiltConfig
 		xai: Object.freeze({ ...built.xai, ...extra.xai }),
 		postgres: Object.freeze({ ...built.postgres, ...extra.postgres }),
 		cookie: Object.freeze({ ...built.cookie, ...extra.cookie }),
-		clientTuning: Object.freeze({ ...built.clientTuning, ...extra.clientTuning })
+		clientTuning: Object.freeze({ ...built.clientTuning, ...extra.clientTuning }),
+		sse: built.sse // AUDIT W6: no override; the fakes' recording broadcast has no heartbeat.
 	});
 }

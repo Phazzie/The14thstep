@@ -3,7 +3,7 @@
 // PURPOSE: Prove the SSE broadcast emits the same event sequence as the recording broadcast.
 // ALLOWED IMPORTS: vitest, src/contracts/* (test-controls.ts included), src/infrastructure/fakes/*, src/infrastructure/real/*
 // FORBIDDEN IMPORTS: src/application/*; src/presentation/*; src/wiring/app-wiring.ts
-// INPUTS: the two zero-argument factories (sse-broadcast and recording-broadcast), each returning the contract BroadcastStream
+// INPUTS: the two zero-argument factories (sse-broadcast and recording-broadcast), each returning the contract BroadcastStream (Changed 2026-12-11, AUDIT W6: the SSE factory takes heartbeatMs; comment frames are skipped when reading events back)
 // OUTPUTS: pass/fail per case
 // STATUS: TRANSLATED
 // NOTE: Each case runs twice: once against the fake, once against the real adapter, with identical expectations; real runs skip with a named reason when their env variables are absent.
@@ -29,6 +29,8 @@ const KINDS: RoomEvent[] = [
 	{ type: 'workflow_failed', code: 'BEAT_RETRYABLE', retryAfterMs: 1500, beatId: null }
 ];
 const THREE = KINDS.slice(0, 3);
+/** A heartbeat far longer than any test, so only the open comment appears (AUDIT W6). */
+const HEARTBEAT_MS = 60000;
 const SETTLED: RoomEvent = { type: 'intent_settled', version: 6, replayed: false };
 
 /** Reads every SSE frame of a closed stream as raw text, one string per frame. */
@@ -42,7 +44,8 @@ async function rawFrames(stream: ReadableStream<Uint8Array>): Promise<string[]> 
 		text += decoder.decode(chunk.value, { stream: true });
 	}
 	expect(text.endsWith('\n\n') || text === '').toBe(true);
-	return text.split('\n\n').filter((frame) => frame !== '');
+	// SSE comment frames (the real stream's open and heartbeat lines, AUDIT W6) carry no event; readers skip them.
+	return text.split('\n\n').filter((frame) => frame !== '' && !frame.startsWith(':'));
 }
 
 /** One frame is exactly one event: line and one data: line; returns the decoded event after checking the type matches. */
@@ -90,9 +93,9 @@ const sides: { name: string; setup(): Side }[] = [
 		name: 'real',
 		setup() {
 			return {
-				make: createSseBroadcast,
+				make: () => createSseBroadcast(HEARTBEAT_MS),
 				delivered: streamed,
-				oneThenClosed: () => { const bs = createSseBroadcast(); return { bs, afterFirst: () => bs.stream.cancel() }; },
+				oneThenClosed: () => { const bs = createSseBroadcast(HEARTBEAT_MS); return { bs, afterFirst: () => bs.stream.cancel() }; },
 				failures: () => null
 			};
 		}
@@ -190,3 +193,32 @@ for (const side of sides) {
 		});
 	});
 }
+
+// STEP 7: Given the real SSE stream (the fake has no transport), Then it writes one ': open' comment at once, a ': heartbeat' comment every
+//         heartbeatMs while open, nothing after close, and event frames are unchanged between them. (Added 2026-12-11, AUDIT W6)
+describe('sse heartbeat (real only)', () => {
+	it('STEP 7: an open comment at once, heartbeats while open, none after close', async () => {
+		const bs = createSseBroadcast(10);
+		const reader = bs.stream.getReader();
+		const decoder = new TextDecoder();
+		const first = await reader.read();
+		expect(decoder.decode(first.value)).toBe(': open\n\n');
+		await new Promise((resolve) => setTimeout(resolve, 45));
+		expect(code(await bs.broadcast.publish(SETTLED))).toBe('ok');
+		bs.close();
+		let rest = '';
+		for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) rest += decoder.decode(chunk.value);
+		const frames = rest.split('\n\n').filter((frame) => frame !== '');
+		expect(frames.filter((frame) => frame === ': heartbeat').length).toBeGreaterThanOrEqual(2);
+		expect(frames.filter((frame) => !frame.startsWith(':'))).toEqual([`event: ${SETTLED.type}\ndata: ${JSON.stringify(SETTLED)}`]);
+		expect(frames.at(-1)?.startsWith('event:')).toBe(true);
+	});
+
+	it('STEP 7: a cancelled stream stops its heartbeat quietly', async () => {
+		const bs = createSseBroadcast(5);
+		await bs.stream.cancel();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(code(await bs.broadcast.publish(SETTLED))).toBe('CHANNEL_CLOSED');
+		bs.close();
+	});
+});

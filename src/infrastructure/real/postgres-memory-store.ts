@@ -52,6 +52,11 @@ function checkedNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly M
 	return checked;
 }
 
+/** An EpochMs the codecs would accept: a safe integer > 0 (AUDIT W3). */
+function isEpoch(value: unknown): value is EpochMs {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
 /** The saved count for one (owner, meeting); int4 arrives as a number, anything else is a corrupt row. */
 function savedCount(value: unknown): Result<number, StorageErrorCode> {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? { ok: true, value } : corrupt('memory_saves.saved_count is malformed');
@@ -105,11 +110,12 @@ export class PostgresMemoryStore implements MemoryStoreSeam {
 		});
 	}
 
-// SIGNATURE: saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[]): Promise<Result<number, StorageErrorCode>>
-	async saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[]): Promise<Result<number, StorageErrorCode>> {
+// SIGNATURE: saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[], meetingCreatedAt: EpochMs): Promise<Result<number, StorageErrorCode>>
+	async saveMeetingNotes(ownerId: ViewerId, meetingId: MeetingId, notes: readonly MemoryNote[], meetingCreatedAt: EpochMs): Promise<Result<number, StorageErrorCode>> {
 // STEP 1: If ownerId or meetingId is malformed, any note.ownerId !== ownerId or note.meetingId !== meetingId, or any note fails
 //         decodeNoteRow(encodeNoteRow(note)) → CORRUPT_RECORD, no transaction opened.
-		if (!isLowercaseUuidV4(ownerId) || !isLowercaseUuidV4(meetingId)) {
+		//         (Changed 2026-12-11, AUDIT W3) meetingCreatedAt must be an integer > 0 too, or CORRUPT_RECORD.
+		if (!isLowercaseUuidV4(ownerId) || !isLowercaseUuidV4(meetingId) || !isEpoch(meetingCreatedAt)) {
 			return corrupt('ownerId or meetingId is not a UUID v4');
 		}
 		const checked = checkedNotes(ownerId, meetingId, notes);
@@ -124,12 +130,18 @@ export class PostgresMemoryStore implements MemoryStoreSeam {
 //         ends above maxNotesPerViewer. The lock is released at COMMIT or ROLLBACK. (Changed 2026-12-10, AUDIT Gate 4 G2)
 			// The id is cast to text in SQL, so the lock key is the same stable hash whatever parameter type the driver sends.
 			await tx`SELECT pg_advisory_xact_lock(hashtext(${ownerId}::text))`;
-			const marked = await tx`INSERT INTO memory_saves (owner_id, meeting_id, saved_count) VALUES (${ownerId}, ${meetingId}, ${checked.length})
+			// (Changed 2026-12-11, AUDIT W3) Under the same lock, read memory_forgets: a meeting created at or before the owner's forgotten_at
+			// started before "forget everything", so its save row records 0 and no note is written (STEP 3 then answers 0 on a retry too).
+			const forgotten = (await tx`SELECT 1 AS hit FROM memory_forgets WHERE owner_id = ${ownerId} AND forgotten_at >= ${meetingCreatedAt}`).length > 0;
+			const marked = await tx`INSERT INTO memory_saves (owner_id, meeting_id, saved_count) VALUES (${ownerId}, ${meetingId}, ${forgotten ? 0 : checked.length})
 				ON CONFLICT (owner_id, meeting_id) DO NOTHING RETURNING saved_count`;
 // STEP 3: Zero rows returned = already saved: SELECT saved_count, COMMIT, return ok(that count). Nothing else is written (idempotent).
 			if (marked.length === 0) {
 				const stored = (await tx`SELECT saved_count FROM memory_saves WHERE owner_id = ${ownerId} AND meeting_id = ${meetingId}`)[0];
 				return stored === undefined ? corrupt('memory_saves row is missing') : savedCount(stored.saved_count);
+			}
+			if (forgotten) {
+				return { ok: true, value: 0 };
 			}
 // STEP 4: INSERT all notes via encodeNoteRow; 23505 on id → rollback, DUPLICATE_ENTRY.
 			// The thrown driver error rolls the transaction back (memory_saves row included); guard maps 23505 to DUPLICATE_ENTRY.
@@ -170,17 +182,27 @@ export class PostgresMemoryStore implements MemoryStoreSeam {
 		});
 	}
 
-// SIGNATURE: deleteAllNotes(ownerId: ViewerId): Promise<Result<number, StorageErrorCode>>
-	async deleteAllNotes(ownerId: ViewerId): Promise<Result<number, StorageErrorCode>> {
+// SIGNATURE: deleteAllNotes(ownerId: ViewerId, at: EpochMs): Promise<Result<number, StorageErrorCode>>
+	async deleteAllNotes(ownerId: ViewerId, at: EpochMs): Promise<Result<number, StorageErrorCode>> {
 // STEP 1: A malformed ownerId → ok(0) without a query.
 		if (!isLowercaseUuidV4(ownerId)) {
 			return { ok: true, value: 0 };
 		}
-		return this.guard('memory_notes', async () => {
+		// (Changed 2026-12-11, AUDIT W3) An at that is not an integer > 0 is CORRUPT_RECORD without a query, as in the fake.
+		if (!isEpoch(at)) {
+			return corrupt('forgotten_at is not an epoch');
+		}
+		return this.guard('memory_notes', () => this.sql.begin(READ_COMMITTED, async (tx): Promise<Result<number, StorageErrorCode>> => {
 // STEP 2: DELETE FROM memory_notes WHERE owner_id = ownerId; return ok(row count). memory_saves rows are kept on purpose so a late retried
 //         save cannot bring deleted notes back. Idempotent: a second call returns ok(0).
-			const deleted = await this.sql`DELETE FROM memory_notes WHERE owner_id = ${ownerId} RETURNING id`;
+//         (Changed 2026-12-11, AUDIT W3) One transaction under the same pg_advisory_xact_lock(hashtext(owner_id::text)) as saveMeetingNotes, so a
+//         save running in another tab finishes before or starts after it. It also upserts memory_forgets (owner_id, forgotten_at = the later of
+//         the stored value and at), so a meeting that started before this delete stores no notes when it closes later.
+			await tx`SELECT pg_advisory_xact_lock(hashtext(${ownerId}::text))`;
+			const deleted = await tx`DELETE FROM memory_notes WHERE owner_id = ${ownerId} RETURNING id`;
+			await tx`INSERT INTO memory_forgets (owner_id, forgotten_at) VALUES (${ownerId}, ${at})
+				ON CONFLICT (owner_id) DO UPDATE SET forgotten_at = GREATEST(memory_forgets.forgotten_at, EXCLUDED.forgotten_at)`;
 			return { ok: true, value: deleted.length };
-		});
+		}));
 	}
 }

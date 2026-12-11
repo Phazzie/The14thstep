@@ -79,13 +79,16 @@ export async function closeMeeting(
 	const memory = await prepareMeetingNotes(deps, record, entries, now);
 	const notesToSave = memory.ok ? memory.value.notes : [];
 	const notesRejected = memory.ok ? memory.value.notesRejected : 0;
-	let notesSaved = notesToSave.length;
+	// AUDIT W8: notesAccepted goes into the committed outcome (written before storage); notesSaved is what storage reports afterwards.
+	const notesAccepted = notesToSave.length;
+	let notesSaved = 0;
 // STEP 7: Build the summary DraftEntry { id, meetingId: record.id, beatId: beat.id, speaker: { kind: 'room' }, kind: 'closing_summary', text, crisisFlagged: false, interaction: null, parentEntryId: null, quality: null, createdAt: now } and outcome { kind: 'meeting_closed', summaryEntryId: id, notesSaved }.
 	const draft: DraftEntry = {
 		schemaVersion: 1, id: summaryId.value, meetingId: record.id, beatId: beat.id, speaker: { kind: 'room' }, kind: 'closing_summary',
 		text, crisisFlagged: false, interaction: null, parentEntryId: null, quality: null, createdAt: now
 	};
-	const outcome: BeatOutcome = { kind: 'meeting_closed', summaryEntryId: summaryId.value, notesSaved };
+//         (Changed 2026-12-11, AUDIT W8) The outcome is written by the STEP 9 commit, before any note is stored (A1 order), so its notesSaved can only be the accepted count; the count saveMeetingNotes returns after the commit (0 when storage refused, or when the person pressed "forget everything" after this meeting started) is the one reported in STEP 11 telemetry. Storing first would bring back the Stay-after-help leak A1 fixed.
+	const outcome: BeatOutcome = { kind: 'meeting_closed', summaryEntryId: summaryId.value, notesSaved: notesAccepted };
 	let current = record;
 	let version = record.state.version;
 	for (let attempt = 0; ; attempt += 1) {
@@ -124,7 +127,7 @@ export async function closeMeeting(
 		if (attempt >= deps.lease.maxCommitRetries) return release('STATE_CHANGED', null);
 		current = loaded.value;
 	}
-// STEP 11: Telemetry 'meeting_closed' { closeReason: 'plan_completed', notesSaved, notesRejected, summaryFallback, summaryErrorCode ('' when none) } with at = now. Return ok({ version: committed.state.version, replayed: false }).
+// STEP 11: Telemetry 'meeting_closed' { closeReason: 'plan_completed', notesSaved, notesRejected, summaryFallback, summaryErrorCode ('' when none) } with at = now. Return ok({ version: committed.state.version, replayed: false }). (Changed 2026-12-11, AUDIT W8) notesSaved here is the stored count from storeMeetingNotes, never the prepared count.
 	await deps.telemetry.record({
 		name: 'meeting_closed', at: now, meetingId: record.id,
 		fields: { closeReason: 'plan_completed', notesSaved, notesRejected, summaryFallback: summaryErrorCode !== String(), summaryErrorCode }

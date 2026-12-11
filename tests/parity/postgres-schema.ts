@@ -9,7 +9,7 @@
 // NOTE: Added by Agent T (2026-12-10). The connection string carries `options=-c search_path=<schema>`, so the adapters, which use
 //       unqualified table names, only ever see this run's tables. The schema is dropped by drop().
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 
 /** What one parity run gets: a scoped connection string for the adapter, raw SQL for test setup, and teardown. */
@@ -28,7 +28,9 @@ interface Driver {
 const DATABASE_URL = process.env.TEST_DATABASE_URL ?? '';
 export const PG_SKIP_REASON: string | null = DATABASE_URL === '' ? 'TEST_DATABASE_URL is unset, so the Postgres side is skipped' : null;
 
-const MIGRATION = new URL('../../src/infrastructure/real/migrations/0001-initial-schema.sql', import.meta.url);
+// Every migration in file-name order, as tools/migrate.ts applies them (changed 2026-12-11, AUDIT W3: 0002 adds memory_forgets).
+const MIGRATIONS = new URL('../../src/infrastructure/real/migrations/', import.meta.url);
+const migrationFiles = (): string[] => readdirSync(MIGRATIONS).filter((name) => name.endsWith('.sql')).sort();
 
 /** The connection string with search_path pinned to one schema (libpq and the porsager driver both pass `options` at startup). */
 function scoped(url: string, schema: string): string {
@@ -38,12 +40,13 @@ function scoped(url: string, schema: string): string {
 export async function openSchema(): Promise<ParitySchema> {
 	const { default: postgres } = (await import('postgres')) as unknown as { default: (url: string, options?: object) => Driver };
 // STEP 2: Create a schema with a random name, then apply the real migration inside it.
+// (Changed 2026-12-11, AUDIT W3) Every migrations/*.sql file is applied, in file-name order.
 	const schema = `parity_${randomBytes(6).toString('hex')}`;
 	const admin = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
 	await admin.unsafe(`CREATE SCHEMA ${schema}`);
 	const connectionString = scoped(DATABASE_URL, schema);
 	const sql = postgres(connectionString, { max: 1, onnotice: () => undefined });
-	await sql.unsafe(readFileSync(MIGRATION, 'utf8'));
+	for (const name of migrationFiles()) await sql.unsafe(readFileSync(new URL(name, MIGRATIONS), 'utf8'));
 // STEP 3: Return the scoped connection string, a raw SQL runner for test-only row edits, and drop().
 	return {
 		connectionString,

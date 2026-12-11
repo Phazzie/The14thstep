@@ -220,6 +220,11 @@ export interface PostgresAdapterConfig {
 	maxConnections: number; // Integer >= 1 per pool (driver max). v1 10.
 }
 
+/** Server-Sent Events stream settings (added 2026-12-11, AUDIT W6). Read only by src/infrastructure/real/sse-broadcast.ts via wiring. */
+export interface SseAdapterConfig {
+	heartbeatMs: number; // Milliseconds >= 1000. A comment frame is written this often while an intent stream is open, so proxies keep slow AI turns alive. v1 15000.
+}
+
 export interface CookieIdentityConfig {
 	cookieName: string;
 	signingSecret: string; // Secret, >= 32 bytes. HMAC key. Unsigned cookies are never trusted.

@@ -1,16 +1,16 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-11T01:04:38Z",
+ "generatedAt": "2026-12-11T01:36:30Z",
  "totals": {
   "application": {
    "files": 21,
-   "executableLines": 1370,
-   "typeLines": 246
+   "executableLines": 1415,
+   "typeLines": 249
   },
   "contracts": {
    "files": 28,
    "executableLines": 0,
-   "typeLines": 817
+   "typeLines": 820
   },
   "domain": {
    "files": 29,
@@ -19,38 +19,38 @@
   },
   "fakes": {
    "files": 14,
-   "executableLines": 737,
+   "executableLines": 748,
    "typeLines": 86
   },
   "presentation": {
    "files": 29,
-   "executableLines": 1260,
+   "executableLines": 1263,
    "typeLines": 205
   },
   "real": {
-   "files": 15,
-   "executableLines": 1178,
-   "typeLines": 80
+   "files": 17,
+   "executableLines": 1237,
+   "typeLines": 82
   },
   "tests-offline": {
    "files": 16,
-   "executableLines": 1892,
+   "executableLines": 2001,
    "typeLines": 61
   },
   "tests-parity": {
-   "files": 6,
-   "executableLines": 766,
+   "files": 7,
+   "executableLines": 865,
    "typeLines": 43
   },
   "tools": {
-   "files": 2,
-   "executableLines": 356,
-   "typeLines": 8
+   "files": 3,
+   "executableLines": 400,
+   "typeLines": 12
   },
   "wiring": {
    "files": 30,
-   "executableLines": 2534,
-   "typeLines": 120
+   "executableLines": 2543,
+   "typeLines": 121
   }
  },
  "rows": [
@@ -99,7 +99,7 @@
    "path": "src/application/close-meeting.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 96,
+   "executableLines": 97,
    "typeLines": 13,
    "stepComments": 11,
    "purpose": "Finish the meeting at its close_meeting beat."
@@ -109,7 +109,7 @@
    "path": "src/application/commit-then-broadcast.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 54,
+   "executableLines": 72,
    "typeLines": 9,
    "stepComments": 9,
    "purpose": "Persist one meeting change before any room event about it is published."
@@ -139,7 +139,7 @@
    "path": "src/application/forget-memory.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 11,
+   "executableLines": 12,
    "typeLines": 5,
    "stepComments": 4,
    "purpose": "Delete every memory note for one viewer."
@@ -149,7 +149,7 @@
    "path": "src/application/handle-intent.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 54,
+   "executableLines": 55,
    "typeLines": 8,
    "stepComments": 7,
    "purpose": "Route one owner-checked intent to its workflow."
@@ -269,8 +269,8 @@
    "path": "src/application/submit-user-share.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 111,
-   "typeLines": 16,
+   "executableLines": 135,
+   "typeLines": 19,
    "stepComments": 11,
    "purpose": "Record the person's spoken share at a share gate."
   },
@@ -290,7 +290,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 39,
+   "typeLines": 40,
    "stepComments": 0,
    "purpose": "Define the shapes the composition root builds at boot so wiring holds no type definitions of its own."
   },
@@ -310,7 +310,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 157,
+   "typeLines": 159,
    "stepComments": 0,
    "purpose": "Define the scoped configuration slices that carry every number, phrase or copy line into core logic."
   },
@@ -919,7 +919,7 @@
    "path": "src/infrastructure/fakes/in-memory-meeting-store.ts",
    "layer": "fakes",
    "status": "audited",
-   "executableLines": 204,
+   "executableLines": 207,
    "typeLines": 14,
    "stepComments": 49,
    "purpose": "Hold every meeting record in process memory under the exact rules of the Postgres store."
@@ -929,7 +929,7 @@
    "path": "src/infrastructure/fakes/in-memory-memory-store.ts",
    "layer": "fakes",
    "status": "audited",
-   "executableLines": 113,
+   "executableLines": 121,
    "typeLines": 11,
    "stepComments": 22,
    "purpose": "Hold memory notes in process memory under the exact rules of the Postgres memory store."
@@ -1006,10 +1006,20 @@
   },
   {
    "kind": "file",
+   "path": "src/infrastructure/real/migrations/0002-memory-forgets.sql",
+   "layer": "real",
+   "status": "skeleton",
+   "executableLines": 5,
+   "typeLines": 0,
+   "stepComments": 1,
+   "purpose": "Record when each viewer last asked the room to forget every memory note."
+  },
+  {
+   "kind": "file",
    "path": "src/infrastructure/real/postgres-beat-commit.ts",
    "layer": "real",
    "status": "audited",
-   "executableLines": 99,
+   "executableLines": 101,
    "typeLines": 6,
    "stepComments": 16,
    "purpose": "Run the single all-or-nothing transaction that commits one beat."
@@ -1019,7 +1029,7 @@
    "path": "src/infrastructure/real/postgres-error-map.ts",
    "layer": "real",
    "status": "audited",
-   "executableLines": 23,
+   "executableLines": 28,
    "typeLines": 2,
    "stepComments": 7,
    "purpose": "Translate one Postgres driver failure into a storage error result."
@@ -1039,7 +1049,7 @@
    "path": "src/infrastructure/real/postgres-memory-store.ts",
    "layer": "real",
    "status": "audited",
-   "executableLines": 88,
+   "executableLines": 98,
    "typeLines": 6,
    "stepComments": 14,
    "purpose": "Store one viewer's memory notes in Postgres."
@@ -1053,6 +1063,16 @@
    "typeLines": 12,
    "stepComments": 23,
    "purpose": "Convert database rows to contract values at the border, failing closed on any malformed column."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/postgres-schema-check.ts",
+   "layer": "real",
+   "status": "skeleton",
+   "executableLines": 19,
+   "typeLines": 2,
+   "stepComments": 3,
+   "purpose": "Report at boot whether the database holds every table the Postgres stores need."
   },
   {
    "kind": "file",
@@ -1079,7 +1099,7 @@
    "path": "src/infrastructure/real/sse-broadcast.ts",
    "layer": "real",
    "status": "audited",
-   "executableLines": 60,
+   "executableLines": 75,
    "typeLines": 4,
    "stepComments": 12,
    "purpose": "Write room events onto one HTTP request's Server-Sent Events stream."
@@ -1119,7 +1139,7 @@
    "path": "src/infrastructure/real/xai-response-parser.ts",
    "layer": "real",
    "status": "audited",
-   "executableLines": 80,
+   "executableLines": 83,
    "typeLines": 5,
    "stepComments": 16,
    "purpose": "Validate raw xAI response bodies at the border before they become contract values."
@@ -1149,7 +1169,7 @@
    "path": "src/presentation/client/intent-client.ts",
    "layer": "presentation",
    "status": "audited",
-   "executableLines": 115,
+   "executableLines": 117,
    "typeLines": 15,
    "stepComments": 8,
    "purpose": "Turn one intent into a validated reply from the intent route."
@@ -1189,7 +1209,7 @@
    "path": "src/presentation/client/snapshot-store.ts",
    "layer": "presentation",
    "status": "audited",
-   "executableLines": 101,
+   "executableLines": 102,
    "typeLines": 11,
    "stepComments": 11,
    "purpose": "Keep the browser's copy of the room snapshot current."
@@ -1419,7 +1439,7 @@
    "path": "src/wiring/app-wiring.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 70,
+   "executableLines": 74,
    "typeLines": 12,
    "stepComments": 8,
    "purpose": "Bind the five RoomActions to production adapters built once per process."
@@ -1469,9 +1489,9 @@
    "path": "src/wiring/content/flow-tuning.data.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 90,
-   "typeLines": 12,
-   "stepComments": 11,
+   "executableLines": 92,
+   "typeLines": 13,
+   "stepComments": 12,
    "purpose": "Hold every tuning value the app runs with."
   },
   {
@@ -1689,7 +1709,7 @@
    "path": "src/wiring/test-wiring.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 90,
+   "executableLines": 91,
    "typeLines": 23,
    "stepComments": 8,
    "purpose": "Bind the five RoomActions to fresh fakes for one test or harness run."
@@ -1699,7 +1719,7 @@
    "path": "src/wiring/tuning-validator.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 93,
+   "executableLines": 95,
    "typeLines": 7,
    "stepComments": 11,
    "purpose": "Check every numeric config value in the built config against its contract range."
@@ -1729,9 +1749,9 @@
    "path": "tests/offline/crisis.test.ts",
    "layer": "tests-offline",
    "status": "audited",
-   "executableLines": 192,
+   "executableLines": 249,
    "typeLines": 3,
-   "stepComments": 15,
+   "stepComments": 19,
    "purpose": "Prove the crisis lifecycle behaves as scripted."
   },
   {
@@ -1759,9 +1779,9 @@
    "path": "tests/offline/intent-client.test.ts",
    "layer": "tests-offline",
    "status": "skeleton",
-   "executableLines": 76,
+   "executableLines": 80,
    "typeLines": 3,
-   "stepComments": 5,
+   "stepComments": 6,
    "purpose": "Prove the browser intent client parses the intent route's answers exactly as its contract says."
   },
   {
@@ -1789,9 +1809,9 @@
    "path": "tests/offline/memory-privacy.test.ts",
    "layer": "tests-offline",
    "status": "audited",
-   "executableLines": 108,
+   "executableLines": 125,
    "typeLines": 3,
-   "stepComments": 11,
+   "stepComments": 12,
    "purpose": "Prove the memory notes respect the person's privacy."
   },
   {
@@ -1859,9 +1879,9 @@
    "path": "tests/offline/snapshot-store.test.ts",
    "layer": "tests-offline",
    "status": "audited",
-   "executableLines": 101,
+   "executableLines": 110,
    "typeLines": 5,
-   "stepComments": 10,
+   "stepComments": 11,
    "purpose": "Prove the client store applies each room event exactly once."
   },
   {
@@ -1869,9 +1889,9 @@
    "path": "tests/offline/snapshot.test.ts",
    "layer": "tests-offline",
    "status": "audited",
-   "executableLines": 99,
+   "executableLines": 121,
    "typeLines": 2,
-   "stepComments": 9,
+   "stepComments": 10,
    "purpose": "Prove the browser snapshot exposes only what the person may see."
   },
   {
@@ -1879,7 +1899,7 @@
    "path": "tests/parity/ai.parity.test.ts",
    "layer": "tests-parity",
    "status": "audited",
-   "executableLines": 154,
+   "executableLines": 156,
    "typeLines": 9,
    "stepComments": 8,
    "purpose": "Prove the xAI adapter maps each provider response to the same result as the fixture AI."
@@ -1889,9 +1909,9 @@
    "path": "tests/parity/broadcast.parity.test.ts",
    "layer": "tests-parity",
    "status": "audited",
-   "executableLines": 125,
+   "executableLines": 148,
    "typeLines": 7,
-   "stepComments": 6,
+   "stepComments": 7,
    "purpose": "Prove the SSE broadcast emits the same event sequence as the recording broadcast."
   },
   {
@@ -1899,9 +1919,9 @@
    "path": "tests/parity/meeting-store.parity.test.ts",
    "layer": "tests-parity",
    "status": "audited",
-   "executableLines": 216,
+   "executableLines": 231,
    "typeLines": 8,
-   "stepComments": 18,
+   "stepComments": 19,
    "purpose": "Prove the Postgres meeting store behaves exactly like the in-memory store."
   },
   {
@@ -1909,17 +1929,27 @@
    "path": "tests/parity/memory-store.parity.test.ts",
    "layer": "tests-parity",
    "status": "audited",
-   "executableLines": 108,
+   "executableLines": 143,
    "typeLines": 2,
-   "stepComments": 7,
+   "stepComments": 9,
    "purpose": "Prove the Postgres memory store behaves exactly like the in-memory store."
+  },
+  {
+   "kind": "file",
+   "path": "tests/parity/postgres-error-map.test.ts",
+   "layer": "tests-parity",
+   "status": "skeleton",
+   "executableLines": 23,
+   "typeLines": 0,
+   "stepComments": 4,
+   "purpose": "Prove the Postgres error map labels each driver failure with the right storage code."
   },
   {
    "kind": "file",
    "path": "tests/parity/postgres-schema.ts",
    "layer": "tests-parity",
    "status": "skeleton",
-   "executableLines": 22,
+   "executableLines": 23,
    "typeLines": 7,
    "stepComments": 4,
    "purpose": "Give the Postgres parity suites a fresh migrated schema for one run."
@@ -1953,6 +1983,16 @@
    "typeLines": 4,
    "stepComments": 7,
    "purpose": "Enforce the 250-executable-line ceiling for every file."
+  },
+  {
+   "kind": "file",
+   "path": "tools/migrate.ts",
+   "layer": "tools",
+   "status": "skeleton",
+   "executableLines": 44,
+   "typeLines": 4,
+   "stepComments": 5,
+   "purpose": "Apply every pending database migration in file-name order."
   },
   {
    "kind": "step",

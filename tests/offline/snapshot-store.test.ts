@@ -142,4 +142,16 @@ describe('client snapshot store', () => {
 		expect(await store.resync()).toBe(false);
 		expect(store.current()).toBe(SNAPSHOT);
 	});
+// STEP 11: Several entry_updated in one commit (AUDIT W1): Given entry_updated events at one version for different entry ids, Then each
+//          one applies; a repeat of the same (type, version, entry id) changes nothing.
+	it('STEP 11: one commit can update several entries, each once', () => {
+		const { store, calls } = make();
+		store.apply(panel(V + 1, true));
+		store.apply({ type: 'entry_updated', version: V + 1, entry: { ...entry(1), canExpand: false } });
+		store.apply({ type: 'entry_updated', version: V + 1, entry: { ...entry(2), canExpand: false } });
+		const after = store.current();
+		store.apply({ type: 'entry_updated', version: V + 1, entry: { ...entry(2), canExpand: true } });
+		expect(store.current()).toBe(after);
+		expect([after.version, after.entries.map((e) => e.canExpand), calls.length]).toEqual([V + 1, [false, false], 0]);
+	});
 });

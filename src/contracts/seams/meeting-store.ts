@@ -51,6 +51,10 @@ export interface MeetingStoreSeam {
 	claimBeat(input: ClaimBeatInput): Promise<Result<BeatClaimResult, StorageErrorCode>>;
 	/** Release a lease without an outcome (transient failure), so the next request may claim at once. Idempotent; a stale token is a no-op success. */
 	releaseClaim(key: ClaimKey, token: LeaseToken): Promise<Result<void, StorageErrorCode>>;
-	/** One transaction: version check, claim token check, entry inserts, state write, outcome write. All or nothing. */
+	/**
+	 * One transaction: version check, claim token check, entry inserts, state write, outcome write. All or nothing.
+	 * (Changed 2026-12-11, AUDIT W2) When the stored state or nextState has crisis.active true, the same transaction also releases every live
+	 * lease of the meeting (as releaseClaim does), so a worker that claimed a beat before a crisis gets CLAIM_LOST and never commits after it.
+	 */
 	commitBeat(input: CommitBeatInput): Promise<Result<CommitBeatValue, StorageErrorCode>>;
 }

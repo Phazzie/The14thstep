@@ -418,6 +418,10 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 		const result: CommitBeatValue = { state: structuredClone(storedState), entries: structuredClone(added) };
 // STEP 13: Write (all at once): append entries (crisisFlagged and interaction stored exactly as given), add entryKeys, replace record.state with a deep copy
 //          of nextState, store the outcome, and delete the claim when completeClaim was used.
+//          (Changed 2026-12-11, AUDIT W2) When the stored state or nextState has crisis.active true, also release every live lease of this
+//          meeting (token and expiry set to null, the row kept), as postgres-beat-commit STEP 12 does, so a worker that claimed before the crisis
+//          can never commit after it: its completeClaim then fails CLAIM_LOST.
+		const revokeLeases = record.state.crisis.active || nextState.crisis.active;
 		this.entries.set(meetingId, [...existing, ...added]);
 		added.forEach((entry) => {
 			this.entryKeys.add(`${meetingId}|${entry.beatId}|${entry.kind}`);
@@ -429,6 +433,9 @@ export class InMemoryMeetingStore implements MeetingStoreSeam, FakeStoreControls
 		}
 		if (completeClaim !== null) {
 			this.claims.delete(keyOf(completeClaim.key));
+		}
+		for (const [key, claim] of this.claims) {
+			if (revokeLeases && claim.token !== null && key.startsWith(`${meetingId}|`)) this.claims.set(key, { token: null, expiresAt: null });
 		}
 // STEP 14: In the same write, store { kind:'condition_skipped' } for every skipOutcomes[i] whose key is in neither outcomes nor claims.
 //          A key already present, or repeated within the list, is a no-op, never DUPLICATE_ENTRY (contract rule; Postgres uses ON CONFLICT DO NOTHING).

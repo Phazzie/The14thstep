@@ -45,6 +45,7 @@ export async function enterCrisis(
 		if (!entered.ok) return fail(entered.error.code, null);
 		let nextState = entered.value;
 // STEP 5: In-flight claims: this request holds no claim, so it has none to release. A character_share or close_meeting claim held by another request stays with that request: its commit then fails VERSION_CONFLICT, its reload sees a different active beat, and it returns STALE_BEAT after releasing its own claim (advance-room STEP 11), so nothing generated during crisis appears and the interrupted beat can be claimed again after resume.
+//         (Changed 2026-12-11, AUDIT W2) The beat id after resume is the same as before, so a reload alone cannot tell the old worker apart. Storage therefore releases every live lease in this commit (and in every commit while crisis is active): the old worker's retried commit fails CLAIM_LOST and it answers BEAT_IN_PROGRESS, never committing its pre-crisis text.
 		// This request holds no claim; a claim held by another request is released by that request when its commit fails.
 // STEP 6: Resolve the crisis_support beat with beat-resolver.resolveBeat({ ...record, state: nextState }, null, deps.flow, deps.pauses) and set nextState.activeBeat = beat and nextState.cursor = beat.cursor. Crisis beats skip no conditions; a non-empty skippedConditionCursors or a beat other than crisis_support is STATE_INVALID. No BeatOutcome is recorded because the interrupted beat did not finish.
 		const resolved = resolveBeat({ ...current, state: nextState }, null, deps.flow, deps.pauses);

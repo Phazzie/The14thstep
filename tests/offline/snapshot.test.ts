@@ -128,6 +128,32 @@ describe('room snapshot', () => {
 		expect(room.activeBeat?.cursor).toBe(record.state.cursor);
 		expect([text.includes(record.seed), text.includes(TEST_VIEWER_ID)]).toEqual([false, false]);
 	});
+// STEP 10: Given a crisis start, a resume and the close, Then the commit that flips canExpand also publishes one entry_updated per
+//          character share that changed, carrying the same canExpand the next load projects, so the browser never shows a stale
+//          "Tell me more". (Added 2026-12-11, AUDIT W1)
+	it('STEP 10: crisis and close publish entry_updated for every share whose canExpand changed', async () => {
+		const s = boot();
+		const id = await start(s);
+		await drive(s, id, (r) => r.state.cursor > 1);
+		const shareIds = async () => (await roomOf(s, id)).entries.filter((e) => e.kind === 'character_share').map((e) => e.id);
+		const updates = (from: number) => s.controls.broadcast.events().slice(from).flatMap((e) => (e.type === 'entry_updated' ? [[e.entry.id, e.entry.canExpand]] : []));
+		const ids = await shareIds();
+		expect(ids.length).toBeGreaterThan(0);
+		let mark = s.controls.broadcast.events().length;
+		await send(s, id, { type: 'ask_for_help' });
+		expect(updates(mark)).toEqual(ids.map((entryId) => [entryId, false]));
+		await drive(s, id, (r) => r.state.activeBeat?.kind === 'crisis_choice');
+		mark = s.controls.broadcast.events().length;
+		await drive(s, id, (r) => !r.state.crisis.active);
+		expect(updates(mark)).toEqual(ids.map((entryId) => [entryId, true]));
+		await drive(s, id, (r) => r.state.activeBeat?.kind === 'close_meeting');
+		const open = (await roomOf(s, id)).entries.filter((e) => e.canExpand).map((e) => e.id);
+		expect(open.length).toBeGreaterThan(0);
+		mark = s.controls.broadcast.events().length;
+		await drive(s, id, finished);
+		expect((await roomOf(s, id)).entries.filter((e) => e.canExpand)).toEqual([]);
+		expect(updates(mark)).toEqual(open.map((entryId) => [entryId, false]));
+	});
 // STEP 9: Harness names: Given HARNESS_SCENARIOS, Then every name is a MeetingScenarioName.
 	it('STEP 9: every harness name is a MeetingScenarioName', () => {
 		expect(HARNESS_SCENARIOS.length).toBeGreaterThan(0);

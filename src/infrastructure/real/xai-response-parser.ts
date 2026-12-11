@@ -22,6 +22,7 @@ const DOTS_ONLY = /^[.…]+$/; // '.' and the ellipsis character '…'; the same
 // One fence around the whole content: an opening ``` (optionally tagged json) and a closing ``` at the very end.
 const FENCED = /^```(?:json)?[ \t]*\r?\n?([\s\S]*?)\r?\n?[ \t]*```$/i;
 const CONTENT_FILTER = 'content_filter';
+const LENGTH = 'length'; // finish_reason when the model hit maxOutputTokens mid-answer (AUDIT W7).
 // U+0000 or a lone UTF-16 surrogate (General_Category Cs matches only unpaired halves in a /u pattern): Postgres stores neither. (AUDIT Gate 4 G1)
 const UNSTORABLE = /[\u0000\p{Cs}]/u;
 
@@ -69,9 +70,15 @@ function readContent(body: unknown): Result<string, AiErrorCode> {
 // STEP 4: Trim. '' → AI_EMPTY. finish_reason 'length' with content is still returned (the style checker and maxShareChars decide later).
 //         Content holding U+0000 or a lone surrogate → AI_MALFORMED: it is rejected, never stripped (the parser does not repair content),
 //         because Postgres cannot store it and the beat would fail on every retry. (Changed 2026-12-10, AUDIT Gate 4 G1)
+//         (Changed 2026-12-11, AUDIT W7) finish_reason 'length' is now AI_MALFORMED, not returned: the text was cut off mid-thought, and BLUEPRINT
+//         0.5 skips the character for AI_MALFORMED (a close summary falls back to closeSummaryFallback; extraction saves no notes). A cut JSON
+//         score or note list fails the same way instead of being parsed by luck.
 	const trimmed = content.trim();
 	if (trimmed === '') {
 		return fail('AI_EMPTY', 'message content is blank');
+	}
+	if (choice.finish_reason === LENGTH) {
+		return fail('AI_MALFORMED', 'finish_reason length: the answer was cut off');
 	}
 	if (UNSTORABLE.test(trimmed)) {
 		return fail('AI_MALFORMED', 'message content holds a NUL or a lone surrogate');

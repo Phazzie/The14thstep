@@ -11,7 +11,7 @@ STATUS: TRANSLATED
 STEP 1: Render a heading and one plain sentence saying these are paraphrased themes and callbacks, never the person's own words. This is page chrome written in this file; the load returns no copy.
 STEP 2: List each note with its kind and aboutName (the character it is about; nothing when null). Show nothing else about the meeting it came from.
 STEP 3: Render an empty state when there are no notes.
-STEP 4: Render one "forget everything" form posting to ?/forget, with a confirm step (a second button press, not a browser dialog). The confirm step works with no script: the first button is a GET form to ?confirm=1 (the load returns confirming), the second posts ?/forget, and "Keep them" is a link back to /memory. With script, the first button and "Keep them" switch the step in place without a navigation. (Changed 2026-12-10, AUDIT Gate 4 P13)
+STEP 4: Render one "forget everything" form posting to ?/forget, with a confirm step (a second button press, not a browser dialog). The confirm step works with no script: the first button is a GET form to ?confirm=1 (the load returns confirming), the second posts ?/forget, and "Keep them" is a link back to /memory. With script, the first button and "Keep them" switch the step in place without a navigation. (Changed 2026-12-10, AUDIT Gate 4 P13) (Changed 2026-12-11, AUDIT W4: the buttons say "Forget all notes", and the confirm text says exactly what is deleted (every note listed, and notes from any meeting already started) and what is not (past meetings and what was said in them, including what the person wrote when they joined). Whether that should be deleted too is an open owner decision, BLUEPRINT 7.3 #8.)
 STEP 5: Disable the button while the request is in flight (double-submit guard).
 STEP 6: After success, announce "{deletedCount} notes deleted" in a polite live region and show the empty state.
 -->
@@ -85,14 +85,17 @@ STEP 6: After success, announce "{deletedCount} notes deleted" in a polite live 
 				};
 			}}
 		>
-			<p id="forget-confirm">This deletes every note. It can't be undone.</p>
-			<button type="submit" disabled={busy} aria-describedby="forget-confirm">Yes, forget everything</button>
+			<p id="forget-confirm">
+				This deletes every note listed above, and the room won't keep notes from any meeting you've already started. It doesn't delete your
+				past meetings or what was said in them, including what you wrote when you joined. It can't be undone.
+			</p>
+			<button type="submit" disabled={busy} aria-describedby="forget-confirm">Yes, forget all notes</button>
 			<a class="keep" href="/memory" onclick={keepNotes}>Keep them</a>
 		</form>
 	{:else}
 		<form method="GET" action="/memory" onsubmit={startConfirm}>
 			<input type="hidden" name="confirm" value="1" />
-			<button type="submit">Forget everything</button>
+			<button type="submit">Forget all notes</button>
 		</form>
 	{/if}
 {/if}

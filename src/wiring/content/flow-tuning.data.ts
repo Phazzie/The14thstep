@@ -4,7 +4,7 @@
 // ALLOWED IMPORTS: src/contracts/character.ts, src/contracts/config.ts, src/contracts/beat.ts, src/contracts/intake.ts (types only)
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
-// OUTPUTS: the numeric parts of MeetingFlowConfig (plus newcomerCleanTimes), PauseConfig, QualityGateConfig, LimitsConfig, LeaseConfig, AiCallConfig, SeedHashConfig, ClientTuningConfig, StyleConfig.maxShareChars, PostgresAdapterConfig.defaultRetryAfterMs, and the defaults environment.ts applies to absent optional variables
+// OUTPUTS: the numeric parts of MeetingFlowConfig (plus newcomerCleanTimes), PauseConfig, QualityGateConfig, LimitsConfig, LeaseConfig, AiCallConfig, SeedHashConfig, ClientTuningConfig, StyleConfig.maxShareChars, PostgresAdapterConfig.defaultRetryAfterMs, SseAdapterConfig, and the defaults environment.ts applies to absent optional variables
 // STATUS: TRANSLATED
 // NOTE: Slug assignments live in seat-assignments.data.ts. Ranges and cross-checks are enforced by tuning-validator.ts at boot.
 
@@ -18,6 +18,7 @@ import type {
 	PostgresAdapterConfig,
 	QualityGateConfig,
 	SeedHashConfig,
+	SseAdapterConfig,
 	StyleConfig
 } from '../../contracts/config';
 
@@ -154,3 +155,7 @@ export const environmentDefaults: {
 	identityMaxAgeSeconds: 31536000 // seconds (one year)
 };
 // STEP 11: Every number here carries a unit comment at Gate 3; nothing in domain or application repeats any of them.
+// STEP 12: SseAdapterConfig.heartbeatMs 15000: the intent stream writes a comment frame this often, so a proxy never closes it during a slow AI turn. (Changed 2026-12-11, AUDIT W6)
+export const sseTuning: SseAdapterConfig = {
+	heartbeatMs: 15000 // ms (provisional; below the common 30-60 s proxy idle limits)
+};

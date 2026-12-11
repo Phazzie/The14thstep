@@ -25,6 +25,7 @@ const kept = (drafts: readonly DraftNote[]): string[] => filterNotes(drafts, [TE
 const extract = (notes: readonly DraftNote[]) => ({ 'extract.happy': [{ ok: true as const, value: notes }] });
 const noteId = (n: number): string => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`;
 const meetingId = (n: number): string => `bbbbbbbb-bbbb-4bbb-8bbb-${String(n).padStart(12, '0')}`;
+const STARTED = 1; // meetingCreatedAt for notes saved by hand: no test forgets before it (AUDIT W3).
 const stored = (n: number, meeting: number, createdAt: number): MemoryNote => ({
 	schemaVersion: 1, id: noteId(n), ownerId: TEST_VIEWER_ID, meetingId: meetingId(meeting), kind: 'theme', aboutSlug: null,
 	text: `Theme number ${n} about the drive home`, createdAt, timesUsed: 0, lastUsedAt: null
@@ -77,18 +78,18 @@ describe('memory privacy', () => {
 // STEP 5: Given saveMeetingNotes twice for one meeting, Then controls.memory.snapshot(viewerId) shows the notes saved once.
 	it('STEP 5: saving one meeting twice keeps the notes once', async () => {
 		const deps = fakeDeps({});
-		expect(await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(1), [stored(1, 1, 1000), stored(2, 1, 1001)])).toEqual({ ok: true, value: 2 });
-		expect(await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(1), [stored(3, 1, 1002)])).toEqual({ ok: true, value: 2 });
+		expect(await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(1), [stored(1, 1, 1000), stored(2, 1, 1001)], STARTED)).toEqual({ ok: true, value: 2 });
+		expect(await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(1), [stored(3, 1, 1002)], STARTED)).toEqual({ ok: true, value: 2 });
 		expect(deps.memory.snapshot(TEST_VIEWER_ID).map((n) => n.id).sort()).toEqual([noteId(1), noteId(2)]);
 	});
 // STEP 6: Given maxNotesPerViewer reached, Then the least recently used notes drop first.
 	it('STEP 6: past the viewer cap the least recently used notes go first', async () => {
 		const deps = fakeDeps({}, { core: { limits: { ...limits, maxNotesPerViewer: 3 } } });
-		await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(1), [stored(1, 1, 1000), stored(2, 1, 1001), stored(3, 1, 1002)]);
+		await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(1), [stored(1, 1, 1000), stored(2, 1, 1001), stored(3, 1, 1002)], STARTED);
 		await deps.memory.markNotesUsed(TEST_VIEWER_ID, [noteId(1)], 5000);
-		await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(2), [stored(4, 2, 4000)]);
+		await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(2), [stored(4, 2, 4000)], STARTED);
 		expect(deps.memory.snapshot(TEST_VIEWER_ID).map((n) => n.id).sort()).toEqual([noteId(1), noteId(3), noteId(4)]);
-		await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(3), [stored(5, 3, 6000)]);
+		await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(3), [stored(5, 3, 6000)], STARTED);
 		expect(deps.memory.snapshot(TEST_VIEWER_ID).map((n) => n.id).sort()).toEqual([noteId(1), noteId(4), noteId(5)]);
 	});
 // STEP 7: Given forgetMemory, Then deletedCount equals the stored count and listMemory returns [].
@@ -96,7 +97,7 @@ describe('memory privacy', () => {
 		const deps = fakeDeps({});
 		await finishMeeting(deps);
 		const other = '55555555-5555-4555-8555-555555555555';
-		await deps.memory.saveMeetingNotes(other, meetingId(9), [{ ...stored(9, 9, 1000), ownerId: other }]);
+		await deps.memory.saveMeetingNotes(other, meetingId(9), [{ ...stored(9, 9, 1000), ownerId: other }], STARTED);
 		const count = deps.memory.snapshot(TEST_VIEWER_ID).length;
 		expect(count).toBeGreaterThan(0);
 		expect(await forgetMemory(deps, TEST_VIEWER_ID)).toEqual({ ok: true, value: { deletedCount: count } });
@@ -127,7 +128,7 @@ describe('memory privacy', () => {
 	it('STEP 10: listed notes carry only the view fields, within the limit', async () => {
 		const deps = fakeDeps(extract([theme('Driving routes and the room'), { kind: 'callback', aboutSlug: 'gypsy', text: 'Gypsy and the long bus ride' }]), { core: { limits: { ...limits, maxNotesPerViewer: 2 } } });
 		await finishMeeting(deps);
-		await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(7), [stored(7, 7, 1)]);
+		await deps.memory.saveMeetingNotes(TEST_VIEWER_ID, meetingId(7), [stored(7, 7, 1)], STARTED);
 		const listed = await listMemory(deps, TEST_VIEWER_ID);
 		const notes = listed.ok ? listed.value.notes : [];
 		expect(notes).toHaveLength(2);
@@ -143,5 +144,25 @@ describe('memory privacy', () => {
 		expect(texts(deps)).toEqual([note]);
 		const values = deps.telemetry.events().flatMap((e) => Object.values(e.fields)).map(String);
 		expect(values.filter((v) => v.includes('Driving routes') || v.includes('places the room'))).toEqual([]);
+	});
+// STEP 12: Given "forget everything" pressed while a meeting is still running, Then that meeting stores no note when it closes, and the
+//          meeting_closed telemetry reports notesSaved 0 (the stored count, not the accepted count). A meeting started after the forget
+//          stores its notes as usual. (Added 2026-12-11, AUDIT W3 and W8)
+	it('STEP 12: a meeting started before "forget" stores nothing when it closes', async () => {
+		const note = 'Driving routes and the places the room avoids';
+		const deps = fakeDeps({ 'extract.happy': [{ ok: true as const, value: [theme(note)] }, { ok: true as const, value: [theme(note)] }] });
+		const id = await startDeps(deps);
+		await driveDeps(deps, id, (r) => r.state.cursor >= 3);
+		deps.clock.advanceBy(1000);
+		expect(await forgetMemory(deps, TEST_VIEWER_ID)).toEqual({ ok: true, value: { deletedCount: 0 } });
+		deps.clock.advanceBy(1000);
+		await driveDeps(deps, id, finished);
+		expect(deps.ai.callCount('memory_extraction')).toBe(1);
+		expect(texts(deps)).toEqual([]);
+		const closed = deps.telemetry.events().filter((e) => e.name === 'meeting_closed');
+		expect(closed.at(-1)?.fields).toMatchObject({ notesSaved: 0 });
+		deps.clock.advanceBy(1000);
+		await finishMeeting(deps);
+		expect(texts(deps)).toEqual([note]);
 	});
 });

@@ -15,7 +15,8 @@
     "test:offline": "vitest run tests/offline",
     "test:parity": "vitest run tests/parity",
     "check:boundaries": "node tools/check-boundaries.ts",
-    "check:lines": "node tools/count-executable-lines.ts"
+    "check:lines": "node tools/count-executable-lines.ts",
+    "db:migrate": "node tools/migrate.ts"
   },
   "dependencies": {
     "postgres": "^3.4.5"

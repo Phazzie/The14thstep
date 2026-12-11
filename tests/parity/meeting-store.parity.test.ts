@@ -319,5 +319,25 @@ for (const side of sides) {
 			const token = uuid();
 			expect(value(await claim('0:empty_chair', T0, token))).toEqual({ status: 'claimed', token, expiresAt: T0 + LEASE });
 		});
+
+// STEP 19: Given a live claim, When a commit stores a state in crisis, or leaves crisis, Then every live lease of the meeting is released:
+//          the old token then commits CLAIM_LOST and the beat can be claimed again at once. A commit outside crisis keeps leases.
+//          (Added 2026-12-11, AUDIT W2)
+		it('STEP 19: entering or leaving crisis releases every live lease of the meeting', async () => {
+			const key = { meetingId: id, beatId: '1:marcus' };
+			const outcome: BeatOutcome = { kind: 'user_passed' };
+			const before = (value(await claim('1:marcus', T0)) as { token: string }).token;
+			value(await s.store.commitBeat(commitInput(id, 0, { nextState: state(1, true) })));
+			expect(code(await s.store.commitBeat(commitInput(id, 1, { completeClaim: { key, token: before, outcome } })))).toBe('CLAIM_LOST');
+			const during = uuid();
+			expect(value(await claim('1:marcus', T0 + 1, during))).toEqual({ status: 'claimed', token: during, expiresAt: T0 + 1 + LEASE });
+			value(await s.store.commitBeat(commitInput(id, 1)));
+			expect(code(await s.store.commitBeat(commitInput(id, 2, { completeClaim: { key, token: during, outcome } })))).toBe('CLAIM_LOST');
+			const after = uuid();
+			expect(value(await claim('1:marcus', T0 + 2, after))).toEqual({ status: 'claimed', token: after, expiresAt: T0 + 2 + LEASE });
+			value(await s.store.commitBeat(commitInput(id, 2)));
+			expect(code(await s.store.commitBeat(commitInput(id, 3, { completeClaim: { key, token: after, outcome } })))).toBe('ok');
+			expect(value(await s.store.loadOutcome(key))).toEqual(outcome);
+		});
 	});
 }

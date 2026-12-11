@@ -16,6 +16,10 @@ import type { StorageErrorCode } from '../../contracts/errors';
 const SQLSTATE = /^[0-9A-Z]{5}$/; // Five characters, digits or uppercase letters (e.g. 23505, 08006, 57014).
 const SYMBOLIC_ERRNO = /^[A-Z][A-Z0-9_]{0,63}$/; // Node errno names (ECONNREFUSED) and driver connection codes (CONNECT_TIMEOUT).
 const NUMERIC_ERRNO = /^-?[0-9]{1,6}$/;
+// An errno name is letters and underscores only (EPIPE, EBUSY, ECONNRESET, CONNECT_TIMEOUT); every SQLSTATE holds a digit. A code of this
+// shape is read as an errno before the SQLSTATE pattern is tried, so a five-letter errno is never taken for a SQLSTATE (AUDIT W10).
+const ERRNO_NAME = /^[A-Z][A-Z_]{0,63}$/;
+const UNDEFINED_TABLE = '42P01'; // undefined_table: the schema was never migrated (AUDIT W5).
 const CONNECTION_CLASS = '08';
 const DATA_EXCEPTION_CLASS = '22'; // 22021 character_not_in_repertoire, 22P02 invalid_text_representation, 22P05 untranslatable_character, ...
 
@@ -29,9 +33,12 @@ function readLabel(value: unknown, shape: RegExp): string | null {
 export function mapDbError(error: unknown, table: string, retryAfterMs: number): Failure<StorageErrorCode> {
 // STEP 1: Read the SQLSTATE (error.code) and the network errno when present; anything else about the error is ignored.
 	const fields: { code?: unknown; errno?: unknown } = typeof error === 'object' && error !== null ? error : {};
-	const sqlstate = readLabel(fields.code, SQLSTATE);
+//         (Changed 2026-12-11, AUDIT W10) The errno pattern is checked first: a code made only of letters and underscores is an errno name,
+//         never a SQLSTATE, even when it is five characters long (EPIPE, EBUSY).
+	const codeIsErrno = readLabel(fields.code, ERRNO_NAME) !== null;
+	const sqlstate = codeIsErrno ? null : readLabel(fields.code, SQLSTATE);
 	// A Node socket error carries code 'ECONNREFUSED' and a numeric errno; the driver's own connection errors carry the same name in both.
-	const errno = readLabel(fields.code, SYMBOLIC_ERRNO) ?? readLabel(fields.errno, SYMBOLIC_ERRNO) ?? readLabel(fields.errno, NUMERIC_ERRNO);
+	const errno = (codeIsErrno ? readLabel(fields.code, SYMBOLIC_ERRNO) : null) ?? readLabel(fields.errno, SYMBOLIC_ERRNO) ?? readLabel(fields.errno, NUMERIC_ERRNO);
 	const failure = (code: StorageErrorCode, retry: number | null): Failure<StorageErrorCode> =>
 		({ code, message: `${sqlstate ?? errno ?? 'unknown'} on ${table}`, retryAfterMs: retry });
 // STEP 2: 23505 unique_violation → DUPLICATE_ENTRY, retryAfterMs null.
@@ -53,6 +60,11 @@ export function mapDbError(error: unknown, table: string, retryAfterMs: number):
 		return failure('STORAGE_UNAVAILABLE', retryAfterMs);
 	}
 // STEP 6: Anything else → STORAGE_UNAVAILABLE, retryAfterMs = the given value.
+//         (Changed 2026-12-11, AUDIT W5) 42P01 undefined_table says the database was never migrated: still STORAGE_UNAVAILABLE, but its
+//         message names the cause (`42P01 on <table>: schema missing, run npm run db:migrate`), a fixed line with no row data.
+	if (sqlstate === UNDEFINED_TABLE) {
+		return { code: 'STORAGE_UNAVAILABLE', message: `${UNDEFINED_TABLE} on ${table}: schema missing, run npm run db:migrate`, retryAfterMs };
+	}
 	// (Includes 23503 foreign_key_violation, e.g. an expansion whose parent entry does not exist; the fake answers the same.)
 // STEP 7: message = `${SQLSTATE or errno or 'unknown'} on ${table}` only. Never row data, SQL text, parameters or the connection string.
 	return failure('STORAGE_UNAVAILABLE', retryAfterMs);

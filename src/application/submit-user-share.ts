@@ -1,7 +1,7 @@
 // FILE: src/application/submit-user-share.ts
 // LAYER: 2 - Application
 // PURPOSE: Record the person's spoken share at a share gate.
-// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/meeting.ts, ../contracts/intents.ts, ../contracts/transcript.ts, ../contracts/safety.ts, ../contracts/result.ts, ../contracts/errors.ts, ../domain/user-text-validator.ts, ../domain/safety-classifier.ts, ../domain/beat-completion.ts, ../domain/crisis-transition.ts, ../domain/beat-resolver.ts, ../domain/beat-id.ts, ./commit-then-broadcast.ts
+// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/meeting.ts, ../contracts/intents.ts, ../contracts/transcript.ts, ../contracts/safety.ts, ../contracts/result.ts, ../contracts/errors.ts, ../domain/user-text-validator.ts, ../domain/safety-classifier.ts, ../domain/beat-completion.ts, ../domain/crisis-transition.ts, ../domain/beat-resolver.ts, ../domain/beat-id.ts, ./commit-then-broadcast.ts, ./enter-crisis.ts (AUDIT W9: a crisis share that lost its gate still enters crisis)
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'roomCopy' | 'crisis' | 'limits' | 'lease'>; record: MeetingRecord; intent: share intent; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: SHARE_TEXT_INVALID, WRONG_BEAT_KIND, STALE_BEAT, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
@@ -23,6 +23,7 @@ import { enterCrisis } from '../domain/crisis-transition';
 import { resolveBeat } from '../domain/beat-resolver';
 import { skipBeatId } from '../domain/beat-id';
 import { commitThenBroadcast } from './commit-then-broadcast';
+import { enterCrisis as enterCrisisWorkflow } from './enter-crisis';
 
 export type ShareDeps = Pick<
 	WorkflowDeps,
@@ -33,7 +34,11 @@ type BroadcastSeam = typeof commitThenBroadcast extends (deps: never, input: nev
 type SkipOutcomes = Parameters<typeof commitThenBroadcast>[1]['skipOutcomes'];
 type EpochMs = MeetingRecord['createdAt'];
 type BeatKind = NonNullable<MeetingState['activeBeat']>['kind'];
-type Settled = { exit: Result<IntentValue, WorkflowErrorCode>; retry: null } | { exit: null; retry: MeetingRecord };
+/** exit: return it; retry: redo STEPs 5-9 on this record; lost: another answer already settled the gate (AUDIT W9), reloaded record attached. */
+type Settled =
+	| { exit: Result<IntentValue, WorkflowErrorCode>; retry: null; lost: null }
+	| { exit: null; retry: MeetingRecord; lost: null }
+	| { exit: null; retry: null; lost: MeetingRecord };
 
 export async function submitUserShare(
 	deps: ShareDeps,
@@ -92,8 +97,12 @@ export async function submitUserShare(
 			break;
 		}
 // STEP 10: VERSION_CONFLICT (D8): record telemetry 'version_conflict' { beatKind: 'user_gate' }, reload with deps.meetings.loadMeeting; a stored outcome for beat.id -> ok({ version: reloaded version, replayed: true }); reloaded activeBeat?.id !== beat.id -> STALE_BEAT (the browser keeps the text until intent_settled); otherwise keep the validated text, entry id and assessment, redo STEPs 5-9 on the reloaded record, at most deps.lease.maxCommitRetries times, then STATE_CHANGED. DUPLICATE_ENTRY -> reload and return ok replayed.
+//          (Changed 2026-12-11, AUDIT W9) A replay here means another answer settled this gate first, so this share was never stored: when
+//          this share classified 'crisis', settleLostShare enters crisis anyway (unless the stored answer was itself a crisis share), instead
+//          of a plain replay that would drop the disclosure.
 		const settled = await settleFailure(deps, committed.error, key, first.kind, now, attempt);
 		if (settled.exit !== null) return settled.exit;
+		if (settled.lost !== null) return settleLostShare(deps, settled.lost, key, crisis, broadcast);
 		current = settled.retry;
 	}
 // STEP 11: Telemetry with at = now: 'crisis_entered' { source: 'user_share', ruleCount, ruleIds joined with ',' } when crisis, otherwise 'beat_completed' { beatKind: 'user_gate', level }. Never the text. Return ok({ version: committed.state.version, replayed: false }).
@@ -116,18 +125,55 @@ async function settleFailure(
 	attempt: number
 ): Promise<Settled> {
 	const { code, retryAfterMs } = failure;
-	if (code !== 'VERSION_CONFLICT' && code !== 'DUPLICATE_ENTRY') return { exit: fail(code === 'CLAIM_LOST' ? 'SERVICE_UNAVAILABLE' : code, retryAfterMs), retry: null };
+	const exit = (result: Result<IntentValue, WorkflowErrorCode>): Settled => ({ exit: result, retry: null, lost: null });
+	if (code !== 'VERSION_CONFLICT' && code !== 'DUPLICATE_ENTRY') return exit(fail(code === 'CLAIM_LOST' ? 'SERVICE_UNAVAILABLE' : code, retryAfterMs));
 	if (code === 'VERSION_CONFLICT') {
 		await deps.telemetry.record({ name: 'version_conflict', at: now, meetingId: key.meetingId, fields: { beatKind } });
 	}
 	const loaded = await deps.meetings.loadMeeting(key.meetingId);
-	if (!loaded.ok) return { exit: storageFailure(loaded.error), retry: null };
+	if (!loaded.ok) return exit(storageFailure(loaded.error));
 	const stored = await deps.meetings.loadOutcome(key);
-	if (!stored.ok) return { exit: storageFailure(stored.error), retry: null };
-	if (stored.value !== null || code === 'DUPLICATE_ENTRY') return { exit: ok(loaded.value.state.version, true), retry: null };
-	if (loaded.value.state.activeBeat?.id !== key.beatId) return { exit: fail('STALE_BEAT', null), retry: null };
-	if (attempt >= deps.lease.maxCommitRetries) return { exit: fail('STATE_CHANGED', null), retry: null };
-	return { exit: null, retry: loaded.value };
+	if (!stored.ok) return exit(storageFailure(stored.error));
+	if (stored.value !== null || code === 'DUPLICATE_ENTRY') return { exit: null, retry: null, lost: loaded.value };
+	if (loaded.value.state.activeBeat?.id !== key.beatId) return exit(fail('STALE_BEAT', null));
+	if (attempt >= deps.lease.maxCommitRetries) return exit(fail('STATE_CHANGED', null));
+	return { exit: null, retry: loaded.value, lost: null };
+}
+
+/**
+ * AUDIT W9: handle-intent's replay path for a share whose gate already holds an outcome. The text is validated and classified BEFORE the
+ * replay answer, so a crisis disclosure that lost the race to another tab (or a pass) still enters crisis. Invalid text simply replays.
+ */
+export async function replayShare(deps: ShareDeps, record: MeetingRecord, intent: ShareIntent, broadcast: BroadcastSeam): Promise<Result<IntentValue, WorkflowErrorCode>> {
+	const validated = validateShareText(intent.text, deps.limits);
+	const crisis = validated.ok && classifySafety(validated.value, deps.safety).level === 'crisis';
+	return settleLostShare(deps, record, { meetingId: record.id, beatId: intent.expectedBeatId }, crisis, broadcast);
+}
+
+/**
+ * AUDIT W9: this share lost its gate to another answer and was never stored. Not crisis -> ok replayed. Crisis -> enter crisis through
+ * enter-crisis (trigger help_request, since no stored share holds these words), which itself replays while crisis is already active.
+ * Idempotent per key: when the stored answer at this gate is itself a crisis-flagged share, that share already entered crisis, so a
+ * repeat of the same request replays instead of entering crisis a second time. A finished meeting replays (the helpline banner stays on screen).
+ */
+async function settleLostShare(
+	deps: ShareDeps,
+	record: MeetingRecord,
+	key: ClaimKey,
+	crisis: boolean,
+	broadcast: BroadcastSeam
+): Promise<Result<IntentValue, WorkflowErrorCode>> {
+	const replayed = ok(record.state.version, true);
+	if (!crisis || record.state.status === 'finished') return replayed;
+	const stored = await deps.meetings.loadOutcome(key);
+	if (!stored.ok) return storageFailure(stored.error);
+	const winnerId = stored.value !== null && stored.value.kind === 'entries_added' ? stored.value.entryIds[0] : undefined;
+	if (winnerId !== undefined) {
+		const winner = await deps.meetings.loadEntry(record.id, winnerId);
+		if (!winner.ok) return storageFailure(winner.error);
+		if (winner.value.crisisFlagged) return replayed;
+	}
+	return enterCrisisWorkflow(deps, record, { source: 'help_request' }, broadcast);
 }
 
 /** The next-beat rule (D7): resolve the beat at nextState's cursor and turn every skipped conditional into a skip outcome. */

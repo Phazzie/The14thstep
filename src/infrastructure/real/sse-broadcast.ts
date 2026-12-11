@@ -2,9 +2,9 @@
 // LAYER: 3 - Infrastructure (Real)
 // PURPOSE: Write room events onto one HTTP request's Server-Sent Events stream.
 // IMPLEMENTS: BroadcastStream and BroadcastSeam (src/contracts/seams/broadcast.ts) — one stream per intent request
-// ALLOWED IMPORTS: ../../contracts/* (types only), web-standard ReadableStream / TextEncoder (no package)
+// ALLOWED IMPORTS: ../../contracts/* (types only), web-standard ReadableStream / TextEncoder / setInterval / clearInterval (no package; timers added 2026-12-11, AUDIT W6)
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*
-// INPUTS: zero-arg factory createSseBroadcast() — no config. app-wiring sets AppServices.makeBroadcast = createSseBroadcast.
+// INPUTS: zero-arg factory createSseBroadcast() — no config. app-wiring sets AppServices.makeBroadcast = createSseBroadcast. (Changed 2026-12-11, AUDIT W6: the factory now takes heartbeatMs from SseAdapterConfig, and app-wiring sets makeBroadcast = () => createSseBroadcast(config.sse.heartbeatMs).)
 // OUTPUTS: BroadcastStream { broadcast, stream, opened, writeFinal, close }. The route returns `stream` with Content-Type text/event-stream,
 //          writes its closing 'intent_settled' or 'workflow_failed' frame through writeFinal, then calls close().
 // STATUS: TRANSLATED
@@ -16,23 +16,36 @@ import type { BroadcastErrorCode } from '../../contracts/errors';
 import type { BroadcastStream } from '../../contracts/seams/broadcast';
 
 const encoder = new TextEncoder();
+/** SSE comment frames (a line starting with ':'), which every EventSource-style reader ignores. Added 2026-12-11, AUDIT W6. */
+const OPEN_COMMENT = encoder.encode(': open\n\n');
+const HEARTBEAT_COMMENT = encoder.encode(': heartbeat\n\n');
 
 function channelClosed<T>(message: string): Result<T, BroadcastErrorCode> {
 	return { ok: false, error: { code: 'CHANNEL_CLOSED', message, retryAfterMs: null } };
 }
 
-// SIGNATURE: createSseBroadcast(): BroadcastStream
-export function createSseBroadcast(): BroadcastStream {
+// SIGNATURE: createSseBroadcast(): BroadcastStream   (Changed 2026-12-11, AUDIT W6: createSseBroadcast(heartbeatMs: number): BroadcastStream)
+export function createSseBroadcast(heartbeatMs: number): BroadcastStream {
 // STEP 1: Create a web-standard ReadableStream; keep its controller; closed = false.
 	let closed = false;
 	let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+	let heartbeat: ReturnType<typeof setInterval> | null = null;
+	// (Changed 2026-12-11, AUDIT W6) On start the stream writes one comment frame at once, so headers and a first byte reach the browser
+	// before any commit, and then a heartbeat comment every heartbeatMs, so a proxy never closes the stream during a slow AI turn.
 	const stream = new ReadableStream<Uint8Array>({
 		start(streamController) {
 			controller = streamController;
+			enqueue(OPEN_COMMENT);
+			heartbeat = setInterval(() => {
+				if (closed || !enqueue(HEARTBEAT_COMMENT)) stopHeartbeat();
+			}, heartbeatMs);
+			unrefTimer(heartbeat); // A forgotten stream never keeps the process alive.
 		},
 // STEP 2: On the stream's cancel callback (the browser went away), set closed = true.
+//         (Changed 2026-12-11, AUDIT W6: cancel also clears the heartbeat timer.)
 		cancel() {
 			closed = true;
+			stopHeartbeat();
 		},
 	});
 
@@ -45,6 +58,12 @@ export function createSseBroadcast(): BroadcastStream {
 // STEP 4: Return { broadcast: { publish }, stream, opened, writeFinal, close } bound to this stream's state.
 	// publish, writeFinal and close are hoisted function declarations bound to this closure, so they can be returned above their bodies.
 	return { broadcast: { publish }, stream, opened, writeFinal, close };
+
+	/** AUDIT W6: clear the heartbeat timer once; safe to call again. */
+	function stopHeartbeat(): void {
+		if (heartbeat !== null) clearInterval(heartbeat);
+		heartbeat = null;
+	}
 
 	/** Enqueue one frame in a guarded block; false (and closed) when the controller is gone or refuses it. */
 	function enqueue(bytes: Uint8Array): boolean {
@@ -99,6 +118,8 @@ export function createSseBroadcast(): BroadcastStream {
 // SIGNATURE: close(): void
 	function close(): void {
 // STEP 1: If not closed, close the controller in a guarded block and set closed = true. Idempotent.
+//         (Changed 2026-12-11, AUDIT W6: close clears the heartbeat timer first, on every call.)
+		stopHeartbeat();
 		if (closed) {
 			return;
 		}
@@ -110,6 +131,11 @@ export function createSseBroadcast(): BroadcastStream {
 		}
 		closed = true;
 	}
+}
+
+/** AUDIT W6: Node timers have unref(); a browser-style numeric id has none and needs nothing. */
+function unrefTimer(timer: unknown): void {
+	if (typeof timer === 'object' && timer !== null && 'unref' in timer && typeof timer.unref === 'function') timer.unref();
 }
 
 // SIGNATURE: frame(event: RoomEvent): Result<Uint8Array, BroadcastErrorCode>   (private)

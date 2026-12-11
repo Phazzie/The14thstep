@@ -127,7 +127,7 @@ async function commitRun(
 				current = reloaded.value.record;
 				continue;
 			}
-// STEP 11: Other commit results: CLAIM_LOST -> BEAT_IN_PROGRESS with retryAfterMs = deps.lease.inProgressRetryAfterMs (another worker took over an expired lease). DUPLICATE_ENTRY -> reload and return ok({ version: reloaded version, replayed: true }). On every failed exit while claimToken is held (STALE_BEAT, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE) call deps.meetings.releaseClaim(key, claimToken) first and ignore its result, so the beat can be claimed again at once.
+// STEP 11: Other commit results: CLAIM_LOST -> BEAT_IN_PROGRESS with retryAfterMs = deps.lease.inProgressRetryAfterMs (another worker took over an expired lease). (Changed 2026-12-11, AUDIT W2) CLAIM_LOST also means a crisis began after this claim: storage released the lease, so this run's text is dropped and the next advance claims afresh. DUPLICATE_ENTRY -> reload and return ok({ version: reloaded version, replayed: true }). On every failed exit while claimToken is held (STALE_BEAT, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE) call deps.meetings.releaseClaim(key, claimToken) first and ignore its result, so the beat can be claimed again at once.
 			if (code === 'CLAIM_LOST') return fail('BEAT_IN_PROGRESS', deps.lease.inProgressRetryAfterMs);
 			if (code === 'DUPLICATE_ENTRY') {
 				const reloaded = await reload(deps, key);

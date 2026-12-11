@@ -242,4 +242,77 @@ describe('crisis lifecycle', () => {
 		const texts = deps.telemetry.events().flatMap((e) => Object.values(e.fields)).filter((v) => typeof v === 'string');
 		expect(texts.filter((v) => v.includes(PHRASE) || v.includes('Sam') || v.includes('house is quiet'))).toEqual([]);
 	});
+// STEP 16: Given a character beat whose generation was in flight when help was pressed, When the person resumes and only then the old
+//          generation finishes, Then it never lands (its lease was revoked by the crisis commits), and the next advance claims the beat at
+//          once and stores exactly one share. (Added 2026-12-11, AUDIT W2)
+	it('STEP 16: a generation that finishes after resume never lands', async () => {
+		const deps = fakeDeps({});
+		const id = await startDeps(deps);
+		const beat = (await driveDeps(deps, id, (r) => r.state.activeBeat?.kind === 'character_share')).state.activeBeat as { id: string };
+		let [release, started] = [(): void => undefined, (): void => undefined];
+		const [gate, generating] = [new Promise<void>((resolve) => { release = resolve; }), new Promise<void>((resolve) => { started = resolve; })];
+		const slowAi: AiSeam = {
+			generateText: async (request) => { started(); await gate; return deps.ai.generateText(request); },
+			scoreShare: (request) => deps.ai.scoreShare(request), extractNotes: (request) => deps.ai.extractNotes(request)
+		};
+		const inFlight = handleIntent({ ...deps, ai: slowAi }, TEST_VIEWER_ID, id, { type: 'advance', expectedBeatId: beat.id }, quiet);
+		await generating;
+		expect((await sendDeps(deps, id, { type: 'ask_for_help' })).ok).toBe(true);
+		await advance(deps, id);
+		expect((await sendDeps(deps, id, choiceIntent(deps, id, 'resume_meeting'))).ok).toBe(true);
+		expect(storedDeps(deps, id).state.activeBeat?.id).toBe(beat.id);
+		release();
+		expect((await inFlight).ok).toBe(false);
+		expect((await transcript(deps, id)).filter((e) => e.kind === 'character_share')).toEqual([]);
+		expect((await sendDeps(deps, id, { type: 'advance', expectedBeatId: beat.id })).ok).toBe(true);
+		expect((await transcript(deps, id)).filter((e) => e.beatId === beat.id).map((e) => e.kind)).toEqual(['character_share']);
+	});
+// STEP 17: Given a share gate already answered, When a late share with the same expectedBeatId carries crisis words, Then it is not
+//          stored but crisis begins anyway (trigger help_request, telemetry source help_request); repeating it while crisis is active
+//          replays. (Added 2026-12-11, AUDIT W9)
+	it('STEP 17: a crisis share that lost its gate still starts crisis support', async () => {
+		const deps = fakeDeps({});
+		const id = await startDeps(deps);
+		const gate = (await driveDeps(deps, id, (r) => isShareGate(r.state.activeBeat))).state;
+		const beatId = gate.activeBeat?.id as string;
+		expect((await sendDeps(deps, id, { type: 'share', expectedBeatId: beatId, text: 'Ninety days and the car still feels like home.' })).ok).toBe(true);
+		expect(storedDeps(deps, id).state.crisis.active).toBe(false);
+		const late = { type: 'share' as const, expectedBeatId: beatId, text: SHARE };
+		expect((await sendDeps(deps, id, late)).ok).toBe(true);
+		const state = storedDeps(deps, id).state;
+		expect(state.crisis).toMatchObject({ active: true, trigger: { source: 'help_request' } });
+		expect((await transcript(deps, id)).filter((e) => e.kind === 'user_share').map((e) => e.text)).not.toContain(SHARE);
+		expect(deps.telemetry.events().filter((e) => e.name === 'crisis_entered').map((e) => e.fields.source)).toEqual(['help_request']);
+		expect(await sendDeps(deps, id, late)).toEqual({ ok: true, value: { version: state.version, replayed: true } });
+	});
+// STEP 18: Given a crisis share that was stored and the person resumed, When the same share request is sent again, Then it replays and
+//          crisis is not entered a second time. (Added 2026-12-11, AUDIT W9)
+	it('STEP 18: replaying a stored crisis share never re-enters crisis', async () => {
+		const deps = fakeDeps({});
+		const id = await startDeps(deps);
+		const gate = (await driveDeps(deps, id, (r) => isShareGate(r.state.activeBeat))).state;
+		const share = { type: 'share' as const, expectedBeatId: gate.activeBeat?.id as string, text: SHARE };
+		expect((await sendDeps(deps, id, share)).ok).toBe(true);
+		await driveDeps(deps, id, (r) => r.state.activeBeat?.kind === 'crisis_choice');
+		expect((await sendDeps(deps, id, choiceIntent(deps, id, 'resume_meeting'))).ok).toBe(true);
+		expect(await sendDeps(deps, id, share)).toEqual({ ok: true, value: { version: storedDeps(deps, id).state.version, replayed: true } });
+		expect(storedDeps(deps, id).state.crisis.active).toBe(false);
+		expect(deps.telemetry.events().filter((e) => e.name === 'crisis_entered')).toHaveLength(1);
+	});
+// STEP 19: Given two shares racing for one gate, one plain and one with crisis words, Then exactly one is stored and crisis begins
+//          whichever wins. (Added 2026-12-11, AUDIT W9)
+	it('STEP 19: a racing crisis share starts crisis whether it wins or loses', async () => {
+		for (const crisisFirst of [true, false]) {
+			const deps = fakeDeps({});
+			const id = await startDeps(deps);
+			const gate = (await driveDeps(deps, id, (r) => isShareGate(r.state.activeBeat))).state;
+			const beatId = gate.activeBeat?.id as string;
+			const plain = sendDeps(deps, id, { type: 'share', expectedBeatId: beatId, text: 'Ninety days and the car still feels like home.' });
+			const risky = sendDeps(deps, id, { type: 'share', expectedBeatId: beatId, text: SHARE });
+			const results = crisisFirst ? await Promise.all([risky, plain]) : await Promise.all([plain, risky]);
+			expect(results.map((r) => r.ok)).toEqual([true, true]);
+			expect(storedDeps(deps, id).state.crisis.active).toBe(true);
+			expect((await transcript(deps, id)).filter((e) => e.beatId === beatId && e.kind === 'user_share')).toHaveLength(1);
+		}
+	});
 });

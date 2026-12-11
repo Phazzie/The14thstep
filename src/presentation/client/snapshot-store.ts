@@ -6,7 +6,7 @@
 // INPUTS: initial RoomSnapshot; RoomEvent values from intent-client; loadFresh () => Promise<Result<RoomSnapshot, WorkflowErrorCode>> (client/snapshot-fetch.ts: a GET of the meeting's snapshot endpoint; changed 2026-12-10, AUDIT Gate 4 P3, from SvelteKit invalidate, so a failed reload never swaps the room for the error page)
 // OUTPUTS: a readable store of RoomSnapshot; apply(event); resync(); lastFailure (readable: the code of the latest workflow_failed event, or null)
 // STATUS: TRANSLATED
-// RULE: One commit emits several events that share one version (contracts/snapshot.ts). The store applies every event with version >= its current version and skips only an exact (type, version) pair it already applied.
+// RULE: One commit emits several events that share one version (contracts/snapshot.ts). The store applies every event with version >= its current version and skips only an exact (type, version) pair it already applied (for entry_updated: (type, version, entry id); changed 2026-12-11, AUDIT W1).
 
 // Resolved ambiguity: events that arrive while a resync is in flight are held and replayed against the fresh snapshot
 // (STEP 11 "resumes applying events at or above that version"), so a commit published during the reload is not lost.
@@ -29,7 +29,9 @@ export interface SnapshotStore extends Readable<RoomSnapshot> {
 	resync(): Promise<boolean>;
 }
 
-const pairKey = (type: RoomEvent['type'], version: number): string => `${type}@${version}`;
+/** The applied-set key: (type, version), plus the entry id for entry_updated, since one commit may re-project several entries (AUDIT W1). */
+const pairKey = (event: VersionedEvent): string =>
+	event.type === 'entry_updated' ? `${event.type}@${event.version}#${event.entry.id}` : `${event.type}@${event.version}`;
 
 export function createSnapshotStore(initial: RoomSnapshot, loadFresh: () => Promise<Result<RoomSnapshot, WorkflowErrorCode>>): SnapshotStore {
 
@@ -47,6 +49,7 @@ export function createSnapshotStore(initial: RoomSnapshot, loadFresh: () => Prom
 		snapshot.set(next);
 	};
 // STEP 2: For an event with a version: drop it when version < current version, or when its (type, version) pair is already in the applied set (a duplicate or a replay).
+//         (Changed 2026-12-11, AUDIT W1) An entry_updated event's pair also carries its entry id, because one commit (crisis start or end, meeting finish) can re-project several entries.
 	function apply(event: RoomEvent): void {
 		if (event.type === 'intent_settled') return; // STEP 10: never the store's business.
 		if (event.type === 'workflow_failed') {
@@ -57,7 +60,7 @@ export function createSnapshotStore(initial: RoomSnapshot, loadFresh: () => Prom
 			held.push(event);
 			return;
 		}
-		if (event.version < version || applied.has(pairKey(event.type, event.version))) return;
+		if (event.version < version || applied.has(pairKey(event))) return;
 // STEP 3: If the event's version is greater than current version + 1, a commit was missed: call resync() and apply nothing until the fresh snapshot arrives.
 		if (event.version > version + 1) {
 			void resync();
@@ -70,7 +73,7 @@ export function createSnapshotStore(initial: RoomSnapshot, loadFresh: () => Prom
 			void resync(); // STEP 6: an unknown entry id.
 			return;
 		}
-		applied.set(pairKey(event.type, event.version), event.version);
+		applied.set(pairKey(event), event.version);
 		version = event.version;
 		for (const [key, v] of applied) if (v < version) applied.delete(key);
 		commit(next);

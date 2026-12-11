@@ -20,7 +20,7 @@ import type { BroadcastSeam } from '../contracts/seams/broadcast';
 import { guardIntent } from '../domain/intent-guard';
 import { advanceRoom } from './advance-room';
 import { submitIntroduction } from './submit-introduction';
-import { submitUserShare } from './submit-user-share';
+import { replayShare, submitUserShare } from './submit-user-share';
 import { passUserGate } from './pass-user-gate';
 import { chooseTopic } from './choose-topic';
 import { enterCrisis } from './enter-crisis';
@@ -47,6 +47,8 @@ export async function handleIntent(
 	if (expectedBeatId !== null && expectedBeatId !== record.state.activeBeat?.id) {
 		const stored = await deps.meetings.loadOutcome({ meetingId: record.id, beatId: expectedBeatId });
 		if (!stored.ok) return storageFailure(stored.error);
+//         (Changed 2026-12-11, AUDIT W9) A share intent is classified before this replay answer: submit-user-share.replayShare enters crisis when the late share's own text is a crisis disclosure (once per gate), and otherwise replays as before.
+		if (stored.value !== null && intent.type === 'share') return replayShare(deps, record, intent, broadcast);
 		if (stored.value !== null) return { ok: true, value: { version: record.state.version, replayed: true } };
 	}
 // STEP 4: Guard with intent-guard.guardIntent(intent, record.state). STALE_BEAT, WRONG_BEAT_KIND, PASS_NOT_ALLOWED, MEETING_FINISHED (the only place it is returned, for intents arriving after status 'finished'), NOT_IN_CRISIS and EXPANSION_NOT_ALLOWED are returned unchanged.

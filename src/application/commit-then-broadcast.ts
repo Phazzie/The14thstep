@@ -3,7 +3,7 @@
 // PURPOSE: Persist one meeting change before any room event about it is published.
 // ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/meeting.ts, ../contracts/transcript.ts, ../contracts/snapshot.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/meeting-store.ts, ../contracts/seams/broadcast.ts, ../contracts/seams/telemetry.ts, ../domain/snapshot-projector.ts
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
-// INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'telemetry' | 'catalog' | 'roomCopy' | 'crisis'> (meetings: commitBeat, loadEntry; telemetry: broadcast_dropped; catalog, roomCopy, crisis: projection only); input: CommitBeatInput whose nextState.version still equals expectedVersion (unstamped); record: MeetingRecord (pre-commit); broadcast: BroadcastSeam
+// INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'telemetry' | 'catalog' | 'roomCopy' | 'crisis'> (meetings: commitBeat, loadEntry, loadTranscript (AUDIT W1); telemetry: broadcast_dropped; catalog, roomCopy, crisis: projection only); input: CommitBeatInput whose nextState.version still equals expectedVersion (unstamped); record: MeetingRecord (pre-commit); broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<CommitBeatValue, CommitErrorCode>>; VERSION_CONFLICT, CLAIM_LOST and DUPLICATE_ENTRY are returned raw so the caller can reload, stop or replay; STATE_INVALID for a broken invariant; other storage errors map to BEAT_RETRYABLE or SERVICE_UNAVAILABLE
 // STATUS: TRANSLATED
 // NOTE: Three storage codes come back raw on purpose; callers own the retry policy because only they can rebuild nextState.
@@ -56,6 +56,7 @@ export async function commitThenBroadcast(
 	const entryViews = projectEntries(committedRecord, committed.entries, deps.catalog);
 	const beatChange = projectBeatChange(committedRecord, deps.roomCopy, deps.crisis);
 // STEP 6: Expansion re-projection (D29): every id in committed.state.expansionAttemptedEntryIds that is not in record.state.expansionAttemptedEntryIds is a parent whose canExpand just turned false. Load each with deps.meetings.loadEntry(record.id, id) and project it with snapshot-projector.projectEntries. A load failure skips only that entry_updated event; the commit already stands and the next load rebuilds the room.
+//         (Changed 2026-12-11, AUDIT W1) When this commit changed crisis.active, or the status became 'finished', every earlier character_share's canExpand may have flipped (false during crisis and after the finish, true again after a resume): load the transcript with deps.meetings.loadTranscript(record.id), project every character_share that this commit did not add under the pre-commit record and under committedRecord, and add one entry_updated for each whose canExpand differs (an id already updated above is not sent twice). A load failure skips only these events.
 	const updated: RoomEvent[] = [];
 	const attemptedBefore = record.state.expansionAttemptedEntryIds;
 	for (const parentId of committed.state.expansionAttemptedEntryIds.filter((id) => !attemptedBefore.includes(id))) {
@@ -63,7 +64,10 @@ export async function commitThenBroadcast(
 		const view = parent.ok ? projectEntries(committedRecord, [parent.value], deps.catalog)[0] : undefined;
 		if (view !== undefined) updated.push({ type: 'entry_updated', version, entry: view });
 	}
-// STEP 7: Publish in this order, every event carrying committed.state.version: entries_committed (when committed.entries is non-empty); one entry_updated per parent from STEP 6; crisis_changed (when crisis.active or crisis.resourcesExpanded differs from record.state.crisis); beat_changed; then meeting_finished (when status became 'finished') with summaryText = the text of the committed 'closing_summary' entry, or null when the meeting closed without one (Stay close). Clients apply all of them because they skip only an exact (type, version) pair already applied.
+	const crisisFlipped = record.state.crisis.active !== committed.state.crisis.active;
+	const finishedNow = committed.state.status === 'finished' && record.state.status !== 'finished';
+	if (crisisFlipped || finishedNow) updated.push(...(await expandFlips(deps, record, committedRecord, committed.entries, updated)));
+// STEP 7: Publish in this order, every event carrying committed.state.version: entries_committed (when committed.entries is non-empty); one entry_updated per parent from STEP 6; crisis_changed (when crisis.active or crisis.resourcesExpanded differs from record.state.crisis); beat_changed; then meeting_finished (when status became 'finished') with summaryText = the text of the committed 'closing_summary' entry, or null when the meeting closed without one (Stay close). Clients apply all of them because they skip only an exact (type, version) pair already applied. (Changed 2026-12-11, AUDIT W1) One commit may now send several entry_updated events; clients key those by (type, version, entry id).
 	const events: RoomEvent[] = [];
 	if (entryViews.length > 0) events.push({ type: 'entries_committed', version, entries: entryViews });
 	events.push(...updated);
@@ -87,6 +91,24 @@ export async function commitThenBroadcast(
 	}
 // STEP 9: Return ok(committed). This is the only file in the app that calls BroadcastSeam.publish.
 	return { ok: true, value: committed };
+}
+
+/** STEP 6 (AUDIT W1): entry_updated for each earlier character_share whose canExpand differs between the pre-commit and the committed state. */
+async function expandFlips(
+	deps: CommitDeps,
+	before: MeetingRecord,
+	after: MeetingRecord,
+	added: readonly TranscriptEntry[],
+	sent: readonly RoomEvent[]
+): Promise<RoomEvent[]> {
+	const transcript = await deps.meetings.loadTranscript(before.id);
+	if (!transcript.ok) return [];
+	const skip = new Set([...added.map((entry) => entry.id), ...sent.flatMap((event) => (event.type === 'entry_updated' ? [event.entry.id] : []))]);
+	const shares = transcript.value.filter((entry) => entry.kind === 'character_share' && !skip.has(entry.id));
+	const was = projectEntries(before, shares, deps.catalog);
+	return projectEntries(after, shares, deps.catalog)
+		.filter((view, index) => view.canExpand !== was[index]?.canExpand)
+		.map((entry) => ({ type: 'entry_updated', version: after.state.version, entry }));
 }
 
 /** The text of the committed closing_summary entry, or null when this commit closed the meeting without one (Stay close). */
