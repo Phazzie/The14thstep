@@ -132,4 +132,28 @@ describe('person intents', () => {
 		expect(tabB.store.current().entries.some((e) => e.text.includes(CRISIS_PHRASE))).toBe(false);
 		expect(tabB.settled()).toBe(1);
 	});
+// STEP 7 (Z3): Given a share that is stored but whose reply is lost, When the resync shows the new entry, Then the outcome is 'recorded'
+//         and the loop restarts, so the person is never shown their own stored words to send again.
+	it('STEP 7: a stored share whose reply was lost is recorded', async () => {
+		const { deps, id, gate, tabB } = await atShareGate();
+		const lost = tab(deps, id, await roomDeps(deps, id));
+		const sendLost = createPersonIntents(lost.store, { send: async (intent) => { await sendDeps(deps, id, intent); return { status: 'transport_error' }; } }, () => undefined);
+		expect(await sendLost.send({ type: 'share', expectedBeatId: gate.id, text: TEST_SHARE_TEXT })).toBe('recorded');
+		expect(tabB.store.current().version).toBeLessThan(storedDeps(deps, id).state.version);
+	});
+// STEP 8 (Z4): Given words already shared at an earlier gate, When a later share with the same words is answered as a replay of a
+//         different answer, Then it is 'not_recorded': only a NEW entry with the words counts.
+	it('STEP 8: an earlier entry with the same words does not count', async () => {
+		const deps = fakeDeps({});
+		const id = await startDeps(deps);
+		const first = (await driveDeps(deps, id, (r) => isShareGate(r.state.activeBeat))).state.activeBeat;
+		if (first === null) throw new Error('no share gate');
+		expect((await sendDeps(deps, id, { type: 'share', expectedBeatId: first.id, text: TEST_SHARE_TEXT })).ok).toBe(true);
+		const second = (await driveDeps(deps, id, (r) => isShareGate(r.state.activeBeat) && r.state.activeBeat?.id !== first.id)).state.activeBeat;
+		if (second === null) throw new Error('no second share gate');
+		const late = tab(deps, id, await roomDeps(deps, id));
+		expect((await sendDeps(deps, id, { type: 'pass', expectedBeatId: second.id })).ok).toBe(true);
+		expect(await late.person.send({ type: 'share', expectedBeatId: second.id, text: TEST_SHARE_TEXT })).toBe('not_recorded');
+	});
 });
+

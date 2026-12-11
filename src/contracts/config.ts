@@ -135,6 +135,7 @@ export interface RoomCopyConfig {
 	closeSummaryFallback: string; // Used when the summary generation fails or is rejected. Never ''.
 	nameToken: string; // v1 '{name}'.
 	cleanTimeToken: string; // v1 '{clean_time}'.
+	withheldName: string; // Added 2026-12-11 (AUDIT Z1). The name the room uses when the typed name classifies heavy or crisis, so those words never reach the room, scripts or prompts. Non-empty, at most LimitsConfig.maxNameChars, no token delimiter, classifies normal. v1 'Friend' (owner to confirm).
 }
 
 export type PromptSectionKey = 'character' | 'voice_examples' | 'room_so_far' | 'user_context' | 'topic' | 'memory' | 'instruction' | 'style' | 'candidate' | 'parent_share' | 'heavy_share';

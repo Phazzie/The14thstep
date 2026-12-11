@@ -160,14 +160,17 @@ describe('stale work after crisis (AUDIT X3) and forget generations (AUDIT X4)',
 		deps.memory.failNext('forgetGeneration', 'STORAGE_UNAVAILABLE');
 		expect(storedDeps(deps, await startDeps(deps)).forgetGeneration).toBe(-1);
 	});
-// STEP 10 (Y7): Given a crisis line typed as the name, Then it is heard like one in mindText: a valid name starts the meeting in crisis
-//          support, and a name the room refuses comes back with crisisSupport true.
-	it('STEP 10: a crisis line typed as the name is heard', async () => {
+// STEP 10 (Y7, Z1): Given a crisis line typed as the name, Then it is heard like one in mindText and the meeting starts in crisis support,
+//          but the typed words are never used: the stored name is roomCopy.withheldName, and they appear in no transcript entry or telemetry.
+//          A crisis name the room would refuse (too long) starts the meeting the same way.
+	it('STEP 10: a crisis line typed as the name is heard and never used as the name', async () => {
 		const deps = fakeDeps({});
-		expect(PHRASE.length).toBeLessThanOrEqual(limits.maxNameChars);
 		const record = storedDeps(deps, await startDeps(deps, { displayName: PHRASE }));
-		expect([record.state.status, record.state.intakeSafetyLevel]).toEqual(['in_crisis', 'crisis']);
-		const refused = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, displayName: `${pad(limits.maxNameChars)} ${PHRASE}` });
-		expect(refused.ok && 'issues' in refused.value && refused.value.crisisSupport).toBe(true);
+		expect([record.state.status, record.state.intakeSafetyLevel, record.intake.displayName]).toEqual(['in_crisis', 'crisis', config.core.roomCopy.withheldName]);
+		const loaded = await deps.meetings.loadTranscript(record.id);
+		expect(loaded.ok && loaded.value.some((e) => e.text.includes(PHRASE))).toBe(false);
+		expect(JSON.stringify(deps.telemetry.events()).includes(PHRASE)).toBe(false);
+		const long = storedDeps(deps, await startDeps(deps, { displayName: `${pad(limits.maxNameChars)} ${PHRASE}` }));
+		expect([long.state.status, long.intake.displayName]).toEqual(['in_crisis', config.core.roomCopy.withheldName]);
 	});
 });

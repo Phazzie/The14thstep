@@ -46,14 +46,19 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 //             level is 'crisis', and return ok({ issues, crisisSupport: level is 'crisis' }) so the setup page shows the crisis resources.
 //         (Changed 2026-12-11, AUDIT Y7) The trimmed raw displayName is classified the same way, and the louder of the two assessments is
 //         used (crisis over heavy over normal), so a crisis line typed as a name is heard too.
+//         (Changed 2026-12-11, AUDIT Z1) A name that classifies heavy or crisis is never used: it is replaced by deps.roomCopy.withheldName
+//         before validation, so those words never reach the transcript, scripted lines or prompts (BLUEPRINT: non-normal intake text never
+//         enters a prompt), and a refused crisis name (too long, braces) still starts the meeting in crisis support like a refused mindText.
+	const nameAssessment = classifyAnyLength(typeof form.displayName === 'string' ? form.displayName.trim() : String(), deps.safety, deps.limits);
 	const assessment: SafetyAssessment = louder(
 		classifyAnyLength(typeof form.mindText === 'string' ? form.mindText.trim() : String(), deps.safety, deps.limits),
-		classifyAnyLength(typeof form.displayName === 'string' ? form.displayName.trim() : String(), deps.safety, deps.limits)
+		nameAssessment
 	);
 	const crisis = assessment.level === 'crisis';
-	let validated = validateIntake(form, deps.limits, deps.intakeOptions, deps.roomCopy);
+	const named: RawIntakeForm = nameAssessment.level === 'normal' ? form : { ...form, displayName: deps.roomCopy.withheldName };
+	let validated = validateIntake(named, deps.limits, deps.intakeOptions, deps.roomCopy);
 	if (!validated.ok && crisis && validated.issues.every((issue) => issue.field === 'mindText')) {
-		validated = validateIntake({ ...form, mindText: undefined }, deps.limits, deps.intakeOptions, deps.roomCopy);
+		validated = validateIntake({ ...named, mindText: undefined }, deps.limits, deps.intakeOptions, deps.roomCopy);
 	}
 	if (!validated.ok) {
 		const issueCodes = validated.issues.map((issue) => issue.code).join();

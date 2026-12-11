@@ -13,7 +13,7 @@ STEP 2: Create one intent client for this meeting id (client/intent-client.ts) a
 STEP 3: Render MeetingCircle with seats and speakingSlug from the store.
 STEP 4: Render Transcript with entries from the store, inside an aria-live="polite" region so each newly committed entry is announced once.
 STEP 5: Render exactly one control from composer mode: introduce/share -> Composer; topic -> TopicPicker; crisis_choice -> CrisisChoice with the store's crisisChoice; reflection -> ReflectionPanel; waiting -> no control (a quiet "the room is talking" status line only).
-STEP 6: Track one inFlight flag per control and pass the latest IntentReply to Composer, so its text clears only after intent_settled. Every person's intent now goes through client/person-intent.ts: a replayed reply (or one whose version is above the store's) resyncs first; the page owns the share text (bound into Composer) and clears it only on 'recorded'; on 'not_recorded' it keeps the words, shows the scripted not-recorded line, and if the gate closed under them shows them below the room until the next share gate opens with them in the box. A notice belongs to the beat id it answered and is never shown for another beat. (Changed 2026-12-10, AUDIT Gate 4 P1, P10) A crisis share that started support without being stored is also 'not_recorded', so its words stay in the box; the not-recorded line no longer says the room moved on. (Changed 2026-12-11, AUDIT Y1)
+STEP 6: Track one inFlight flag per control and pass the latest IntentReply to Composer, so its text clears only after intent_settled. Every person's intent now goes through client/person-intent.ts: a replayed reply (or one whose version is above the store's) resyncs first; the page owns the share text (bound into Composer) and clears it only on 'recorded'; on 'not_recorded' it keeps the words, shows the scripted not-recorded line, and if the gate closed under them shows them below the room until the next share gate opens with them in the box. A notice belongs to the beat id it answered and is never shown for another beat. (Changed 2026-12-10, AUDIT Gate 4 P1, P10) A crisis share that started support without being stored is also 'not_recorded', so its words stay in the box; the not-recorded line no longer says the room moved on. (Changed 2026-12-11, AUDIT Y1) The held words are not shown below the room while crisis support has been shown or once the meeting has finished, so crisis words are never repeated back during support; they still wait in the box for the next share gate. (Changed 2026-12-11, AUDIT Z5)
 STEP 7: Always render the "I need help" control while the meeting is not finished; it sends { type: 'ask_for_help' } through the intent client and is disabled while that request is in flight. A repeat press while crisis is active is replayed by the server, so no client key is needed. A settled help request or crisis choice restarts the advance loop (start() is a no-op while it runs), so crisis support always appears even after the loop went quiet or stopped. Any reply that is not settled for topic, crisis choice or help shows a scripted "didn't go through, please try again" line; for help it also points to the numbers in the banner, which the layout always renders. (Changed 2026-12-10, AUDIT Gate 4 P2, P5)
 STEP 8: Write the store's crisisPanel into useCrisisPanel() on every change (expanded once true; never collapses again), and write null back on destroy, so the layout's banner shows the live panel.
 STEP 9: Start the advance loop on mount; stop it on destroy and when the page is hidden, then resume on visibility (the server state is the truth; nothing is lost while hidden). Show the loop's 'quiet' status with a Continue button and its 'stopped_error' status with a plain message and a link home.
@@ -58,7 +58,7 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 			notRecorded: "Your words weren't added to the meeting. They're still here.",
 			heldHere: "These are your words from before that weren't recorded. You can send them now, change them, or clear the box."
 		},
-		held: "Your last words weren't recorded, because the room had already moved on. They're kept here, and they'll be in the box the next time the room turns to you. If you need help right now, press \"I need help\".",
+		held: "Your last words weren't recorded. They're kept here, and they'll be in the box the next time the room turns to you.",
 		notThrough: "That didn't go through. Please try again.",
 		helpNotThrough: "That didn't go through. Please press it again. The numbers at the top of the page work any time, day or night.",
 		topic: 'Pick a topic for tonight',
@@ -121,7 +121,7 @@ STEP 11: On a workflow_failed STATE_CHANGED or a version gap, let the store resy
 		if (notice === 'not_recorded') return CHROME.notices.notRecorded;
 		return heldUnrecorded && draft.trim() !== '' ? CHROME.notices.heldHere : '';
 	});
-	const showHeld = $derived(heldUnrecorded && draft.trim() !== '' && gateMode !== 'share');
+	const showHeld = $derived(heldUnrecorded && draft.trim() !== '' && gateMode !== 'share' && !finished && !snap.crisisPanel.expanded);
 	const showControlFailed = $derived(controlFailedFor !== null && controlFailedFor === activeBeatId);
 
 	async function sendGate(intent: UserIntent, beatId: BeatId): Promise<void> {

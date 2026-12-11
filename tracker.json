@@ -1,16 +1,16 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-11T03:00:16Z",
+ "generatedAt": "2026-12-11T03:16:38Z",
  "totals": {
   "application": {
    "files": 21,
-   "executableLines": 1442,
+   "executableLines": 1444,
    "typeLines": 252
   },
   "contracts": {
    "files": 28,
    "executableLines": 0,
-   "typeLines": 836
+   "typeLines": 837
   },
   "domain": {
    "files": 30,
@@ -24,7 +24,7 @@
   },
   "presentation": {
    "files": 30,
-   "executableLines": 1291,
+   "executableLines": 1296,
    "typeLines": 214
   },
   "real": {
@@ -34,7 +34,7 @@
   },
   "tests-offline": {
    "files": 17,
-   "executableLines": 2130,
+   "executableLines": 2163,
    "typeLines": 62
   },
   "tests-parity": {
@@ -49,7 +49,7 @@
   },
   "wiring": {
    "files": 31,
-   "executableLines": 2593,
+   "executableLines": 2597,
    "typeLines": 126
   }
  },
@@ -249,7 +249,7 @@
    "path": "src/application/start-meeting.ts",
    "layer": "application",
    "status": "audited",
-   "executableLines": 64,
+   "executableLines": 66,
    "typeLines": 13,
    "stepComments": 11,
    "purpose": "Create a meeting from a validated setup form."
@@ -310,7 +310,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 171,
+   "typeLines": 172,
    "stepComments": 0,
    "purpose": "Define the scoped configuration slices that carry every number, phrase or copy line into core logic."
   },
@@ -1209,9 +1209,9 @@
    "path": "src/presentation/client/person-intent.ts",
    "layer": "presentation",
    "status": "skeleton",
-   "executableLines": 20,
+   "executableLines": 25,
    "typeLines": 9,
-   "stepComments": 6,
+   "stepComments": 7,
    "purpose": "Settle one intent the person sent against what the room actually recorded."
   },
   {
@@ -1489,7 +1489,7 @@
    "path": "src/wiring/content-validator.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 215,
+   "executableLines": 218,
    "typeLines": 9,
    "stepComments": 9,
    "purpose": "Check the text content in the built config against its contract rules."
@@ -1559,7 +1559,7 @@
    "path": "src/wiring/content/room-copy.data.ts",
    "layer": "wiring",
    "status": "audited",
-   "executableLines": 37,
+   "executableLines": 38,
    "typeLines": 1,
    "stepComments": 8,
    "purpose": "Hold every scripted line the room says that is not a character share."
@@ -1809,9 +1809,9 @@
    "path": "tests/offline/intake.test.ts",
    "layer": "tests-offline",
    "status": "audited",
-   "executableLines": 57,
+   "executableLines": 64,
    "typeLines": 1,
-   "stepComments": 9,
+   "stepComments": 10,
    "purpose": "Prove the setup form validator's verdicts."
   },
   {
@@ -1859,9 +1859,9 @@
    "path": "tests/offline/oversized-safety.test.ts",
    "layer": "tests-offline",
    "status": "skeleton",
-   "executableLines": 116,
+   "executableLines": 125,
    "typeLines": 1,
-   "stepComments": 9,
+   "stepComments": 10,
    "purpose": "Prove crisis words are heard in text the room refuses, and that work stays bounded at any length (added 2026-12-11, AUDIT X1, X3, X4)."
   },
   {
@@ -1869,9 +1869,9 @@
    "path": "tests/offline/person-intent.test.ts",
    "layer": "tests-offline",
    "status": "skeleton",
-   "executableLines": 89,
+   "executableLines": 106,
    "typeLines": 4,
-   "stepComments": 6,
+   "stepComments": 8,
    "purpose": "Prove a share the server answered as a replay of another answer is never cleared as sent."
   },
   {

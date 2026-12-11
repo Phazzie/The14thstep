@@ -74,7 +74,9 @@ export const roomCopy: Omit<RoomCopyConfig, 'topicOptions'> = {
 	introductionPartSeparator,
 	closeSummaryFallback,
 	nameToken: '{name}',
-	cleanTimeToken: '{clean_time}'
+	cleanTimeToken: '{clean_time}',
+	// (Added 2026-12-11, AUDIT Z1) Used in place of a typed name that classifies heavy or crisis. Owner to confirm the word.
+	withheldName: 'Friend'
 };
 // STEP 8: No therapy-speak, no lesson endings: content-validator.ts checks these lines against the same style rules as generated shares.
 // Checked against style-rules.data.ts by the Gate 3 smoke run; content-validator repeats the check at boot.

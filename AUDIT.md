@@ -185,3 +185,13 @@ No Critical findings. Fixes verified with the reviewer's own scenarios and new t
 | Y6 | tuning-validator | Minor | The lease budget does not count the X3 reload's database time. | Open. Cost only: the commit still refuses a worker whose lease lapsed. |
 | Y7 | start-meeting | Minor | A crisis line typed as the name was never checked. | Fixed. The name is classified too; the louder result is used. Test added. |
 | Y8 | contracts/config, migrate | Minor | Config comment said 6 scan windows (data says 10); a pre-ledger database with 0003 applied by hand fails with a bare error code. | Comment fixed. The migrate case stays open (hand-applied migrations only). |
+
+## Whole-app hostile review, round 4 (2026-12-11)
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| Z1 | start-meeting (Y7 follow-up) | Major | A crisis or heavy line typed as the name was stored as the name and used in scripted support ("i want to kill myself, I'm glad you said that"), the introduction and AI prompts. | Fixed. Such a name is replaced by RoomCopyConfig.withheldName (v1 "Friend", owner to confirm; boot checks it is a valid, normal name) before validation, so the words never reach the room, scripts or prompts; a refused crisis name still starts crisis support. Test fails on the old code. |
+| Z2 | start-meeting + phrase data | Minor | Since Y7 a few ordinary names raise crisis support: "Odin" (rewritten to "oding"), initials "KMS"/"KYS", a gun emoji before a name. About 3 of 400 common names. Safe side; Resume works. | Open for the owner with the crisis-detection choice. |
+| Z3 | person-intent | Minor | A share that was stored but whose reply was lost came back 'not_sent', so the same words waited in the box to be sent twice. | Fixed. After the resync, a new entry with the words means 'recorded'. Test added. |
+| Z4 | person-intent | Minor | Any earlier entry with the same words counted as recorded. | Fixed. Only a new entry counts (counted before the send). Test added. |
+| Z5 | meeting page | Minor | Held words were shown below the room during crisis support and after the meeting finished, with a "moved on" reason and a pointer to a hidden button. | Fixed. Hidden while crisis support has been shown or the meeting is finished; neutral wording. |

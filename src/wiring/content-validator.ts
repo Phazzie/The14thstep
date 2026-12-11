@@ -1,9 +1,9 @@
 // FILE: src/wiring/content-validator.ts
 // LAYER: 5 - Composition root
 // PURPOSE: Check the text content in the built config against its contract rules.
-// ALLOWED IMPORTS: src/contracts/boot.ts (BuiltConfig), src/contracts/config.ts, src/contracts/character.ts, src/contracts/beat.ts, src/contracts/intake.ts, src/contracts/errors.ts, src/contracts/result.ts
+// ALLOWED IMPORTS: src/contracts/boot.ts (BuiltConfig), src/contracts/config.ts, src/contracts/character.ts, src/contracts/beat.ts, src/contracts/intake.ts, src/contracts/errors.ts, src/contracts/result.ts, src/domain/safety-classifier.ts (added 2026-12-11, AUDIT Z1: the stand-in name must classify normal)
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
-// INPUTS: BuiltConfig from config-builder.ts (reads core.catalog, core.flow slug fields, core.roomCopy, core.promptCopy, core.crisis, core.safety, core.style, core.intakeOptions; inputLimits added 2026-12-11, AUDIT X1)
+// INPUTS: BuiltConfig from config-builder.ts (reads core.catalog, core.flow slug fields, core.roomCopy, core.promptCopy, core.crisis, core.safety, core.style, core.intakeOptions; inputLimits added 2026-12-11, AUDIT X1; core.limits.maxNameChars added 2026-12-11, AUDIT Z1)
 // OUTPUTS: Result<void, BootErrorCode>; on failure code CONTENT_INVALID and a message listing every rule id that failed (never content text)
 // STATUS: TRANSLATED
 // NOTE: Numeric ranges, seat counts and the lease budget are checked by tuning-validator.ts; this file checks text and identity only.
@@ -18,6 +18,7 @@ import type { GatePromptKey, Interaction, RoomLineKey } from '../contracts/beat'
 import type { CleanTimeChoice, MoodChoice } from '../contracts/intake';
 import type { BootErrorCode } from '../contracts/errors';
 import type { Result } from '../contracts/result';
+import { classifySafety } from '../domain/safety-classifier';
 
 type Need = (ok: boolean, ruleId: string) => void;
 type Core = BuiltConfig['core'];
@@ -125,6 +126,7 @@ function checkSeats(core: Core, need: Need): void {
 //   - every GatePromptKey present and non-empty; introductionTemplate contains nameToken
 //   - cleanTimePhrases has a string for every CleanTimeChoice; introductionPartSeparator is a string (may be ' ', never containing a token)
 //   - topicOptions has 1..12 unique non-empty strings; closeSummaryFallback non-empty
+//   - withheldName is non-empty, already trimmed, at most limits.maxNameChars, holds no token delimiter and classifies 'normal' (added 2026-12-11, AUDIT Z1)
 //   - every room line, gate prompt, closeSummaryFallback and the introduction template pass the style rules generated shares pass: no StyleConfig.therapyPhrases hit, no lessonEndingPhrases hit in the last sentence, no namedEmotionWords hit
 function checkRoomCopy(core: Core, need: Need): void {
 	const copy = core.roomCopy;
@@ -141,6 +143,9 @@ function checkRoomCopy(core: Core, need: Need): void {
 	const topics = copy.topicOptions;
 	need(topics.length >= 1 && topics.length <= MAX_TOPICS && unique(topics) && topics.every(filled), 'room_copy.topic_options');
 	need(filled(copy.closeSummaryFallback), 'room_copy.close_summary_fallback');
+	// (Added 2026-12-11, AUDIT Z1) The stand-in name must be a name the intake would accept and the classifier hears as normal.
+	need(filled(copy.withheldName) && copy.withheldName.trim() === copy.withheldName && copy.withheldName.length <= core.limits.maxNameChars && !DELIMITER.test(copy.withheldName), 'room_copy.withheld_name');
+	need(classifySafety(copy.withheldName, core.safety).level === 'normal', 'room_copy.withheld_name_normal');
 	const styled: [string, string][] = [
 		...keysOf(ROOM_LINE_KEYS).map((key): [string, string] => ['line.' + key, copy.roomLines[key]]),
 		...keysOf(GATE_PROMPT_KEYS).map((key): [string, string] => ['gate.' + key, copy.gatePrompts[key]]),
