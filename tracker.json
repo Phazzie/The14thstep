@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-11T03:26:51Z",
+ "generatedAt": "2026-12-11T03:28:56Z",
  "totals": {
   "application": {
    "files": 21,
@@ -2113,32 +2113,32 @@
    "n": 9,
    "phase": "Phase 3",
    "name": "Presentation and mock harness",
-   "status": "not_started",
-   "note": ""
+   "status": "in_progress",
+   "note": "Pages and components written; the Svelte check, build and browser walk wait on the package install."
   },
   {
    "kind": "step",
    "n": 10,
    "phase": "Phase 3",
    "name": "Core engine and fakes, offline tests",
-   "status": "not_started",
-   "note": ""
+   "status": "done",
+   "note": "Core engine, fakes and offline tests written; 287 tests pass."
   },
   {
    "kind": "step",
    "n": 11,
    "phase": "Phase 3",
    "name": "Real adapters, parity tests, wiring",
-   "status": "not_started",
-   "note": ""
+   "status": "in_progress",
+   "note": "Real adapters and wiring written; parity passes on a Postgres stand-in, the real driver waits on the install."
   },
   {
    "kind": "step",
    "n": 12,
    "phase": "Phase 4",
    "name": "Comment-first edits and 2-strike rule",
-   "status": "not_started",
-   "note": "Ongoing once code exists."
+   "status": "in_progress",
+   "note": "Five hostile whole-app reviews; the last found no critical or major issue. See AUDIT.md."
   },
   {
    "kind": "gate",
@@ -2158,22 +2158,22 @@
    "kind": "gate",
    "n": 3,
    "name": "Presentation UI and mock harness",
-   "status": "not_started",
-   "note": ""
+   "status": "in_progress",
+   "note": "Waits on the package install for the Svelte check, build and browser walk."
   },
   {
    "kind": "gate",
    "n": 4,
    "name": "Core engine, fakes, offline tests",
-   "status": "not_started",
-   "note": ""
+   "status": "done",
+   "note": "287 offline tests pass; boundary and line checks clean; review round 5 clean."
   },
   {
    "kind": "gate",
    "n": 5,
    "name": "Real adapters, parity, composition root",
-   "status": "not_started",
-   "note": ""
+   "status": "in_progress",
+   "note": "Waits on the install for real Postgres parity and the app build."
   },
   {
    "kind": "finding",
