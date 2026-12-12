@@ -648,3 +648,10 @@ Contracts change only through a note here and the owner's go; all five agents re
   `deletedCharacters`. safety-normalizer reads invisible format characters (\p{Cf}) as a word break in the plain form and deletes them in
   the alternate form. start-meeting classifies the name alone, inside the composed introduction line, and beside the mind text (the last
   only when it is louder than the mind text alone). intake-validator refuses a name with no visible character as REQUIRED.
+- 2026-12-12 (AUDIT R13-1 to R13-5): `SafetyNormalizationConfig` gains `reversalEndCharacters` (a reversed run ends there) and
+  `collapseKeepWords` (doubled letters kept, v1 'odd'); `lookalikeLetters` keys are looked up before lowercasing and gain Greek capitals,
+  Cherokee, Lisu, Armenian and Coptic shapes. The normalizer and the visible-name check treat every default-ignorable code point like a
+  format character. safety-classifier reads reversed runs in display order. start-meeting reads the introduction without the clean-time
+  phrase and the name beside the mind text only when prompts put them together; submit-user-share also reads a share after the name and
+  below the mind text. `louder` moved to safety-scan; character-share-prompt exports `userContextLines`/`userContextText` and
+  transcript-context exports `formatLine`.

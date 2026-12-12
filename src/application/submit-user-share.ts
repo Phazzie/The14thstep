@@ -1,7 +1,7 @@
 // FILE: src/application/submit-user-share.ts
 // LAYER: 2 - Application
 // PURPOSE: Record the person's spoken share at a share gate.
-// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/meeting.ts, ../contracts/intents.ts, ../contracts/transcript.ts, ../contracts/safety.ts, ../contracts/result.ts, ../contracts/errors.ts, ../domain/user-text-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/beat-completion.ts, ../domain/crisis-transition.ts, ../domain/beat-resolver.ts, ../domain/beat-id.ts, ./commit-then-broadcast.ts, ./enter-crisis.ts (AUDIT W9: a crisis share that lost its gate still enters crisis)
+// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/meeting.ts, ../contracts/intents.ts, ../contracts/transcript.ts, ../contracts/safety.ts, ../contracts/result.ts, ../contracts/errors.ts, ../domain/user-text-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/beat-completion.ts, ../domain/crisis-transition.ts, ../domain/beat-resolver.ts, ../domain/beat-id.ts, ./commit-then-broadcast.ts, ./enter-crisis.ts (AUDIT W9: a crisis share that lost its gate still enters crisis), ../domain/transcript-context.ts and ../domain/character-share-prompt.ts (AUDIT R13-4: a share is read beside the name and mind text)
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'roomCopy' | 'crisis' | 'limits' | 'lease'>; record: MeetingRecord; intent: share intent; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: SHARE_TEXT_INVALID, WRONG_BEAT_KIND, STALE_BEAT, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
@@ -19,7 +19,9 @@ import type { SafetyAssessment } from '../contracts/safety';
 import type { Failure, Result } from '../contracts/result';
 import type { CommitErrorCode, StorageErrorCode, WorkflowErrorCode } from '../contracts/errors';
 import { trimShareText, validateShareText } from '../domain/user-text-validator';
-import { classifyAnyLength } from '../domain/safety-scan';
+import { classifyAnyLength, louder } from '../domain/safety-scan';
+import { formatLine } from '../domain/transcript-context';
+import { userContextText } from '../domain/character-share-prompt';
 import { completeBeat } from '../domain/beat-completion';
 import { enterCrisis } from '../domain/crisis-transition';
 import { resolveBeat } from '../domain/beat-resolver';
@@ -58,7 +60,7 @@ export async function submitUserShare(
 //         trimShareText(intent.text) through safety-scan.classifyAnyLength (bounded work at any length; '' when intent.text is not a string).
 //         Text refused as SHARE_TEXT_INVALID (too long, U+0000, lone surrogate) that classified 'crisis' still enters crisis through
 //         rejectedCrisisShare: nothing is stored, no id is drawn, and the gate stays open for after Resume.
-	const assessment = assess(deps, intent.text);
+	const assessment = assess(deps, record, intent.text);
 	const validated = validateShareText(intent.text, deps.limits);
 	if (!validated.ok) return assessment.level === 'crisis' ? rejectedCrisisShare(deps, record, assessment, broadcast) : fail(validated.error.code, null);
 	const text = validated.value;
@@ -165,15 +167,26 @@ export async function replayShare(
 	if (state.status === 'finished' || state.crisis.active || !lostShareGate) return ok(state.version, true);
 	// (Changed 2026-12-11, AUDIT X1) Classified whatever its length or characters: invalid text that classifies 'crisis' enters crisis too.
 	const words = typeof intent.text === 'string' ? trimShareText(intent.text) : String();
-	return settleLostShare(deps, record, { meetingId: record.id, beatId: intent.expectedBeatId }, assess(deps, intent.text), words, broadcast);
+	return settleLostShare(deps, record, { meetingId: record.id, beatId: intent.expectedBeatId }, assess(deps, record, intent.text), words, broadcast);
 }
 
 /** The gate subject of a share gate's beat id (contracts/ids.ts: user_gate -> gate). */
 const SHARE_GATE = 'share';
 
-/** AUDIT X1: the safety assessment of a share's raw text, before (and whatever) validation says; '' (normal) when it is not a string. */
-function assess(deps: ShareDeps, raw: unknown): SafetyAssessment {
-	return classifyAnyLength(typeof raw === 'string' ? trimShareText(raw) : String(), deps.safety, deps.limits);
+/**
+ * AUDIT X1: the safety assessment of a share's raw text, before (and whatever) validation says; '' (normal) when it is not a string.
+ * (Changed 2026-12-12, AUDIT R13-4) The share is also read where prompts place it: after the person's name in its transcript line
+ * ("So tired of: living") and below their mind text when that text reaches prompts. The loudest reading wins.
+ */
+function assess(deps: ShareDeps, record: MeetingRecord, raw: unknown): SafetyAssessment {
+	const classify = (text: string) => classifyAnyLength(text, deps.safety, deps.limits);
+	const text = typeof raw === 'string' ? trimShareText(raw) : String();
+	const own = classify(text);
+	if (own.level === 'crisis' || text.length === 0) return own;
+	const intake = record.intake;
+	const named = louder(own, classify(formatLine(intake.displayName, text)));
+	const mindShown = intake.mindText.length > 0 && record.state.intakeSafetyLevel === 'normal';
+	return mindShown ? louder(named, classify(userContextText([intake.mindText, text]))) : named;
 }
 
 /**

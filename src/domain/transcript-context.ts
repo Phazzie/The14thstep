@@ -9,6 +9,7 @@
 // NOTE: Callers choose the window. Character share and expansion: { maxEntries: limits.contextEntryCount, includeUserLines: true }. Close summary: { maxEntries: null, includeUserLines: true } (whole meeting). Memory extraction: { maxEntries: null, includeUserLines: false }.
 
 // SIGNATURE: formatContext(entries: readonly TranscriptEntry[], roster: Roster, catalog: CharacterCatalog, userDisplayName: string, window: { maxEntries: number | null; includeUserLines: boolean }, roomLabel: string): readonly string[]
+// SIGNATURE: formatLine(label: string, text: string): string (added 2026-12-12, AUDIT R13-4)
 
 import type { TranscriptEntry } from '../contracts/transcript';
 import type { CharacterSlug, Roster } from '../contracts/character';
@@ -45,7 +46,12 @@ export function formatContext(
 		}
 	};
 // STEP 6: Format as `${label}: ${text}`. Expansions are labelled with their speaker like any share. Text is placed as plain text; no token replacement runs on it afterwards.
-	return kept.map((entry) => `${labelFor(entry)}: ${entry.text}`);
+	return kept.map((entry) => formatLine(labelFor(entry), entry.text));
+}
+
+/** STEP 6's line. (Added 2026-12-12, AUDIT R13-4) submit-user-share reads a share inside this line too, beside the person's name. */
+export function formatLine(label: string, text: string): string {
+	return `${label}: ${text}`;
 }
 
 function characterName(slug: CharacterSlug, roster: Roster, catalog: CharacterCatalog): string {

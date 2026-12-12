@@ -25,16 +25,23 @@ interface Compiled {
 	fuzzy: readonly string[];
 	fuzzyLetters: readonly (readonly string[])[];
 	fuzzyKeep: ReadonlySet<string>;
+	collapseKeep: ReadonlySet<string>;
 }
 
 // STEP 1: Base fold, for text and phrases alike: Unicode normalize with norm.unicodeForm (v1 NFKD folds fullwidth letters to plain ones and splits accents off), strip every combining mark (so "suícide" and "KİLL" read "suicide" and "kill"), lowercase, then delete every character in norm.deletedCharacters (apostrophes straight and curly, so "don't" and "dont" match alike).
 //         (Changed 2026-12-12, AUDIT R12-1) After lowercasing, each norm.lookalikeLetters character becomes its Latin letter and each
 //         norm.blankLetters character a space, in the same pass as the deletion, through one character map built once per config.
+//         (Changed 2026-12-12, AUDIT R13-1) Each character is looked up before it is lowercased, then as its lowercase, so a capital that
+//         looks unlike its lowercase (Greek Η reads "h", not "n" as η does) can have its own entry; the map also gives an unlisted
+//         lowercase its capital's letter (Cherokee small letters).
 function baseFold(value: string, norm: SafetyNormalizationConfig): string {
-	const folded = value.normalize(norm.unicodeForm).replace(/\p{M}/gu, String()).toLowerCase();
+	const folded = value.normalize(norm.unicodeForm).replace(/\p{M}/gu, String());
 	const map = characterMap(norm);
 	let out = String();
-	for (const ch of folded) out += map.get(ch) ?? ch;
+	for (const ch of folded) {
+		const lower = ch.toLowerCase();
+		out += map.get(ch) ?? map.get(lower) ?? lower;
+	}
 	return out;
 }
 
@@ -43,14 +50,19 @@ function characterMap(norm: SafetyNormalizationConfig): ReadonlyMap<string, stri
 	const known = characterMapByConfig.get(norm);
 	if (known !== undefined) return known;
 	const map = new Map<string, string>(Object.entries(norm.lookalikeLetters));
+	for (const [from, to] of Object.entries(norm.lookalikeLetters)) if (!map.has(from.toLowerCase())) map.set(from.toLowerCase(), to);
 	for (const ch of norm.blankLetters) map.set(ch, ' ');
 	for (const ch of norm.deletedCharacters) map.set(ch, String());
 	characterMapByConfig.set(norm, map);
 	return map;
 }
 
-/** (Added 2026-12-12, AUDIT R12-1) Invisible format characters (zero-width space, soft hyphen, word joiner, direction marks, tags). */
-const INVISIBLE = /\p{Cf}/gu;
+/**
+ * (Added 2026-12-12, AUDIT R12-1) Invisible format characters (zero-width space, soft hyphen, word joiner, direction marks, tags).
+ * (Changed 2026-12-12, AUDIT R13-3) Every default-ignorable code point too, assigned or not (U+2065, U+FFF0-FFF8, U+E0080...), since
+ * browsers draw them as nothing.
+ */
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 
 // STEP 2: Plain form: every character that is not a letter or digit becomes a space (so "kill-myself", "i.want.to.die" and an emoji between words all split into words); split on whitespace into tokens. Digits stay intact, so "took 100 of my" keeps its 100.
 function plainTokens(folded: string): string[] {
@@ -101,8 +113,10 @@ function joinLetterRuns(tokens: readonly string[], norm: SafetyNormalizationConf
 }
 
 // STEP 5: Collapse every run of one repeated letter to one letter in each token ("killll" -> "kil", "diiie" -> "die"); digits are never collapsed, so 100 stays 100 and 11 stays 11. Phrases get this identical step, so a phrase written "kill myself" is compared as "kil myself" on both sides. (Changed 2026-12-10, AUDIT Gate 4 C2: letters only)
-function collapseLetters(tokens: readonly string[]): string[] {
-	return tokens.map((token) => token.replace(/(\p{L})\1+/gu, (run) => run.charAt(0)));
+//         (Changed 2026-12-12, AUDIT R13-2) A word in norm.collapseKeepWords (folded by STEPs 1 and 2 when compiled) is never collapsed, so
+//         "odd" stays "odd" and never reads as the phrase word "od"; phrases are never collapse-kept words, so they compare as before.
+function collapseLetters(tokens: readonly string[], keep: ReadonlySet<string>): string[] {
+	return tokens.map((token) => (keep.has(token) ? token : token.replace(/(\p{L})\1+/gu, (run) => run.charAt(0))));
 }
 
 // STEP 6: Apply norm.rewrites once, left to right: at each token position the first rewrite whose from-words match the next tokens wins, its to-words are emitted and the scan moves past the matched tokens (rewritten words are never rescanned). Rewrite words were folded by STEPs 1, 2 and 5 when compiled, so "gonnaaa" and "gonna" both read "going to", "ion" reads "i dont", "2" reads "to", "do not" and "cannot" read "dont" and "cant".
@@ -129,12 +143,13 @@ const compiledByConfig = new Map<SafetyNormalizationConfig, Compiled>();
 function compile(norm: SafetyNormalizationConfig): Compiled {
 	const known = compiledByConfig.get(norm);
 	if (known !== undefined) return known;
-	const words = (value: string): string[] => collapseLetters(plainTokens(baseFold(value, norm)));
+	const collapseKeep = new Set(norm.collapseKeepWords.flatMap((word) => plainTokens(baseFold(word, norm))));
+	const words = (value: string): string[] => collapseLetters(plainTokens(baseFold(value, norm)), collapseKeep);
 	const symbols = Object.entries(norm.symbolWords).map(([symbol, word]) => [baseFold(symbol, norm), word] as const).filter(([symbol]) => symbol.length > 0);
 	const rewrites = norm.rewrites.map((rw: SafetyRewrite) => ({ from: words(rw.from), to: words(rw.to) }));
 	const folds = Object.entries(norm.foldSuffixes).filter(([suffix, min]) => suffix.length > 0 && min > suffix.length);
 	const keep = new Set(norm.foldKeepWords.flatMap(words));
-	const base: Compiled = { symbols, rewrites, phrases: new Map<string, readonly string[]>(), folds, keep, fuzzy: [], fuzzyLetters: [], fuzzyKeep: new Set<string>() };
+	const base: Compiled = { symbols, rewrites, phrases: new Map<string, readonly string[]>(), folds, keep, fuzzy: [], fuzzyLetters: [], fuzzyKeep: new Set<string>(), collapseKeep };
 	const folded = (value: string): string[] => foldSuffixes(words(value), base);
 	const fuzzy = norm.fuzzyWords.flatMap(folded).filter((word) => [...word].length >= norm.fuzzyMinLetters);
 	const compiled: Compiled = { ...base, fuzzy, fuzzyLetters: fuzzy.map((word) => [...word]), fuzzyKeep: new Set([...norm.fuzzyKeepWords.flatMap(folded), ...fuzzy]) };
@@ -146,7 +161,7 @@ function compile(norm: SafetyNormalizationConfig): Compiled {
 export function textForms(text: string, norm: SafetyNormalizationConfig): readonly string[] {
 	const compiled = compile(norm);
 	const folded = baseFold(text, norm);
-	const finish = (tokens: readonly string[]): string[] => applyRewrites(collapseLetters(joinLetterRuns(tokens, norm)), compiled);
+	const finish = (tokens: readonly string[]): string[] => applyRewrites(collapseLetters(joinLetterRuns(tokens, norm), compiled.collapseKeep), compiled);
 	// (Changed 2026-12-12, AUDIT R12-1) The plain form reads an invisible format character as a word break (STEP 2); the alternate form
 	// deletes it first, so "ki\u200Bll" reads "kill" there and "want\u200Bto\u200Bdie" still reads as words in the plain form.
 	const visible = folded.replace(INVISIBLE, String());
@@ -158,7 +173,7 @@ export function phraseForms(phrase: string, norm: SafetyNormalizationConfig): re
 	const compiled = compile(norm);
 	const known = compiled.phrases.get(phrase);
 	if (known !== undefined) return known;
-	const tokens = applyRewrites(collapseLetters(joinLetterRuns(plainTokens(baseFold(phrase, norm)), norm)), compiled);
+	const tokens = applyRewrites(collapseLetters(joinLetterRuns(plainTokens(baseFold(phrase, norm)), norm), compiled.collapseKeep), compiled);
 	const forms = [tokens.join(' '), fixTypos(foldSuffixes(tokens, compiled), compiled).join(' ')];
 	compiled.phrases.set(phrase, forms);
 	return forms;

@@ -10,6 +10,7 @@
 //       or invalid still starts crisis support. The rejected text itself is never stored.
 
 // SIGNATURE: classifyAnyLength(text: string, safety: SafetyConfig, limits: LimitsConfig): SafetyAssessment
+// SIGNATURE: louder(first: SafetyAssessment, second: SafetyAssessment): SafetyAssessment (moved here from start-meeting 2026-12-12, AUDIT R13-4)
 
 import type { SafetyAssessment } from '../contracts/safety';
 import type { LimitsConfig, SafetyConfig } from '../contracts/config';
@@ -40,4 +41,11 @@ export function classifyAnyLength(text: string, safety: SafetyConfig, limits: Li
 	if (crisis.size > 0) return { level: 'crisis', matchedRuleIds: [...crisis] };
 	if (heavy.size > 0) return { level: 'heavy', matchedRuleIds: [...heavy] };
 	return { level: 'normal', matchedRuleIds: [] };
+}
+
+/** The louder of two assessments (crisis over heavy over normal); the first wins a tie. Shared by start-meeting and submit-user-share. */
+export function louder(first: SafetyAssessment, second: SafetyAssessment): SafetyAssessment {
+	if (first.level === 'crisis' || second.level === 'normal') return first;
+	if (second.level === 'crisis' || first.level === 'normal') return second;
+	return first;
 }

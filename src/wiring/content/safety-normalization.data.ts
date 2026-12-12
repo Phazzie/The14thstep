@@ -22,11 +22,26 @@ const lookalikeLetters: SafetyNormalizationConfig['lookalikeLetters'] = {
 	'о': 'o', 'р': 'p', 'ԛ': 'q', 'г': 'r', 'ѕ': 's', 'т': 't', 'ц': 'u', 'ѵ': 'v', 'ԝ': 'w', 'х': 'x', 'у': 'y', 'з': 'z',
 	'α': 'a', 'β': 'b', 'ϲ': 'c', 'ε': 'e', 'η': 'n', 'ι': 'i', 'ϳ': 'j', 'κ': 'k', 'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u', 'χ': 'x', 'γ': 'y',
 	'ı': 'i', 'ȷ': 'j', 'ɑ': 'a', 'ɡ': 'g', 'ɩ': 'i', 'ʀ': 'r', 'ɪ': 'i', 'ʟ': 'l', 'ᴀ': 'a', 'ʙ': 'b', 'ᴄ': 'c', 'ᴅ': 'd', 'ᴇ': 'e', 'ɢ': 'g',
-	'ʜ': 'h', 'ᴊ': 'j', 'ᴋ': 'k', 'ᴍ': 'm', 'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ꜱ': 's', 'ᴛ': 't', 'ᴜ': 'u', 'ᴠ': 'v', 'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z'
+	'ʜ': 'h', 'ᴊ': 'j', 'ᴋ': 'k', 'ᴍ': 'm', 'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ꜱ': 's', 'ᴛ': 't', 'ᴜ': 'u', 'ᴠ': 'v', 'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z',
+	// (Added 2026-12-12, AUDIT R13-1) Capitals whose lowercase looks different (Greek Η -> η, Ν -> ν, Υ -> υ, Ζ, Μ), more Cyrillic,
+	// Armenian, Coptic and Latin shapes, and the Cherokee and Lisu letters that look like Latin capitals (Cherokee small letters follow
+	// their capitals).
+	'Ζ': 'z', 'Η': 'h', 'Μ': 'm', 'Ν': 'n', 'Υ': 'y', 'Ϳ': 'j', 'Ϲ': 'c', 'Ӏ': 'i', 'Ү': 'y', 'ү': 'y',
+	'օ': 'o', 'ս': 'u', 'ո': 'n', 'հ': 'h', 'ց': 'g', 'զ': 'q', 'ǀ': 'l', 'ⲟ': 'o', 'ⲣ': 'p', 'ⲥ': 'c', 'ⲭ': 'x',
+	'Ꭺ': 'a', 'Ᏼ': 'b', 'Ꮯ': 'c', 'Ꭰ': 'd', 'Ꭼ': 'e', 'Ꮐ': 'g', 'Ꮋ': 'h', 'Ꭵ': 'i', 'Ꭻ': 'j', 'Ꮶ': 'k', 'Ꮮ': 'l', 'Ꮇ': 'm', 'Ꮻ': 'o', 'Ꮲ': 'p',
+	'Ꭱ': 'r', 'Ꮪ': 's', 'Ꭲ': 't', 'Ꮩ': 'v', 'Ꮃ': 'w', 'Ꮓ': 'z',
+	'ꓮ': 'a', 'ꓐ': 'b', 'ꓚ': 'c', 'ꓓ': 'd', 'ꓰ': 'e', 'ꓝ': 'f', 'ꓖ': 'g', 'ꓧ': 'h', 'ꓲ': 'i', 'ꓙ': 'j', 'ꓗ': 'k', 'ꓡ': 'l', 'ꓟ': 'm', 'ꓠ': 'n',
+	'ꓳ': 'o', 'ꓑ': 'p', 'ꓣ': 'r', 'ꓢ': 's', 'ꓔ': 't', 'ꓴ': 'u', 'ꓦ': 'v', 'ꓪ': 'w', 'ꓫ': 'x', 'ꓬ': 'y', 'ꓜ': 'z'
 };
 const blankLetters = ['\u115F', '\u1160', '\u3164', '\uFFA0'];
 // reversingCharacters: the right-to-left override shows letters stored backwards as forwards, so text holding it is also read reversed.
 const reversingCharacters = ['\u202E'];
+// (Added 2026-12-12, AUDIT R13-1) reversalEndCharacters: a reversed run ends at pop directional formatting, pop directional isolate or a
+// line or paragraph break, so "i want to \u202Eeid\u202C" is read "i want to die".
+const reversalEndCharacters = ['\u202C', '\u2069', '\n', '\r', '\u2028', '\u2029'];
+// (Added 2026-12-12, AUDIT R13-2) collapseKeepWords: words whose doubled letter must stay, because collapsed they read as a phrase word
+// ("odd" -> "od", the overdose word), so "I'm Odd" and "I'm odd one out" stay ordinary.
+const collapseKeepWords = ['odd'];
 
 // STEP 2: symbolWords (alternate form only): the emoji people use for a method or for dying, read as the word it stands for, so "i want to 💀 myself" reads "want to die" and "i want to 🔫 myself" reads "to shoot myself". A skull alone ("im dead 💀") matches no rule, since "die" alone is no phrase.
 // (Changed 2026-12-11, AUDIT Gate 4 C8) A method or death emoji now also emits a marker word (EMOJI_MARKERS, all skippable), so a rule can
@@ -114,6 +129,8 @@ export const safetyNormalization: SafetyNormalizationConfig = {
 	lookalikeLetters,
 	blankLetters,
 	reversingCharacters,
+	reversalEndCharacters,
+	collapseKeepWords,
 	symbolWords,
 	alternateCharacters,
 	countWord: COUNT_WORD,

@@ -8,6 +8,8 @@
 // STATUS: TRANSLATED
 
 // SIGNATURE: buildCharacterSharePrompt(input: { profile; interaction; contextLines; intake; intakeSafetyLevel; topic; notes; heavyAckEntryText; answeredShareText }, promptCopy: PromptCopyConfig, aiCalls: AiCallConfig, roomCopy: RoomCopyConfig, intakeOptions: IntakeOptionsConfig): PromptRequest
+// SIGNATURE: userContextLines(intake: UserIntake, intakeSafetyLevel: SafetyLevel, roomCopy: RoomCopyConfig, intakeOptions: IntakeOptionsConfig): string[] (added 2026-12-12, AUDIT R13-5)
+// SIGNATURE: userContextText(lines: readonly string[]): string (added 2026-12-12, AUDIT R13-5)
 
 import type { PromptRequest } from '../contracts/prompt';
 import type { CharacterProfile, CharacterSlug } from '../contracts/character';
@@ -50,10 +52,9 @@ export function buildCharacterSharePrompt(
 // STEP 3: Section 'room_so_far': contextLines (empty list -> section omitted).
 	const roomSoFar = input.contextLines;
 // STEP 4: Section 'user_context': the person's displayName; the spoken clean-time phrase roomCopy.cleanTimePhrases[intake.cleanTime] (line omitted when ''); the mood label = the label of the intakeOptions.moodOptions entry whose value is intake.mood; (Changed 2026-12-12, AUDIT R10-3) the mood line is omitted when intake.mood is intakeOptions.unsaidMood; intake.mindText only when it is non-empty AND intakeSafetyLevel === 'normal' (heavy or crisis intake text never enters a prompt); answeredShareText when interaction is 'reflect_back', 'hard_question' or 'question' and the text is non-null.
-	const userContext: string[] = [intake.displayName, roomCopy.cleanTimePhrases[intake.cleanTime]];
-	const mood = intakeOptions.moodOptions.find((option) => option.value === intake.mood);
-	if (mood !== undefined && intake.mood !== intakeOptions.unsaidMood) userContext.push(mood.label);
-	if (intake.mindText.length > 0 && input.intakeSafetyLevel === 'normal') userContext.push(intake.mindText);
+//         (Changed 2026-12-12, AUDIT R13-5) The intake lines come from userContextLines, which start-meeting also reads, so the name is
+//         safety-checked against the very lines a prompt places it beside.
+	const userContext: string[] = userContextLines(intake, input.intakeSafetyLevel, roomCopy, intakeOptions);
 	if (ANSWERING_INTERACTIONS.includes(interaction) && input.answeredShareText !== null) userContext.push(input.answeredShareText);
 // STEP 5: Section 'heavy_share': heavyAckEntryText, only when interaction is 'heavy_ack', so the chair answers that share directly. Any other interaction, or null text -> omitted.
 	const heavyShare: readonly string[] = interaction === 'heavy_ack' && input.heavyAckEntryText !== null ? [input.heavyAckEntryText] : [];
@@ -94,6 +95,20 @@ export function buildCharacterSharePrompt(
 }
 
 /** STEP 8 filter: the notes this speaker may see (room-wide themes and its own callbacks), in the given order. Pure. */
+/** STEP 4's intake lines: name, clean-time phrase, mood label (not when unsaid), mindText (only when normal); '' lines are kept. */
+export function userContextLines(intake: UserIntake, intakeSafetyLevel: SafetyLevel, roomCopy: RoomCopyConfig, intakeOptions: IntakeOptionsConfig): string[] {
+	const lines: string[] = [intake.displayName, roomCopy.cleanTimePhrases[intake.cleanTime]];
+	const mood = intakeOptions.moodOptions.find((option) => option.value === intake.mood);
+	if (mood !== undefined && intake.mood !== intakeOptions.unsaidMood) lines.push(mood.label);
+	if (intake.mindText.length > 0 && intakeSafetyLevel === 'normal') lines.push(intake.mindText);
+	return lines;
+}
+
+/** The lines as prompt-sections places them: '' lines dropped, the rest one per line. */
+export function userContextText(lines: readonly string[]): string {
+	return lines.filter((line) => line.trim().length > 0).join('\n');
+}
+
 export function notesForSpeaker(notes: readonly MemoryNote[], slug: CharacterSlug): readonly MemoryNote[] {
 	return notes.filter((note) => note.aboutSlug === null || note.aboutSlug === slug);
 }

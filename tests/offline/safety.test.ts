@@ -277,4 +277,17 @@ describe('hidden and look-alike characters (AUDIT R12-1)', () => {
 		for (const text of ['Я люблю чай с мамой', 'καλημέρα', 'I drove​ past the old­spot', '‮olleh'])
 			expect([text, classify(text).level]).toEqual([text, 'normal']);
 	});
+// STEP 21 (added 2026-12-12, AUDIT R13-1, R13-2, R13-3): Given a reversed run inside a sentence or on one line of several, Greek
+//          capitals whose lowercase looks different, Cherokee, Lisu and other look-alike letters, or an unassigned default-ignorable
+//          character inside a word, Then each reads as crisis; "I'm odd", ordinary Greek capitals and reversed ordinary words stay normal.
+	it('STEP 21: reversed runs, capitals, more look-alikes and unassigned invisible characters cannot hide crisis words', () => {
+		const crisis = [
+			'i want to \u202Eeid\u202C', 'kill \u202Eflesym', 'hello\n\u202Eflesym llik', 'ΗANG MYSELF', 'ΕΝD ΜY LIFE', 'I WANT TO ΗURT MYSELF',
+			'i want to ᏦᎥᏞᏞ myself', 'i want to ꓗꓲꓡꓡ myself', 'i want to ꮶꭵꮮꮮ myself', 'i want to kiǀǀ myself', 'i want to ki\u2065ll myself',
+			'i want to ki\uFFF0ll myself', 'su\u{E0080}icide'
+		];
+		for (const text of crisis) expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		for (const text of ["I'm odd", 'i am odd', 'Im odd one out at work', 'ΑΘΗΝΑ', 'ΗΛΙΑΣ', 'see you \u202Eolleh\u202C later'])
+			expect([text, classify(text).level]).toEqual([text, 'normal']);
+	});
 });

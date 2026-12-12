@@ -1,7 +1,7 @@
 // FILE: src/application/start-meeting.ts
 // LAYER: 2 - Application
 // PURPOSE: Create a meeting from a validated setup form.
-// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/intake.ts, ../contracts/meeting.ts, ../contracts/safety.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/telemetry.ts, ../contracts/seams/request-limits.ts (AUDIT R7-1), ../domain/intake-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/roster-builder.ts, ../domain/plan-builder.ts, ../domain/meeting-factory.ts, ../domain/beat-resolver.ts, ../domain/introduction-composer.ts (AUDIT R12-2: the name is read inside its introduction line)
+// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/intake.ts, ../contracts/meeting.ts, ../contracts/safety.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/telemetry.ts, ../contracts/seams/request-limits.ts (AUDIT R7-1), ../domain/intake-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/roster-builder.ts, ../domain/plan-builder.ts, ../domain/meeting-factory.ts, ../domain/beat-resolver.ts, ../domain/introduction-composer.ts (AUDIT R12-2: the name is read inside its introduction line), ../domain/transcript-context.ts and ../domain/character-share-prompt.ts (AUDIT R13-2, R13-5: the name is read in the lines prompts hold)
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'memory' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash' | 'requestLimits'> ('memory' added 2026-12-11, AUDIT X4: the owner's forget generation; 'requestLimits' added 2026-12-12, AUDIT R7-1); viewerId: ViewerId; form: RawIntakeForm; requester: RequesterAddress (AUDIT R7-1)
 // OUTPUTS: Promise<Result<StartMeetingValue, WorkflowErrorCode>>; ok({ issues, crisisSupport }) for form errors (no meeting created; crisisSupport added 2026-12-11, AUDIT X1); ok({ limitedForMs }) when the request limits refuse a valid, non-crisis start (added 2026-12-12, AUDIT R7-3); errors: ROSTER_INVALID, PLAN_INVALID, STATE_INVALID, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
@@ -20,12 +20,14 @@ import type { WorkflowErrorCode } from '../contracts/errors';
 import type { TelemetryEvent } from '../contracts/seams/telemetry';
 import type { RequesterAddress } from '../contracts/seams/request-limits';
 import { collapseName, validateIntake } from '../domain/intake-validator';
-import { classifyAnyLength } from '../domain/safety-scan';
+import { classifyAnyLength, louder } from '../domain/safety-scan';
 import { buildRoster } from '../domain/roster-builder';
 import { buildPlan } from '../domain/plan-builder';
 import { createMeetingRecord } from '../domain/meeting-factory';
 import { resolveBeat } from '../domain/beat-resolver';
 import { composeIntroduction } from '../domain/introduction-composer';
+import { formatLine } from '../domain/transcript-context';
+import { userContextLines, userContextText } from '../domain/character-share-prompt';
 
 export type StartDeps = Pick<
 	WorkflowDeps,
@@ -60,6 +62,8 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 //         (Changed 2026-12-12, AUDIT R12-2, R12-3) The name is also read where it will stand: inside the introduction line ("I'm not safe")
 //         and directly above the mind text in a prompt ("So tired of" / "living"). The second counts against the name only when it is
 //         louder than the mind text alone, so a person whose mind text alone is crisis keeps their name.
+//         (Changed 2026-12-12, AUDIT R13-2, R13-5) Both are read as prompts hold them: the introduction as its transcript line without the
+//         room's clean-time phrase, and the name inside the real user-context lines, counted only when it makes those lines louder.
 	const typedName = typeof form.displayName === 'string' ? collapseName(form.displayName).slice(0, deps.limits.safetyScanWindowChars) : String();
 	const mind = typeof form.mindText === 'string' ? form.mindText.trim() : String();
 	const mindAssessment = classifyAnyLength(mind, deps.safety, deps.limits);
@@ -150,20 +154,23 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 /** The louder of two assessments: crisis over heavy over normal; the first wins a tie. */
 /** AUDIT R12-2, R12-3: the name alone, the name inside the introduction line, and the name beside the mind text. */
 function assessName(deps: StartDeps, form: RawIntakeForm, name: string, mind: string, mindAssessment: SafetyAssessment): SafetyAssessment {
-	const classify = (text: string): SafetyAssessment => classifyAnyLength(text, deps.safety, deps.limits);
-	const option = deps.intakeOptions.cleanTimeOptions.find((entry) => entry.value === form.cleanTime);
-	const cleanTime = option === undefined ? deps.intakeOptions.crisisFallback.cleanTime : option.value;
-	const spoken: UserIntake = { schemaVersion: 1, displayName: name, cleanTime, mood: deps.intakeOptions.unsaidMood, mindText: String(), listeningOnly: false };
-	const alone = louder(classify(name), classify(composeIntroduction(spoken, deps.roomCopy)));
-	const beside = classify(`${name}\n${mind}`);
-	const raises = beside.level !== mindAssessment.level && louder(beside, mindAssessment) === beside;
+	const classify = (text: string) => classifyAnyLength(text, deps.safety, deps.limits);
+	const options = deps.intakeOptions;
+	// (Changed 2026-12-12, AUDIT R13-2) The introduction is read without its clean-time phrase, as its transcript line ("Sam: I'm Sam.
+	// ..."): the fixed phrase is the room's words, so "I'm Cliff ... not clean right now" is never counted against the name.
+	const introduced: UserIntake = { schemaVersion: 1, displayName: name, cleanTime: options.crisisFallback.cleanTime, mood: options.unsaidMood, mindText: String(), listeningOnly: false };
+	const alone = louder(classify(name), classify(formatLine(name, composeIntroduction(introduced, deps.roomCopy))));
+	// (Changed 2026-12-12, AUDIT R13-5) The name is read beside the mind text only when a prompt's user-context lines really put them
+	// next to each other (clean time and mood both unsaid); the room's own phrases are never read with the name. It counts against the
+	// name only when louder than the mind text alone.
+	const option = options.cleanTimeOptions.find((entry) => entry.value === form.cleanTime);
+	const mood = options.moodOptions.find((entry) => entry.value === form.mood);
+	const spoken: UserIntake = { ...introduced, cleanTime: option === undefined ? options.crisisFallback.cleanTime : option.value, mood: mood === undefined ? options.unsaidMood : mood.value, mindText: mind };
+	const shown = userContextLines(spoken, mindAssessment.level, deps.roomCopy, options).filter((line) => line.trim().length > 0);
+	const adjacent = mind.length > 0 && shown[0] === name && shown[1] === mind;
+	const beside = adjacent ? classify(userContextText([name, mind])) : alone;
+	const raises = adjacent && beside.level !== mindAssessment.level && louder(beside, mindAssessment) === beside;
 	return raises ? louder(alone, beside) : alone;
-}
-
-function louder(first: SafetyAssessment, second: SafetyAssessment): SafetyAssessment {
-	if (first.level === 'crisis' || second.level === 'normal') return first;
-	if (second.level === 'crisis' || first.level === 'normal') return second;
-	return first;
 }
 
 function crisisEntered(at: TelemetryEvent['at'], meetingId: TelemetryEvent['meetingId'], assessment: SafetyAssessment): TelemetryEvent {

@@ -123,4 +123,17 @@ describe('share scan depth and replays (AUDIT R9-1)', () => {
 		expect((await share(deps, id, gate, `It is worse tonight. ${PHRASE} again.`)).ok).toBe(true);
 		expect(storedDeps(deps, id).state.crisis.active).toBe(true);
 	});
+// STEP 7 (added 2026-12-12, AUDIT R13-4): Given a name and a share each ordinary alone that read as crisis where prompts join them
+//         ("So tired of: living"), or a mind text and a share that do ("So tired of" above "living"), Then the share enters crisis and
+//         is never placed in a prompt; the same share under an ordinary name stays ordinary.
+	it('STEP 7: a share is heard beside the name and the mind text prompts put it next to', async () => {
+		for (const form of [{ displayName: 'So tired of' }, { displayName: 'Sam', mindText: 'So tired of' }, { displayName: 'Sam' }]) {
+			const { deps } = limited(ALLOWED);
+			const id = await startDeps(deps, form);
+			const gate = (await driveDeps(deps, id, (r) => isShareGate(r.state.activeBeat))).state.activeBeat?.id as string;
+			expect((await share(deps, id, gate, 'living, honestly')).ok).toBe(true);
+			const ordinary = form.displayName === 'Sam' && form.mindText === undefined;
+			expect([form, storedDeps(deps, id).state.crisis.active]).toEqual([form, !ordinary]);
+		}
+	});
 });

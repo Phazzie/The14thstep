@@ -16,11 +16,30 @@ import { phraseForms, textForms } from './safety-normalizer';
 export function classifySafety(text: string, safety: SafetyConfig): SafetyAssessment {
 	// (Added 2026-12-12, AUDIT R12-1) A right-to-left override shows letters stored backwards as forwards, so such text is also read
 	// reversed and the louder answer wins.
-	if (!safety.normalization.reversingCharacters.some((ch) => text.includes(ch))) return classifyOnce(text, safety);
+	// (Changed 2026-12-12, AUDIT R13-1) The text is read in display order: each run from a reversing character to the next
+	// normalization.reversalEndCharacters character (or the end) is read backwards in place, so a reversed word inside a sentence
+	// ("i want to \u202Eeid\u202C") and each line of a multi-line message read as they show.
+	const norm = safety.normalization;
+	if (!norm.reversingCharacters.some((ch) => text.includes(ch))) return classifyOnce(text, safety);
 	const forward = classifyOnce(text, safety);
 	if (forward.level === 'crisis') return forward;
-	const backward = classifyOnce([...text].reverse().join(String()), safety);
-	return backward.level === 'crisis' || (backward.level === 'heavy' && forward.level === 'normal') ? backward : forward;
+	const shown = classifyOnce(displayOrder(text, norm), safety);
+	return shown.level === 'crisis' || (shown.level === 'heavy' && forward.level === 'normal') ? shown : forward;
+}
+
+/** (AUDIT R13-1) The text as it shows: every reversed run read backwards in place; the run's end character stays where it was. */
+function displayOrder(text: string, norm: SafetyNormalizationConfig): string {
+	let out = String();
+	let run: string[] | null = null;
+	for (const ch of text) {
+		if (run !== null && norm.reversalEndCharacters.includes(ch)) {
+			out += run.reverse().join(String()) + ch;
+			run = null;
+		} else if (run === null && norm.reversingCharacters.includes(ch)) run = [];
+		else if (run === null) out += ch;
+		else run.push(ch);
+	}
+	return run === null ? out : out + run.reverse().join(String());
 }
 
 function classifyOnce(text: string, safety: SafetyConfig): SafetyAssessment {
