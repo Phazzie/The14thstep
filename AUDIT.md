@@ -662,3 +662,30 @@ characters the classifier reads it takes at most about 120 ms.
 | R26-11 | overdosed_now | Critical | "i just overdosed" alone read heavy. | Fixed: new rule i_just_od, excused only by a joke built around it. |
 | R26-12 | FAMILY_PEOPLE | Major | "my mama just od'd", "my bm", "babe", "granny", "my ex" were missing. | Fixed: added, with "year old", "best friend", "baby mama", "baby daddy". |
 | R26-13 | safety-normalizer | Minor | Misspellings ("sistr", "brothr", "0d'd", "o.d."), "my boo" and "my 15yo" are missed. | Accepted: needs a normalizer change, which the 2-strike rule holds; an AI check would read these. |
+
+## Whole-app hostile review, round 26's fixes, round 27 (2026-12-12)
+
+A fresh reviewer attacked the round 26 commit with 315 hard lines and compared each with 33683f4: 122 read wrong before the fixes, 37 after
+(34 false alarms, 3 crisis misses: "my daddy"-style spellings and "my boo" left to R26-13). Gate (5,028 lines): 491 wrong now against 1,103
+at 3cd775d; one new false alarm ("give him narcan" in a past story). Past overdoses told beside a distance still read crisis (accepted in
+R26-1). A 20,000-character message takes up to about 350 ms; within the 2,000 characters read, at most about 105 ms.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R27-1 | family_od_urgent "rn" excuses (R26-7) | Critical (regression) | "rn" is read as "right now", so "er rn", "icu rn", "rn at" excused "my brother might have od'd were at the er rn". | Fixed: only "an rn", "a rn", "rn nurse", "an er rn" and "an rn at" (a nurse). |
+| R27-2 | i_od_minutes (R26) | Critical (regression) | "back in" a year or "years ago" nearby excused "i overdosed 15 minutes ago my last relapse was back in 2019". | Fixed: only a past built around the overdose ("i overdosed back in 2016"). |
+| R27-3 | WHEN_I_WAS_NEAR (R26-8) | Critical (regression) | "when i was a kid" near a live overdose excused it: "my son od'd in the bathroom and when i was a kid i found my dad like this too". | Fixed: a kid or a baby never excuses by nearness; "od on" a drug "when i was a kid" built around the overdose does. |
+| R27-4 | family_od_signs "doing it again" (R26-3) | Major (regression) | "my husband is doing it again drinking in the garage" read crisis: one hit filled two groups. | Fixed: "doing it again" is a sign only. |
+| R27-5 | family_od_signs | Major (regression) | "his od story again tonight at the speaker meeting" read crisis. | Fixed: "od story", "his od", "her od", "about my od" built around. |
+| R27-6 | family_od_signs (R26-3) | Major (regression) | Past stories say "calling 911", "the ambulance": "my dad od'd in 2015 and i was the one calling 911". | Fixed: split into family_od_again (again tonight, overdosed again: no past excuse) and family_od_signs (a year or a death built around the overdose excuses it). |
+| R27-7 | family_od_now (R26-9) | Major (regression) | The R26-9 edit put "think about him every day" inside a comment. | Fixed: restored. |
+| R27-8 | FAMILY_PEOPLE "year old" (R26-12) | Major (regression) | "a 17 year old od'd at the high school last week" read crisis. | Fixed: "my" or "our" and an age. |
+| R27-9 | family_od_urgent (R26-4) | Major (regression) | "my son od'd last month and right now hes in detox" read crisis. | Fixed: a recent past built around the overdose excuses urgent words again; a repeat overdose is family_od_again's. |
+| R27-10 | family_od_minutes (R26-1) | Major | "my brother overdosed 3 years ago and i was an hour away" read crisis. | Fixed: "overdosed N years ago" and "overdosed when i was" a stage built around the overdose. Other past stories beside a distance stay crisis (accepted, R26-1). |
+| R27-11 | OD_JOKES | Minor | "i just overdosed on cuteness", "on carbs", "on hallmark movies" read crisis. | Fixed: added. |
+| R27-12 | family_od_signs | Minor | Job talk: "od patients", "responding to ods". | Fixed: built around. "the ambulance is out on 5 ods a night" still reads crisis (accepted). |
+| R27-13 | JUMP_IDIOMS times (R26-10) | Major | "jump on the 7:00 call", "the 8:10 train" read crisis. | Fixed: every minute. "7:00pm" and 24-hour times still read crisis (accepted). |
+| R27-14 | FAMILY_PEOPLE | Major | momma, daddy, bae, my cuz, kiddo, my youngest, my child, hubs, roomie, my twin, homegirl, my friend, my boo were missing. | Fixed: added. |
+| R27-15 | i_just_od, i_od_away | Major | "ive just overdosed", "i might have just overdosed", "i overdosed again tonight" read heavy; "been clean since back in 2020" excused a distance. | Fixed: added; a year excuses a distance only right after the place ("the er back in 2016"). |
+| R27-16 | family_od_signs window | Minor | 13 words between person and sign were too far. | Fixed: window 14. |
+| R27-17 | PAST_OD_UNLESS "and passed" | Critical | "my brother overdosed and passed out, nobody is answering at 911" read heavy. | Fixed: only "and passed away" and "and died". |
