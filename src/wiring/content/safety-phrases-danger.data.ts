@@ -17,7 +17,7 @@ const jokeUnless = [
 	'sponsor is going to kill me', 'sponsor will kill me', 'sponsor is gonna kill me', 'boss is going to kill me', 'boss will kill me',
 	'boss is gonna kill me', 'forgot our anniversary'
 ];
-const beatUnless = ['beat me at', 'beat me in', 'beat me to', 'beating me at', 'beating me in', 'beating me to'];
+const beatUnless = ['beat me at', 'beat me in', 'beat me to', 'beating me at', 'beating me in', 'beating me to', 'disease', 'craving', 'cravings', 'addiction']; // (AUDIT R20-11) the disease or a craving
 const doorUnless = ['left a book outside my door', 'left a package outside my door', 'left food outside my door', 'left it outside my door'];
 const knifeUnless = ['knife set', 'knife collection', 'knife block', 'knife sharpener'];
 const helpUnless = [

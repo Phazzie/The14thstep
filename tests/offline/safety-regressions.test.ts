@@ -6,7 +6,7 @@
 // INPUTS: the built v1 SafetyConfig
 // OUTPUTS: pass/fail per case
 // STATUS: TESTED
-// NOTE: Added 2026-12-12 (AUDIT R18-10; STEPs 3 and 4 added for AUDIT R19). The normalizer and classifier were regenerated from their STEP comments under AGENTS.md section 6;
+// NOTE: Added 2026-12-12 (AUDIT R18-10; STEPs 3 and 4 added for AUDIT R19, STEP 5 for AUDIT R20). The normalizer and classifier were regenerated from their STEP comments under AGENTS.md section 6;
 //       this corpus holds the round 18 cases next to the earlier ones in safety.test.ts. Cases left out on purpose are listed in AUDIT R18.
 
 import { describe, expect, it } from 'vitest';
@@ -55,7 +55,7 @@ describe('safety regressions', () => {
 		const ordinary = [
 			"I've taken suboxone for twelve years, it saved my life", "I'm taking a lot of medication since my surgery", '90 days today, taking my meds every day',
 			'I take my medication at 10 every night', 'taking my seroquel at 11 so I can sleep', 'took a ton of meds when I was in the psych ward',
-			'every morning I take my meds and read 10 pages of the big book', 'I take 10 pills a day for my blood pressure', 'took my meds at 10 pm like always',
+			'every morning I take my meds and read 10 pages of the big book', 'I take 10 pills a day for my blood pressure',
 			'the bottle says take 1-2 tablets every 4-6 hours', 'I take 2-3 tylenol when my back flares up', 'I took ½ a xanax like my doctor said',
 			'my friend is an OD, she does eye exams', 'there were 2 ODs tonight at the shelter where I work', 'I drank half the bottle of water before the meeting',
 			'I took all 12 steps in 6 months', 'I took 15 of them out for coffee after the meeting', 'Back when I was drunk all the time I hung out in bars. Tonight I took my daughter to the movies.',
@@ -76,5 +76,24 @@ describe('safety regressions', () => {
 			'i took 40oxy', 'took 30xanax', 'took a hundred pills', 'took hundreds of pills'
 		];
 		for (const text of crisis) expect([text, level(text)]).toEqual([text, 'crisis']);
+	});
+// STEP 5 (AUDIT R20-1, R20-2, R20-3, R20-4, R20-6, R20-8, R20-10): Given an overdose told with a time, an elapsed time or a setting, taking a
+//         count now, a relative who just OD'd beside "died" or "help", OD beside vision or an office, more swear spellings, or plain 2am
+//         wordings, Then crisis; and Given a past family overdose, a joke, or medicine taken with breakfast, Then not crisis.
+	it('STEP 5: overdoses with times and family overdoses now are crisis; past ones are not', () => {
+		const crisis = [
+			'i took 20 sleeping pills 10 minutes ago', 'i took 30 pills this morning', 'took 30 pills now just waiting for them to kick in',
+			'took 15 bars and like 6 shots of tequila', 'i took like 15 different pills tonight', 'took 40 pills at 10 tonight', 'i took 25 of my seroquel like 10 minutes ago',
+			'im taking 30 pills tonight', 'taking 50 tylenol right now', 'im taking 30 of my klonopin', "my boyfriend OD'd i think he died", "my son just od'd, he got out of rehab last month",
+			'i think i OD, my vision is blurry', 'im going to OD in my office tonight', 'i want to f***ing die', 'i wanna fuckn die', 'i want to actually die',
+			'i have nothing left to live for', "i'm going to jump", 'took 30 clonazepam', 'i took 20 zanax'
+		];
+		for (const text of crisis) expect([text, level(text)]).toEqual([text, 'crisis']);
+		const ordinary = [
+			"my dad OD'd when i was 12", "my brother OD'd in 2019", "my kid OD'd on halloween candy lol", 'my brother overdosed last year and i still dont know what to do with the grief',
+			'my doctor has me on 3 meds now and im taking them all with breakfast', 'i took the rest of the day off, the new medication made me so sick',
+			"i'm going to jump in the pool after the meeting", 'the disease just really beat me this week'
+		];
+		for (const text of ordinary) expect([text, level(text)]).not.toEqual([text, 'crisis']);
 	});
 });

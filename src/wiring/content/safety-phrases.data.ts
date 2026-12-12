@@ -94,11 +94,16 @@ const doneUnless = [
 ];
 const noticeUnless = [
 	'would notice if i drank', 'would notice if i drink', 'would notice if i used', 'would notice if i use', 'would notice if i was drunk',
-	'would notice if i was high'
+	'would notice if i was high', 'notice if i left', 'notice if i leave', 'left the meeting', 'leave the meeting' // (AUDIT R20-9)
 ];
 const diedUnless = ['if i died out there', 'if i died in that', 'if i died back then', 'if i died that night'];
 const hopeless = [
 	...phraseRules('crisis', ['cant do this anymore', 'cant do it anymore', 'cant do this no more', 'cant do it no more'], doThisUnless), // (AUDIT R19-7) no more
+	// (Added 2026-12-12, AUDIT R20-10) Plain 2am wordings.
+	...phraseRules('crisis', ['nothing left to live for', 'end the pain forever', 'end my pain forever', 'planning how to do it', 'planning how to end it']),
+	...phraseRules('crisis', ['going to jump', 'about to jump'], ['going to jump in', 'going to jump on', 'going to jump at', 'going to jump into', 'going to jump start',
+		'going to jump rope', 'going to jump ahead', 'going to jump through', 'going to jump back', 'going to jump up', 'going to jump for', 'going to jump ship',
+		'about to jump in', 'about to jump on', 'about to jump into', 'going to jump to', 'about to jump to', 'going to jump right in']),
 	...phraseRules('crisis', ['thinking of ending things', 'thinking about ending things', 'thinking of ending it all', 'thinking about ending it all'], ['ending things with', 'with him', 'with her', 'with them', 'relationship']), // (AUDIT R19-7)
 	...phraseRules('crisis', ['cant take it anymore', 'cant take this anymore', 'cant take it no more', 'cant take this no more'], takeItUnless),
 	...phraseRules('crisis', ['want it to be over'], overUnless),

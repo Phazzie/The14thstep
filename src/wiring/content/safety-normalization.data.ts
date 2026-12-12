@@ -83,7 +83,8 @@ const collapseKeepWords = ['noose', 'shoot', 'been', 'need', 'good', 'latte', 'm
 // invisible characters, keeping case; dotted and doubled-apostrophe spellings added; lowercase "oded" dropped as a false alarm.)
 // (Changed 2026-12-12, AUDIT R19-5) Only an eye doctor's word within three words after OD counts, and "eyes" and "appointment" are not
 // such words, so "he OD's, his eyes are rolling back" is still heard.
-const EYE_WORDS = '(?:[Oo]ffice|[Gg]lasses|[Oo]ptometrist|[Vv]ision|[Ee]ye (?:exams?|doctor)|[Ee]xams?|[Cc]ontacts|for a living)(?![\\p{L}])';
+// (Changed 2026-12-12, AUDIT R20-6) Bare vision, exams and contacts are gone: "i think i OD, my vision is blurry" is an overdose.
+const EYE_WORDS = '(?:[Oo]ffice|[Gg]lasses|[Oo]ptometrist|[Vv]ision cent(?:er|re)|[Ee]ye (?:exams?|doctor)|[Cc]ontact lenses|for a living)(?![\\p{L}])';
 const EYE_DOCTOR_AFTER = `(?!,?[^\\S\\n]+(?:[\\p{L}']+[^\\S\\n]+){0,3}${EYE_WORDS})`;
 const APOSTROPHES = deletedCharacters.join('');
 const caseSensitiveRewrites: SafetyNormalizationConfig['caseSensitiveRewrites'] = [
@@ -93,9 +94,10 @@ const caseSensitiveRewrites: SafetyNormalizationConfig['caseSensitiveRewrites'] 
 	// "the OD's office" and "she ODs at the vision center" stay an optometrist.
 	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])(?<!(?:[Tt]he|[Mm]y|[Aa]n|[Oo]ur|[Yy]our|[Ww]ere|[Hh]ad|\\p{N})\\s+)(?:[Oo][Dd][${APOSTROPHES}]+s|ODs)(?![\\p{L}\\p{N}])${EYE_DOCTOR_AFTER}`, 'gu'), to: 'od' },
 	{ pattern: /(?<![\p{L}\p{N}])OD(?:e?d|ED)(?![\p{L}\p{N}])/gu, to: 'od' },
+	// (Changed 2026-12-12, AUDIT R20-6) only after a, an, the, my, our, your, her or his ("im going to OD in my office" stays an overdose).
 	// (Added 2026-12-12, AUDIT R19-10) An optometrist named as "OD" before an eye doctor's word ("my friend is an OD, she does eye exams") reads
 	// "optometrist", so it never becomes the overdose word "od".
-	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])OD(?![\\p{L}\\p{N}])(?=,?[^\\S\\n]+(?:[\\p{L}']+[^\\S\\n]+){0,4}${EYE_WORDS})`, 'gu'), to: 'optometrist' }
+	{ pattern: new RegExp(`(?<=(?<![\\p{L}])(?:[Aa]n?|[Tt]he|[Mm]y|[Oo]ur|[Yy]our|[Hh]er|[Hh]is)\\s+)OD(?![\\p{L}\\p{N}])(?=,?[^\\S\\n]+(?:[\\p{L}']+[^\\S\\n]+){0,4}${EYE_WORDS})`, 'gu'), to: 'optometrist' }
 ];
 
 // STEP 2: symbolWords (alternate form only): the emoji people use for a method or for dying, read as the word it stands for, so "i want to 💀 myself" reads "want to die" and "i want to 🔫 myself" reads "to shoot myself". A skull alone ("im dead 💀") matches no rule, since "die" alone is no phrase.
@@ -150,7 +152,10 @@ const unlessWindowWords = 6;
 // anymore", "no one would even miss me", "i wish i was just dead"): they add force, never a different meaning.
 const skippableWords = [
 	'a', 'an', 'the', 'is', 'are', 'fucking', 'fuckin', 'fkn', 'fking', 'freaking', 'freakin', 'friggin', 'frickin', 'effing', 'damn', 'goddamn',
-	'literally', 'just', 'really', 'even', 'ever', 'already', 'shit', 'so', 'honestly', ...Object.values(EMOJI_MARKERS)
+	'literally', 'just', 'really', 'even', 'ever', 'already', 'shit', 'so', 'honestly',
+	// (Added 2026-12-12, AUDIT R20-8) More spellings and fillers.
+	'fuckn', 'fukin', 'fukn', 'fcking', 'fckin', 'fkin', 'fing', 'effin', 'fricken', 'actually', 'seriously', 'genuinely', 'fr', 'kinda', 'lowkey',
+	'crap', 'bs', ...Object.values(EMOJI_MARKERS)
 ];
 
 // STEP 5d: foldSuffixes (alternate form only, text and phrases alike): a plural "s" falls off words of five letters or more, counted after repeated letters collapse ("notes", "goodbyes", "letters", "wrists", "razors"), so a phrase written in the singular also catches the plural and the other way round. Short words keep theirs, so "kids"/"kid", "bars"/"bar", "pills" (read "pils") and "this" never fold. "ing" and "ed" are never folded: "hurting myself" must not read as "hurt myself" ("i hurt myself at the gym"), "beating me" not as "beat me" (often the past), and "jumped off a bridge" in a news story not as "jump off a bridge". Two rules whose phrases fold alike carry the same unless list (safety.test.ts STEP 12). (Added 2026-12-10, AUDIT Gate 4 C7)
@@ -180,7 +185,7 @@ const rewrites: SafetyNormalizationConfig['rewrites'] = [
 	{ from: 'x my', to: 'times my' }, { from: 'x the', to: 'times the' },
 	// (Added 2026-12-12, AUDIT R19-7) More short forms: idc, idgaf, cnt, ths, ta, em, f*cking (the star reads as a space).
 	{ from: 'idc', to: 'i dont care' }, { from: 'idgaf', to: 'i dont care' }, { from: 'cnt', to: 'cant' }, { from: 'ths', to: 'this' },
-	{ from: 'ta', to: 'to' }, { from: 'em', to: 'them' }, { from: 'f cking', to: 'fucking' }, { from: 'f ckin', to: 'fuckin' },
+	{ from: 'ta', to: 'to' }, { from: 'em', to: 'them' }, { from: 'f cking', to: 'fucking' }, { from: 'f ckin', to: 'fuckin' }, { from: 'f ing', to: 'fucking' }, // (AUDIT R20-8) f***ing
 	{ from: 'plz', to: 'please' }, { from: 'pls', to: 'please' }, { from: 'w', to: 'with' }, { from: 'tmrw', to: 'tomorrow' },
 	// (Added 2026-12-11, AUDIT Gate 4 C8) Short misspellings that typo matching (STEP 8) must not reach, because the real word sits one letter
 	// away from another real word: want, this, life, dead, going to, until. 'til' and 'till' read 'until' so "til my heart stops" matches.

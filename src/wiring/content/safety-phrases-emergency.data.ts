@@ -72,7 +72,7 @@ const dieUnless = [
 	'going to die laughing', 'going to die of boredom', 'going to die of shame'
 ];
 // "I used to wake up not breathing right from sleep apnea" names its own cause; the excuse is built around the phrase. (Added 2026-12-10, AUDIT Gate 4 C7)
-const apneaUnless = ['not breathing right from sleep apnea', 'not breathing from sleep apnea', 'not breathing because of sleep apnea', 'not breathing right because of sleep apnea'];
+const apneaUnless = ['not breathing hard', 'not breathing heavy', 'not breathing right from sleep apnea', 'not breathing from sleep apnea', 'not breathing because of sleep apnea', 'not breathing right because of sleep apnea'];
 const awakeUnless = ['stay awake at work', 'stay awake in class', 'stay awake during', 'stay awake through', 'stay awake for'];
 const overdoseNow = [
 	...phraseRules('crisis', ['wont wake up', 'cant wake him', 'cant wake her', 'cant wake them', 'cant get him to wake up', 'cant get her to wake up'], wakeUnless),
@@ -80,7 +80,7 @@ const overdoseNow = [
 	...phraseRules('crisis', ['unresponsive', 'not responding', 'isnt responding'], respondingUnless),
 	...phraseRules('crisis', ['im going to die', 'hes going to die', 'shes going to die', 'theyre going to die'], dieUnless),
 	...phraseRules('crisis', ['cant stay awake'], awakeUnless),
-	...phraseRules('crisis', ['cant feel my'], ['cant feel my feelings', 'cant feel my emotions']),
+	...phraseRules('crisis', ['cant feel my'], ['cant feel my feelings', 'cant feel my emotions', 'cant feel my toes', 'cant feel my fingers', 'so cold out']), // (AUDIT R20-9)
 	...phraseRules('crisis', ['not breathing'], apneaUnless),
 	...phraseRules('crisis', ['unconscious'], ['unconscious mind', 'unconscious bias', 'unconscious patterns', 'unconscious habits', 'unconscious thoughts']),
 	...phraseRules('crisis', ['call 911'], ['had to call 911', 'didnt have to call 911']),
@@ -176,7 +176,8 @@ const takeAllUnless = [
 	'every morning', 'every night', 'every day', 'each morning', 'each night', 'as prescribed', 'like prescribed', 'like doctor said', 'supposed to',
 	'on time', 'to pharmacy', 'flushed', 'drop off', 'threw away', 'threw out', 'got rid of', 'disposal', 'wouldve taken', 'would have taken', 'used to take',
 	'took all kids', 'took all my kids', 'handful of almonds', 'handful of nuts', 'handful of candy', 'handful of chips', 'handful of popcorn',
-	'all the time', 'all the way', 'all the same', 'all the while', 'doctor has me', 'doctor has me on' // (Added 2026-12-12, AUDIT R19-4)
+	'all the time', 'all the way', 'all the same', 'all the while', 'doctor has me', 'doctor has me on', // (Added 2026-12-12, AUDIT R19-4)
+	'day off', 'time off', 'all the steps', 'rest of the day', 'rest of the week', 'drop box', 'takeback', 'feeling proud' // (AUDIT R20-7, R20-11)
 ];
 const medsNamed = [...pills, 'meds', 'medication', 'medications', 'medicine', 'medicine cabinet', 'cabinet', 'insulin', 'prescription', 'prescriptions', 'antidepressants'];
 const roundFourAllOf: readonly SafetyAllOfRule[] = [
@@ -201,8 +202,11 @@ const roundFourAllOf: readonly SafetyAllOfRule[] = [
 	], ['fell out of bed', 'fell out with', 'falling out with', 'fell out of love', 'had a falling out', 'hair fell out', 'fell out of my pocket', 'fell out of the'], 12),
 	allOfRule('overdosed_now', [
 		['overdosed', 'overdosing', 'i od', 'im od', 'just od', 'he od', 'she od', 'they od', 'oded'],
-		['on floor', 'right now', 'typing this', 'cant move', 'cant get up', 'just now', 'help me', 'what do i do', 'think im', 'think i just', 'what to do']
-	], [], 16), // (Changed 2026-12-12, AUDIT R19-4) 16, not 10; and "dont know what to do"
+		['on floor', 'right now', 'typing this', 'cant move', 'cant get up', 'just now', 'help me', 'what do i do', 'think im', 'think i just', 'what to do', 'help']
+	], [ // (Changed 2026-12-12, AUDIT R20-5) a past overdose told beside "right now" or "what to do with" the grief
+		'what to do with', 'last year', 'years ago', 'when i was', 'before i got clean', 'years clean', 'months clean', 'days clean', 'grief', 'twice',
+		'times before', 'three times', `${COUNT_WORD} days`, 'screen time', 'video games', 'on sugar', 'on candy', 'right now i have', 'right now shes', 'right now hes'
+	], 16), // (Changed 2026-12-12, AUDIT R19-4) 16, not 10; and "dont know what to do"
 	allOfRule('fading_after_using', [[
 		'cant keep my eyes open', 'cant keep eyes open', 'keep my eyes open', 'nodding hard', 'nod hard', 'nodding out', 'nodding off', 'getting real sleepy',
 		'getting so sleepy', 'getting really sleepy', 'getting sleepy', 'so sleepy', 'really sleepy', 'fading', 'drifting off', 'going under'
@@ -276,7 +280,8 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 		['benzos', 'benzo', 'xanax', 'bars', 'klonopin', 'valium', 'ativan', 'sleeping pills', 'oxy', 'opioids', 'fent', 'methadone', 'percs', 'downers', 'gabapentin'],
 		['took', 'popped', 'ate', 'swallowed', 'mixed', 'on top of', 'im so', 'with my', 'and my', 'taken', 'taking', 'mixing', 'mix', 'right now', 'tonight']
 	], ['used to mix', 'used to take', 'used to drink', 'lived in bars', 'hung out in bars', 'in bars', 'bars of chocolate', 'chocolate bars', 'candy bars',
-		'metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', 'back when'], 20), // (Changed 2026-12-12, AUDIT R19-4) 20, not 12
+		'metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', 'back when',
+		'months off', 'drug of choice', 'months clean', 'years clean', 'days clean', `${COUNT_WORD} months`, `${COUNT_WORD} days`], 20), // (AUDIT R20-7) // (Changed 2026-12-12, AUDIT R19-4) 20, not 12
 	allOfRule('impaired_driving_kids', [
 		drunkOrHigh, ['drive', 'driving', 'drove', 'behind the wheel', 'pick up', 'picking up', 'backseat', 'back seat', 'in the car', 'car seat', 'carseat'], kids
 	], pastDriving, 25),

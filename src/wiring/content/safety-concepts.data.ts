@@ -150,13 +150,11 @@ export const STOPPED_DRINKING = [
 
 // STEP 7: Counts and quantities that read as an overdose beside a medicine.
 export const COUNTS = [COUNT_WORD, 'ten', 'twelve', 'fifteen', 'twenty', 'thirty', 'forty', 'fifty', 'dozen', 'hundred', 'hundreds of', 'half the bottle', 'half a bottle', 'a whole sheet'];
-// (Added 2026-12-12, AUDIT R19-2) Excused beside a count and a medicine: medicine taken as prescribed or on a schedule, for years or in the
-// past, and a count that is a time or a length of time ("at 10", "for 12 years", "30 days today"). Shared by concept_took_count and the
-// pill-count rules in safety-phrases-pills.data.ts.
+// (Added 2026-12-12, AUDIT R19-2; narrowed AUDIT R20-1) Excused beside a count and a medicine: only words that say the medicine is a
+// prescribed daily dose or a long-term prescription. Times, elapsed times and settings ("this morning", "20 minutes ago", "at 11", "since
+// my surgery", "kick in") are NOT here: they describe overdoses just as often, and an unless phrase excuses every hit within its window.
+// Shared by concept_took_count and the pill-count rules in safety-phrases-pills.data.ts.
 export const EVERYDAY_COUNT_UNLESS = [
-	'as prescribed', 'like prescribed', 'doctor said', 'doctor has me', 'doctor told me', 'every morning', 'every night', 'every day', 'a day',
-	'with dinner', 'with food', 'for my back', 'for my headache', 'vitamins', 'years', 'since my surgery', 'when i was', 'back in the day',
-	'psych ward', 'in rehab', `at ${COUNT_WORD}`, `${COUNT_WORD} days`, `${COUNT_WORD} weeks`, `${COUNT_WORD} minutes`, `${COUNT_WORD} hours`,
-	`${COUNT_WORD} pm`, `${COUNT_WORD} am`, 'days today', 'days straight', 'different', 'shots of', 'pages', 'this morning',
-	'morning and night', 'to kick in', 'first dose', 'off of', 'took me off'
+	'as prescribed', 'like prescribed', 'times a day', 'per day', 'pills a day', 'meds a day', 'a day for my', 'psych ward', 'back in the day',
+	'for twelve years', 'for ten years', 'for twenty years', `for ${COUNT_WORD} years`
 ];
