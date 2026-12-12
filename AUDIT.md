@@ -312,3 +312,17 @@ or blank answers all reached support; the beat-id check; strangers get only 404s
 
 The round 9 flood result (one crisis intake delayed up to 1.4 s at 120 over-long shares a second from one open gate) returns to the
 round 8 position: raw volume is bounded by the edge limit the owner chooses (R8-2), never by reading fewer words.
+
+## Whole-app hostile review, round 11, on the running build (2026-12-12)
+
+A fresh reviewer attacked commit bfad34b (the round 10 fixes). What held: every share path that stores an outcome also records its
+gate in the same commit, so the replay skip never hides a live gate; a crisis share racing a pass, a plain share or help at 0 to 40 ms
+always reached support; shares never ask the limiter and are read in up to 10 windows; the "I'd rather not say" mood reached none of
+26 prompts; no crisis words in prompts or logs; CSRF, the dev harness and the identity cookie held.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R11-1 | start-meeting STEP 2, intake-validator | Major | The name was classified on its first 2000 raw characters, but stored after every whitespace run collapsed to one space, so "I" + 2100 spaces + crisis words was stored as the name, started no support and reached 14 prompts and the scripted help line. | Fixed: intake-validator exports collapseName, and start-meeting classifies the collapsed name before cutting the window, so the classified text and the stored name are the same words. oversized-safety STEP 10 checks the padded name. |
+| R11-2 | submit-user-share settleLostShare | Minor | After Resume, a stale second tab's different crisis disclosure at an already answered gate was replayed because the stored answer was crisis-flagged; no support started. | Fixed: only the same words count as a repeat; different crisis words enter crisis again. share-scan STEP 6. |
+| R11-3 | release order | Note | Rows storing the new mood fail to decode in the round 9 build, so rolling back after deploy would answer 503 for those meetings (mostly crisis intakes). | Accepted: this release is roll-forward only; listed for the owner in the final report. |
+| R11-4 | handle-intent guard | Note | A crisis share sent from a stale tab while help support is already on screen answers STALE_BEAT unread; the page keeps the words and support is already showing. | Accepted: the person is already in crisis support; a second press after Resume is read. |

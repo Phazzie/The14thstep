@@ -107,4 +107,20 @@ describe('share scan depth and replays (AUDIT R9-1)', () => {
 			expect((performance.now() - started) / runs).toBeLessThan(100);
 		}
 	});
+// STEP 6 (added 2026-12-12, AUDIT R11-2): Given a crisis share stored at a gate, support shown and the meeting resumed, When a second
+//         tab sends DIFFERENT crisis words naming that same gate, Then crisis begins again; the same words again are a plain replay.
+	it('STEP 6: a new crisis disclosure from a stale tab after Resume is heard', async () => {
+		const { deps } = limited(ALLOWED);
+		const id = await startDeps(deps);
+		const gate = (await driveDeps(deps, id, (r) => isShareGate(r.state.activeBeat))).state.activeBeat?.id as string;
+		expect((await share(deps, id, gate, CRISIS_LINE)).ok).toBe(true);
+		await driveDeps(deps, id, (r) => r.state.activeBeat?.kind === 'crisis_choice');
+		const choice = storedDeps(deps, id).state.activeBeat?.id as string;
+		expect((await handleIntent(deps, TEST_VIEWER_ID, id, { type: 'resume_meeting', expectedBeatId: choice }, quiet, ADDRESS)).ok).toBe(true);
+		expect(storedDeps(deps, id).state.crisis.active).toBe(false);
+		expect(await share(deps, id, gate, CRISIS_LINE)).toMatchObject({ ok: true, value: { replayed: true } });
+		expect(storedDeps(deps, id).state.crisis.active).toBe(false);
+		expect((await share(deps, id, gate, `It is worse tonight. ${PHRASE} again.`)).ok).toBe(true);
+		expect(storedDeps(deps, id).state.crisis.active).toBe(true);
+	});
 });

@@ -105,11 +105,11 @@ export async function submitUserShare(
 		}
 // STEP 10: VERSION_CONFLICT (D8): record telemetry 'version_conflict' { beatKind: 'user_gate' }, reload with deps.meetings.loadMeeting; a stored outcome for beat.id -> ok({ version: reloaded version, replayed: true }); reloaded activeBeat?.id !== beat.id -> STALE_BEAT (the browser keeps the text until intent_settled); otherwise keep the validated text, entry id and assessment, redo STEPs 5-9 on the reloaded record, at most deps.lease.maxCommitRetries times, then STATE_CHANGED. DUPLICATE_ENTRY -> reload and return ok replayed.
 //          (Changed 2026-12-11, AUDIT W9) A replay here means another answer settled this gate first, so this share was never stored: when
-//          this share classified 'crisis', settleLostShare enters crisis anyway (unless the stored answer was itself a crisis share), instead
+//          this share classified 'crisis', settleLostShare enters crisis anyway (unless the stored answer was itself a crisis share; since AUDIT R11-2, the same words), instead
 //          of a plain replay that would drop the disclosure.
 		const settled = await settleFailure(deps, committed.error, key, first.kind, now, attempt);
 		if (settled.exit !== null) return settled.exit;
-		if (settled.lost !== null) return settleLostShare(deps, settled.lost, key, assessment, broadcast);
+		if (settled.lost !== null) return settleLostShare(deps, settled.lost, key, assessment, text, broadcast);
 		current = settled.retry;
 	}
 // STEP 11: Telemetry with at = now: 'crisis_entered' { source: 'user_share', ruleCount, ruleIds joined with ',' } when crisis, otherwise 'beat_completed' { beatKind: 'user_gate', level }. Never the text. Return ok({ version: committed.state.version, replayed: false }).
@@ -164,7 +164,8 @@ export async function replayShare(
 	const lostShareGate = state.gateOutcomes.some((fact) => formatBeatId(fact.cursor, 'user_gate', SHARE_GATE) === intent.expectedBeatId);
 	if (state.status === 'finished' || state.crisis.active || !lostShareGate) return ok(state.version, true);
 	// (Changed 2026-12-11, AUDIT X1) Classified whatever its length or characters: invalid text that classifies 'crisis' enters crisis too.
-	return settleLostShare(deps, record, { meetingId: record.id, beatId: intent.expectedBeatId }, assess(deps, intent.text), broadcast);
+	const words = typeof intent.text === 'string' ? trimShareText(intent.text) : String();
+	return settleLostShare(deps, record, { meetingId: record.id, beatId: intent.expectedBeatId }, assess(deps, intent.text), words, broadcast);
 }
 
 /** The gate subject of a share gate's beat id (contracts/ids.ts: user_gate -> gate). */
@@ -196,6 +197,7 @@ async function settleLostShare(
 	record: MeetingRecord,
 	key: ClaimKey,
 	assessment: SafetyAssessment,
+	text: string,
 	broadcast: BroadcastSeam
 ): Promise<Result<IntentValue, WorkflowErrorCode>> {
 	const replayed = ok(record.state.version, true);
@@ -206,7 +208,9 @@ async function settleLostShare(
 	if (winnerId !== undefined) {
 		const winner = await deps.meetings.loadEntry(record.id, winnerId);
 		if (!winner.ok) return storageFailure(winner.error);
-		if (winner.value.crisisFlagged) return replayed;
+		// (Changed 2026-12-12, AUDIT R11-2) Only the same words are a repeat: a different crisis disclosure from a second tab after Resume
+		// enters crisis again instead of replaying.
+		if (winner.value.crisisFlagged && winner.value.text === text) return replayed;
 	}
 	// (Changed 2026-12-11, AUDIT X7) Telemetry names the classifier's source (user_share) and its rule ids; the stored trigger stays help_request.
 	return enterCrisisWorkflow(deps, record, { source: 'help_request' }, broadcast, { source: 'user_share', ruleIds: assessment.matchedRuleIds });

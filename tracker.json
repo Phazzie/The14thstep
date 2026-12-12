@@ -1,10 +1,10 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-12T05:09:36Z",
+ "generatedAt": "2026-12-12T05:26:07Z",
  "totals": {
   "application": {
    "files": 21,
-   "executableLines": 1472,
+   "executableLines": 1474,
    "typeLines": 254
   },
   "contracts": {
@@ -14,7 +14,7 @@
   },
   "domain": {
    "files": 30,
-   "executableLines": 1197,
+   "executableLines": 1199,
    "typeLines": 130
   },
   "fakes": {
@@ -34,7 +34,7 @@
   },
   "tests-offline": {
    "files": 19,
-   "executableLines": 2405,
+   "executableLines": 2418,
    "typeLines": 71
   },
   "tests-parity": {
@@ -269,7 +269,7 @@
    "path": "src/application/submit-user-share.ts",
    "layer": "application",
    "status": "translated",
-   "executableLines": 147,
+   "executableLines": 149,
    "typeLines": 20,
    "stepComments": 11,
    "purpose": "Record the person's spoken share at a share gate."
@@ -649,7 +649,7 @@
    "path": "src/domain/intake-validator.ts",
    "layer": "domain",
    "status": "translated",
-   "executableLines": 46,
+   "executableLines": 48,
    "typeLines": 2,
    "stepComments": 10,
    "purpose": "Turn an untrusted setup form into a stored UserIntake or a list of field issues."
@@ -1839,7 +1839,7 @@
    "path": "tests/offline/intake.test.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 77,
+   "executableLines": 75,
    "typeLines": 2,
    "stepComments": 11,
    "purpose": "Prove the setup form validator's verdicts."
@@ -1889,7 +1889,7 @@
    "path": "tests/offline/oversized-safety.test.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 137,
+   "executableLines": 139,
    "typeLines": 1,
    "stepComments": 11,
    "purpose": "Prove crisis words are heard in text the room refuses, and that work stays bounded at any length (added 2026-12-11, AUDIT X1, X3, X4)."
@@ -1959,9 +1959,9 @@
    "path": "tests/offline/share-scan.test.ts",
    "layer": "tests-offline",
    "status": "skeleton",
-   "executableLines": 72,
+   "executableLines": 85,
    "typeLines": 4,
-   "stepComments": 5,
+   "stepComments": 6,
    "purpose": "Prove a share's words stay cheap to read for the server without ever going unread (added 2026-12-12, AUDIT R9-1)."
   },
   {

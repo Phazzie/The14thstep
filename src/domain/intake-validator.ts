@@ -8,6 +8,7 @@
 // STATUS: TRANSLATED
 
 // SIGNATURE: validateIntake(form: RawIntakeForm, limits: LimitsConfig, options: IntakeOptionsConfig, roomCopy: RoomCopyConfig): { ok: true; intake: UserIntake } | { ok: false; issues: readonly IntakeIssue[] }
+// SIGNATURE: collapseName(raw: string): string (added 2026-12-12, AUDIT R11-1: the trimmed, single-spaced name that is measured, stored and classified)
 
 import type { CleanTimeChoice, IntakeIssue, MoodChoice, RawIntakeForm, UserIntake } from '../contracts/intake';
 import type { IntakeOptionsConfig, LimitsConfig, RoomCopyConfig } from '../contracts/config';
@@ -53,11 +54,17 @@ export function validateIntake(
 
 function readDisplayName(raw: unknown, limits: LimitsConfig, roomCopy: RoomCopyConfig, issues: IntakeIssue[]): string | null {
 	if (typeof raw !== 'string') return addIssue(issues, 'displayName', 'REQUIRED');
-	const name = raw.trim().replace(/\s+/gu, ' ');
+	const name = collapseName(raw);
 	if (name.length === 0) return addIssue(issues, 'displayName', 'REQUIRED');
 	if (name.length > limits.maxNameChars) return addIssue(issues, 'displayName', 'TOO_LONG');
 	if (hasTokenDelimiter(name, roomCopy) || UNSTORABLE.test(name)) return addIssue(issues, 'displayName', 'INVALID_CHARACTERS');
 	return name;
+}
+
+/** (Added 2026-12-12, AUDIT R11-1) The name as it is measured and stored: trimmed, every whitespace run one space. start-meeting
+ *  classifies this same form, so padding can never push crisis words past the scanned window. */
+export function collapseName(raw: string): string {
+	return raw.trim().replace(/\s+/gu, ' ');
 }
 
 function hasTokenDelimiter(name: string, roomCopy: RoomCopyConfig): boolean {

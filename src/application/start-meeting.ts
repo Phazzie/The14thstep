@@ -19,7 +19,7 @@ import type { Result } from '../contracts/result';
 import type { WorkflowErrorCode } from '../contracts/errors';
 import type { TelemetryEvent } from '../contracts/seams/telemetry';
 import type { RequesterAddress } from '../contracts/seams/request-limits';
-import { validateIntake } from '../domain/intake-validator';
+import { collapseName, validateIntake } from '../domain/intake-validator';
 import { classifyAnyLength } from '../domain/safety-scan';
 import { buildRoster } from '../domain/roster-builder';
 import { buildPlan } from '../domain/plan-builder';
@@ -54,7 +54,9 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 //         below that, so a huge name costs one window of work, not ten.
 //         (Changed 2026-12-11, AUDIT V1) When the level is crisis and every issue is on the name or mindText, the refused fields are dropped
 //         (name -> withheldName, mindText -> '') so the meeting starts in crisis support; a person in crisis is never sent back to fix a name.
-	const typedName = typeof form.displayName === 'string' ? form.displayName.trim().slice(0, deps.limits.safetyScanWindowChars) : String();
+//         (Changed 2026-12-12, AUDIT R11-1) The name is collapsed exactly as intake-validator stores it before the window is cut, so spaces
+//         can never push crisis words past the classified part while the stored name stays short enough to accept.
+	const typedName = typeof form.displayName === 'string' ? collapseName(form.displayName).slice(0, deps.limits.safetyScanWindowChars) : String();
 	const nameAssessment = classifyAnyLength(typedName, deps.safety, deps.limits);
 	const assessment: SafetyAssessment = louder(
 		classifyAnyLength(typeof form.mindText === 'string' ? form.mindText.trim() : String(), deps.safety, deps.limits),

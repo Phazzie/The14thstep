@@ -640,3 +640,6 @@ Contracts change only through a note here and the owner's go; all five agents re
   `IntakeOptionsConfig.unsaidMood` (v1 prefer_not_to_say) is omitted from the character share prompt's user_context and from
   save-meeting-memory's theme hints; content-validator requires `crisisFallback.mood === unsaidMood` and a fallback clean time
   whose cleanTimePhrase is ''. The postgres row codec and the fake record check accept the new mood.
+- 2026-12-12 (AUDIT R11-1, R11-2): intake-validator exports `collapseName(raw)`; start-meeting classifies the collapsed name.
+  submit-user-share's settleLostShare takes the share's trimmed text and replays only when the stored crisis answer holds the same words.
+  Deploy note (AUDIT R11-3): rows with mood prefer_not_to_say cannot be read by builds before bfad34b, so this release is roll-forward only.

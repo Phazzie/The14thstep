@@ -184,6 +184,9 @@ describe('stale work after crisis (AUDIT X3) and forget generations (AUDIT X4)',
 		expect(JSON.stringify(deps.telemetry.events()).includes(PHRASE)).toBe(false);
 		const long = storedDeps(deps, await startDeps(deps, { displayName: `${pad(limits.maxNameChars)} ${PHRASE}` }));
 		expect([long.state.status, long.intake.displayName]).toEqual(['in_crisis', config.core.roomCopy.withheldName]);
+		// (Added 2026-12-12, AUDIT R11-1) Spaces that collapse away can never push the words past the classified window.
+		const padded = storedDeps(deps, await startDeps(deps, { displayName: `I${' '.repeat(limits.safetyScanWindowChars + 100)}${PHRASE}` }));
+		expect([padded.state.status, padded.intake.displayName]).toEqual(['in_crisis', config.core.roomCopy.withheldName]);
 	});
 // STEP 11 (V1): Given crisis words in mindText and a name the room refuses (blank, the likeliest case), Then the meeting starts in crisis
 //          support under roomCopy.withheldName; nobody in crisis is sent back to fix a name.
