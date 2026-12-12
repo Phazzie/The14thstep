@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-11T03:28:56Z",
+ "generatedAt": "2026-12-12T03:19:03Z",
  "totals": {
   "application": {
    "files": 21,
@@ -25,7 +25,7 @@
   "presentation": {
    "files": 30,
    "executableLines": 1296,
-   "typeLines": 214
+   "typeLines": 217
   },
   "real": {
    "files": 18,
@@ -34,7 +34,7 @@
   },
   "tests-offline": {
    "files": 17,
-   "executableLines": 2167,
+   "executableLines": 2169,
    "typeLines": 62
   },
   "tests-parity": {
@@ -1390,7 +1390,7 @@
    "layer": "presentation",
    "status": "translated",
    "executableLines": 15,
-   "typeLines": 5,
+   "typeLines": 7,
    "stepComments": 4,
    "purpose": "Serve the development harness page."
   },
@@ -1400,7 +1400,7 @@
    "layer": "presentation",
    "status": "translated",
    "executableLines": 63,
-   "typeLines": 4,
+   "typeLines": 5,
    "stepComments": 4,
    "purpose": "Render named scenarios against the fakes in development."
   },
@@ -1909,7 +1909,7 @@
    "path": "tests/offline/safety.test.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 184,
+   "executableLines": 186,
    "typeLines": 1,
    "stepComments": 12,
    "purpose": "Prove the safety classifier catches every configured crisis or heavy phrase."

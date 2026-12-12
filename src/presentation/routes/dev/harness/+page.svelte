@@ -4,19 +4,20 @@ LAYER: 4 - Presentation
 PURPOSE: Render named scenarios against the fakes in development.
 ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation/components/ and src/presentation/client/; ../../../harness/scenario-catalog.ts (names only)
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
-INPUTS: data from ./+page.server.ts: scenarioNames (readonly string[]), selected (string | null), snapshot (RoomSnapshot | null)
+INPUTS: data from ./+page.server.ts: scenarioNames (readonly string[]), selected (string | null), snapshot (RoomSnapshot | null), inputLimits (InputLimitsCopyConfig; added 2026-12-12, AUDIT G6-1)
 OUTPUTS: A scenario picker plus the same room components rendering the selected snapshot
 STATUS: TRANSLATED
 
 STEP 1: Render a clear "DEVELOPMENT HARNESS - fake data" banner at the top.
 STEP 2: Render a list of scenario links (?scenario=<name>) from scenarioNames, each with its catalog description.
 STEP 3: When a snapshot is present, render MeetingCircle, Transcript and the composer control (Composer, TopicPicker, CrisisChoice from snapshot.crisisChoice, ReflectionPanel) exactly as the meeting page does, and write snapshot.crisisPanel into the layout's crisis panel store, so every visual state can be checked without a model or database.
-STEP 4: Never call the intent route from here; every control is read-only (callbacks are no-ops) in the harness.
+STEP 4: Never call the intent route from here; every control is read-only (callbacks are no-ops) in the harness. (Changed 2026-12-12, AUDIT G6-1) The Composer gets an empty notice and the server's inputLimits, matching its props since AUDIT Gate 4 P1 and X1.
 -->
 
 <script lang="ts">
 	import type { Beat } from '../../../../contracts/beat';
 	import type { RoomSnapshot } from '../../../../contracts/snapshot';
+	import type { InputLimitsCopyConfig } from '../../../../contracts/config';
 	import MeetingCircle from '../../../components/MeetingCircle.svelte';
 	import Transcript from '../../../components/Transcript.svelte';
 	import Composer from '../../../components/Composer.svelte';
@@ -27,7 +28,7 @@ STEP 4: Never call the intent route from here; every control is read-only (callb
 	import { HARNESS_SCENARIOS } from '../../../harness/scenario-catalog';
 
 	interface Props {
-		data: { scenarioNames: readonly string[]; selected: string | null; snapshot: RoomSnapshot | null };
+		data: { scenarioNames: readonly string[]; selected: string | null; snapshot: RoomSnapshot | null; inputLimits: InputLimitsCopyConfig };
 	}
 
 	let { data }: Props = $props();
@@ -93,7 +94,8 @@ STEP 4: Never call the intent route from here; every control is read-only (callb
 			gatePromptText={snap.gatePromptText}
 			listeningOnly={snap.listeningOnly}
 			inFlight={false}
-			lastReply={null}
+			notice=""
+			limits={data.inputLimits}
 			labels={CHROME.composer}
 			onIntroduce={ignore}
 			onShare={ignore}

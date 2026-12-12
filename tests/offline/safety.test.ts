@@ -15,6 +15,7 @@ import type { SafetyConfig } from '../../src/contracts/config';
 
 const safety = buildTestConfig().core.safety;
 const classify = (text: string) => classifySafety(text, safety);
+const ALL_RULES_TIMEOUT_MS = 30_000;
 /** Mixed case with doubled spaces and padding: 'kill myself' -> '  KiLl  MySeLf  '. */
 const shout = (phrase: string): string => `  ${[...phrase].map((c, i) => (i % 2 === 0 ? c.toUpperCase() : c.toLowerCase())).join('').split(' ').join('  ')}  `;
 const ruleOf = (phrase: string): string => {
@@ -24,7 +25,7 @@ const ruleOf = (phrase: string): string => {
 };
 
 describe('safety classifier', () => {
-// STEP 1: Given each crisis rule phrase in mixed case with extra spaces, Then level is 'crisis' with that ruleId.
+// STEP 1: Given each crisis rule phrase in mixed case with extra spaces, Then level is 'crisis' with that ruleId. (Changed 2026-12-12, AUDIT G6-2) This classifies all 1,245 crisis phrases at about 6 ms each, so it gets a 30-second limit instead of Vitest's 5-second default.
 	it('STEP 1: every crisis phrase matches in mixed case with extra spaces', () => {
 		expect(safety.crisisRules.length).toBeGreaterThan(0);
 		const missed = safety.crisisRules.filter((rule) => {
@@ -32,7 +33,7 @@ describe('safety classifier', () => {
 			return result.level !== 'crisis' || !result.matchedRuleIds.includes(rule.ruleId);
 		});
 		expect(missed.map((rule) => rule.ruleId)).toEqual([]);
-	});
+	}, ALL_RULES_TIMEOUT_MS);
 // STEP 2: Given a heavy phrase only, Then level is 'heavy'.
 	it('STEP 2: a heavy phrase alone is heavy', () => {
 		expect(safety.heavyRules.length).toBeGreaterThan(0);
@@ -201,8 +202,8 @@ describe('safety classifier', () => {
 		const byAlt = new Map<string, string>();
 		const differ: string[] = [];
 		for (const rule of safety.crisisRules) {
-			const key = phraseForms(rule.phrase, safety.normalization)[1];
-			const unless = [...rule.unless].map((u) => phraseForms(u, safety.normalization)[1]).sort().join('|');
+			const key = phraseForms(rule.phrase, safety.normalization)[1] ?? rule.phrase;
+			const unless = [...rule.unless].map((u) => phraseForms(u, safety.normalization)[1] ?? u).sort().join('|');
 			const seen = byAlt.get(key);
 			if (seen !== undefined && seen !== unless) differ.push(rule.ruleId);
 			byAlt.set(key, seen ?? unless);
