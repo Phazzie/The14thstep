@@ -436,6 +436,13 @@ Contracts change only through a note here and the owner's go; all five agents re
     no respond_to, and the round-two asker can be the person who just spoke (about one plan in four). The build follows the
     locked sequence as written; changing it is the owner's call.
 
+12. Request limits (added 2026-12-12, AUDIT R6-1). Default chosen: a meeting start is refused past 6 per hour for one person
+    (cookie) or 20 per hour for one address, and an intent past 120 per minute per person or 300 per minute per address.
+    Asking for help, Stay and Resume are never limited. A refused setup shows a "wait a little" line with the crisis panel
+    open; a refused intent waits like a busy beat. Counters live in one app process; several processes would need a shared
+    store. Behind a proxy, adapter-node must be told the client address header (ADDRESS_HEADER, XFF_DEPTH), or every person
+    shares the proxy's address limit.
+
 ### 7.4 Contract change log
 
 - 2026-11-05: Added `IntakeOptionsConfig`, `SeedHashConfig` (config.ts) and `WorkflowDeps` (workflows.ts) during Gate 2,
@@ -594,3 +601,8 @@ Contracts change only through a note here and the owner's go; all five agents re
     crisis intake whose only refused fields are the name or mindText starts in crisis support (V1); person-intent counts a share as
     recorded only when a NEW entry holds its words, also after a lost reply (Y1, Z3, Z4); held words are hidden during crisis support and
     after the meeting (Z5); a recorded share clears the box only if it still holds the sent text (V5).
+- 2026-12-12 (AUDIT R6-1): new seam `RequestLimits` (contracts/seams/request-limits.ts) with `LimitDecision`; `LimiterErrorCode`
+  'LIMITER_UNAVAILABLE' in errors.ts; `RequestLimitRule` and `RequestLimitsConfig` in config.ts; `BuiltConfig.requestLimits` and
+  `AppServices.requestLimits` (so `RequestLocals` too) in boot.ts. Real: infrastructure/real/in-memory-request-limits.ts; fake:
+  infrastructure/fakes/open-request-limits.ts (allows all). Used by the setup action (429 { issues: [], limited: true, crisisPanel })
+  and the intent route (503 BEAT_RETRYABLE before any workflow). Numbers in flow-tuning.data.ts requestLimitsTuning; 7.3 item 12.

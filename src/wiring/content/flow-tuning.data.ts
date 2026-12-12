@@ -4,7 +4,7 @@
 // ALLOWED IMPORTS: src/contracts/character.ts, src/contracts/config.ts, src/contracts/beat.ts, src/contracts/intake.ts (types only)
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
-// OUTPUTS: the numeric parts of MeetingFlowConfig (plus newcomerCleanTimes), PauseConfig, QualityGateConfig, LimitsConfig, LeaseConfig, AiCallConfig, SeedHashConfig, ClientTuningConfig, StyleConfig.maxShareChars, PostgresAdapterConfig.defaultRetryAfterMs, SseAdapterConfig, and the defaults environment.ts applies to absent optional variables
+// OUTPUTS: the numeric parts of MeetingFlowConfig (plus newcomerCleanTimes), PauseConfig, QualityGateConfig, LimitsConfig, LeaseConfig, AiCallConfig, SeedHashConfig, ClientTuningConfig, StyleConfig.maxShareChars, PostgresAdapterConfig.defaultRetryAfterMs, SseAdapterConfig, RequestLimitsConfig (added 2026-12-12, AUDIT R6-1), and the defaults environment.ts applies to absent optional variables
 // STATUS: TRANSLATED
 // NOTE: Slug assignments live in seat-assignments.data.ts. Ranges and cross-checks are enforced by tuning-validator.ts at boot.
 
@@ -17,6 +17,7 @@ import type {
 	PauseConfig,
 	PostgresAdapterConfig,
 	QualityGateConfig,
+	RequestLimitsConfig,
 	SeedHashConfig,
 	SseAdapterConfig,
 	StyleConfig
@@ -164,5 +165,15 @@ export const environmentDefaults: {
 // STEP 11: Every number here carries a unit comment at Gate 3; nothing in domain or application repeats any of them.
 // STEP 12: SseAdapterConfig.heartbeatMs 15000: the intent stream writes a comment frame this often, so a proxy never closes it during a slow AI turn. (Changed 2026-12-11, AUDIT W6)
 export const sseTuning: SseAdapterConfig = {
-	heartbeatMs: 15000 // ms (provisional; below the common 30-60 s proxy idle limits)
+	heartbeatMs: 15000 // ms (provisional; below the common 30-60 s proxy idle limits; also when a slow turn's headers go out, AUDIT R6-2)
+};
+// STEP 13: RequestLimitsConfig: meeting starts 6 per hour per viewer and 20 per hour per address; intents 120 per minute per viewer and
+//          300 per minute per address; at most 50000 counters kept in memory. A normal meeting needs one start and about 40 intents, double
+//          clicks included, so a person never meets these; a script driving hundreds of AI calls a second does. (Added 2026-12-12, AUDIT R6-1)
+export const requestLimitsTuning: RequestLimitsConfig = {
+	meetingStartsPerViewer: { max: 6, windowMs: 3600000 }, // per hour
+	meetingStartsPerAddress: { max: 20, windowMs: 3600000 }, // per hour (several people can share one address)
+	intentsPerViewer: { max: 120, windowMs: 60000 }, // per minute
+	intentsPerAddress: { max: 300, windowMs: 60000 }, // per minute
+	maxTrackedKeys: 50000 // counters
 };

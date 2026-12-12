@@ -17,7 +17,7 @@ import type { BroadcastErrorCode } from '../errors';
 export interface BroadcastStream {
 	broadcast: BroadcastSeam; // Goes to the workflow. Only commit-then-broadcast calls publish.
 	stream: ReadableStream<Uint8Array>; // The SSE response body.
-	opened: Promise<void>; // Resolves when the first event is published, so the route knows whether a stream was started.
+	opened: Promise<void>; // Resolves when the first event is published, so the route knows whether a stream was started. (Changed 2026-12-12, AUDIT R6-2) The real stream also resolves it when its first heartbeat is written, so a slow turn's response is not held back past heartbeatMs.
 	writeFinal(event: RoomEvent): void; // The route's own last frame (intent_settled or workflow_failed). Never used by workflows.
 	close(): void; // Idempotent.
 }

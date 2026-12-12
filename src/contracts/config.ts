@@ -6,7 +6,7 @@
 // INPUTS: none (type definitions only)
 // OUTPUTS: ClientTuningConfig, MeetingFlowConfig, PauseConfig, QualityGateConfig, SafetyConfig, StyleConfig, CrisisScriptConfig, RoomCopyConfig,
 //          PromptCopyConfig, LimitsConfig, LeaseConfig, AiCallConfig, IntakeOptionsConfig, SeedHashConfig, CharacterCatalog, InputLimitsCopyConfig,
-//          plus adapter-only slices
+//          plus adapter-only slices; (Changed 2026-12-12, AUDIT R6-1) plus RequestLimitsConfig
 // STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // NOTE: Each workflow and domain file receives only the slice(s) it names in its INPUTS. Nothing receives a whole-app config.
 
@@ -244,6 +244,20 @@ export interface PostgresAdapterConfig {
 /** Server-Sent Events stream settings (added 2026-12-11, AUDIT W6). Read only by src/infrastructure/real/sse-broadcast.ts via wiring. */
 export interface SseAdapterConfig {
 	heartbeatMs: number; // Milliseconds >= 1000. A comment frame is written this often while an intent stream is open, so proxies keep slow AI turns alive. v1 15000.
+}
+
+/** Per-person and per-address request limits (added 2026-12-12, AUDIT R6-1). Read only by src/infrastructure/real/in-memory-request-limits.ts via wiring.
+ *  Each rule allows `max` requests per fixed window of `windowMs`. Asking for help, Stay and Resume are never limited (the intent route skips them). */
+export interface RequestLimitRule {
+	max: number; // Integer >= 1.
+	windowMs: number; // Milliseconds >= 1000.
+}
+export interface RequestLimitsConfig {
+	meetingStartsPerViewer: RequestLimitRule; // v1 6 per hour.
+	meetingStartsPerAddress: RequestLimitRule; // v1 20 per hour (a household or office shares one address).
+	intentsPerViewer: RequestLimitRule; // v1 120 per minute (a meeting needs about 40 intents in all).
+	intentsPerAddress: RequestLimitRule; // v1 300 per minute.
+	maxTrackedKeys: number; // Integer >= 1. Memory cap: past it, expired counters go first, then the oldest. v1 50000.
 }
 
 export interface CookieIdentityConfig {

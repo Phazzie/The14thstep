@@ -1,7 +1,7 @@
 // FILE: src/wiring/app-wiring.ts
 // LAYER: 5 - Composition root
 // PURPOSE: Bind the five RoomActions to production adapters built once per process.
-// ALLOWED IMPORTS: src/contracts/*, src/domain/*, src/application/*, src/infrastructure/real/*, src/wiring/environment.ts, src/wiring/config-builder.ts, src/wiring/content-validator.ts, src/wiring/tuning-validator.ts
+// ALLOWED IMPORTS: src/contracts/*, src/domain/*, src/application/*, src/infrastructure/real/* (in-memory-request-limits.ts included, AUDIT R6-1), src/wiring/environment.ts, src/wiring/config-builder.ts, src/wiring/content-validator.ts, src/wiring/tuning-validator.ts
 // FORBIDDEN IMPORTS: src/presentation/* (wiring never imports presentation); src/infrastructure/fakes/*, src/wiring/test-wiring.ts, src/wiring/dev-wiring.ts, src/wiring/harness-loader.ts (the production bundle never contains fakes)
 // INPUTS: none (reads the environment through environment.ts)
 // OUTPUTS: bootApp(): Promise<Result<{ services: AppServices; telemetry: TelemetrySeam }, BootErrorCode>>, memoized per process. services is the contract AppServices (src/contracts/boot.ts) with harness null; telemetry is returned beside it for hooks.server.ts to record request_failed.
@@ -29,6 +29,7 @@ import { CryptoRandom } from '../infrastructure/real/crypto-random';
 import { SignedCookieIdentity } from '../infrastructure/real/signed-cookie-identity';
 import { ConsoleTelemetry } from '../infrastructure/real/console-telemetry';
 import { createSseBroadcast } from '../infrastructure/real/sse-broadcast';
+import { InMemoryRequestLimits } from '../infrastructure/real/in-memory-request-limits';
 import { checkSchema, type SchemaStatus } from '../infrastructure/real/postgres-schema-check';
 import { startMeeting } from '../application/start-meeting';
 import { loadRoom } from '../application/load-room';
@@ -101,6 +102,7 @@ function buildServices(): Result<Built, BootErrorCode> {
 //   - mode (from AppEnvironment), actions, identity, makeBroadcast
 //   - intakeOptions = core.intakeOptions; collapsedCrisisPanel = { resourceTitle, resourceLines } from core.crisis; clientTuning = BuiltConfig.clientTuning
 //   - (Changed 2026-12-11, AUDIT X1) inputLimits = BuiltConfig.inputLimits
+//   - (Changed 2026-12-12, AUDIT R6-1) requestLimits = one InMemoryRequestLimits for the process, from BuiltConfig.requestLimits and the system clock
 //   - cookie = { cookieName, maxAgeSeconds, secureCookies } from BuiltConfig.cookie (never signingSecret)
 //   - harness = null (only dev-wiring.ts attaches a loader)
 	const services: AppServices = Object.freeze({
@@ -112,6 +114,7 @@ function buildServices(): Result<Built, BootErrorCode> {
 		collapsedCrisisPanel: Object.freeze({ resourceTitle: config.core.crisis.resourceTitle, resourceLines: config.core.crisis.resourceLines }),
 		clientTuning: config.clientTuning,
 		inputLimits: config.inputLimits, // AUDIT X1: the length limits and counter copy the browser shows
+		requestLimits: new InMemoryRequestLimits(config.requestLimits, clock), // AUDIT R6-1
 		harness: null,
 		cookie: Object.freeze({ cookieName: config.cookie.cookieName, maxAgeSeconds: config.cookie.maxAgeSeconds, secureCookies: config.cookie.secureCookies })
 	});

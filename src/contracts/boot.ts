@@ -1,7 +1,7 @@
 // FILE: src/contracts/boot.ts
 // LAYER: 0 - Contracts (Seams)
 // PURPOSE: Define the shapes the composition root builds at boot so wiring holds no type definitions of its own.
-// ALLOWED IMPORTS: ./config.ts, ./workflows.ts, ./ids.ts, ./snapshot.ts, ./seams/identity.ts, ./seams/broadcast.ts
+// ALLOWED IMPORTS: ./config.ts, ./workflows.ts, ./ids.ts, ./snapshot.ts, ./seams/identity.ts, ./seams/broadcast.ts, ./seams/request-limits.ts (added 2026-12-12, AUDIT R6-1)
 // FORBIDDEN IMPORTS: every package; every non-contract layer
 // INPUTS: none (type definitions only)
 // OUTPUTS: AppMode, AppEnvironment, BuiltConfig, HarnessLoader, AppServices, RequestLocals
@@ -9,10 +9,11 @@
 
 import type { ViewerId } from './ids';
 import type { RoomSnapshot } from './snapshot';
-import type { ClientTuningConfig, CookieIdentityConfig, InputLimitsCopyConfig, IntakeOptionsConfig, PostgresAdapterConfig, SseAdapterConfig, XaiAdapterConfig, CrisisScriptConfig } from './config';
+import type { ClientTuningConfig, CookieIdentityConfig, InputLimitsCopyConfig, IntakeOptionsConfig, PostgresAdapterConfig, RequestLimitsConfig, SseAdapterConfig, XaiAdapterConfig, CrisisScriptConfig } from './config';
 import type { RoomActions, WorkflowDeps } from './workflows';
 import type { IdentitySeam } from './seams/identity';
 import type { BroadcastStream } from './seams/broadcast';
+import type { RequestLimits } from './seams/request-limits';
 
 /** 'development' unlocks the dev harness route; 'test' is set only by test-wiring; 'production' everywhere else. */
 export type AppMode = 'development' | 'test' | 'production';
@@ -41,6 +42,7 @@ export interface BuiltConfig {
 	clientTuning: ClientTuningConfig;
 	sse: SseAdapterConfig; // Added 2026-12-11, AUDIT W6: the intent stream's heartbeat interval.
 	inputLimits: InputLimitsCopyConfig; // Added 2026-12-11, AUDIT X1: text-box limits and counter copy for the browser.
+	requestLimits: RequestLimitsConfig; // Added 2026-12-12, AUDIT R6-1: how many meetings and intents one person or address may send.
 }
 
 /** Dev-only scenario renderer. Built only by the development entry of src/wiring; null in production, so the production bundle never contains fakes. */
@@ -58,6 +60,7 @@ export interface AppServices {
 	collapsedCrisisPanel: Pick<CrisisScriptConfig, 'resourceTitle' | 'resourceLines'>; // Shown on every page, before any meeting exists.
 	clientTuning: ClientTuningConfig;
 	inputLimits: InputLimitsCopyConfig; // Added 2026-12-11, AUDIT X1: the setup form and the composer show a length counter from it.
+	requestLimits: RequestLimits; // Added 2026-12-12, AUDIT R6-1: the setup action and the intent route ask it before starting work. One per process.
 	harness: HarnessLoader | null; // null unless mode = 'development' AND the dev entry built it.
 	cookie: Pick<CookieIdentityConfig, 'cookieName' | 'maxAgeSeconds' | 'secureCookies'>; // Read only by hooks.server.ts to set the cookie. Never the secret.
 }

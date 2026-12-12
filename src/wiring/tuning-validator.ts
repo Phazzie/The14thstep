@@ -3,7 +3,7 @@
 // PURPOSE: Check every numeric config value in the built config against its contract range.
 // ALLOWED IMPORTS: src/contracts/boot.ts (BuiltConfig), src/contracts/config.ts, src/contracts/beat.ts (BeatKind), src/contracts/intake.ts (CleanTimeChoice), src/contracts/prompt.ts (PromptPurpose), src/contracts/errors.ts, src/contracts/result.ts
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
-// INPUTS: BuiltConfig from config-builder.ts (core.flow numbers, core.pauses, core.quality, core.limits, core.lease, core.aiCalls, core.seedHash, core.style.maxShareChars, core.safety.normalization numbers, xai, postgres, cookie, clientTuning, sse)
+// INPUTS: BuiltConfig from config-builder.ts (core.flow numbers, core.pauses, core.quality, core.limits, core.lease, core.aiCalls, core.seedHash, core.style.maxShareChars, core.safety.normalization numbers, xai, postgres, cookie, clientTuning, sse, requestLimits (AUDIT R6-1))
 // OUTPUTS: Result<void, BootErrorCode>; on failure code CONTENT_INVALID and a message listing every rule id that failed
 // STATUS: TRANSLATED
 
@@ -40,6 +40,7 @@ const QUALITY_LOCK = 6;
 const MIN_LEASE_MS = 1000;
 const MIN_XAI_TIMEOUT_MS = 1000;
 const MIN_SSE_HEARTBEAT_MS = 1000; // AUDIT W6: SseAdapterConfig.heartbeatMs floor.
+const MIN_LIMIT_WINDOW_MS = 1000; // AUDIT R6-1: RequestLimitRule.windowMs floor.
 const MIN_STATEMENT_TIMEOUT_MS = 100;
 const MIN_COOKIE_MAX_AGE_SECONDS = 60;
 const MIN_VERBATIM_RUN_WORDS = 2;
@@ -145,6 +146,13 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	need(isInt(client.maxAutoRetries, 0), 'client.max_auto_retries');
 	// The intent stream's heartbeat is an integer >= MIN_SSE_HEARTBEAT_MS, so a comment frame never floods the stream. (Changed 2026-12-11, AUDIT W6)
 	need(isInt(config.sse.heartbeatMs, MIN_SSE_HEARTBEAT_MS), 'sse.heartbeat_ms');
+	// Request limits: each rule's max is an integer >= 1 and its windowMs an integer >= MIN_LIMIT_WINDOW_MS; maxTrackedKeys an integer >= 1. (Changed 2026-12-12, AUDIT R6-1)
+	const rl = config.requestLimits;
+	for (const [name, rule] of [['meeting_starts_per_viewer', rl.meetingStartsPerViewer], ['meeting_starts_per_address', rl.meetingStartsPerAddress],
+		['intents_per_viewer', rl.intentsPerViewer], ['intents_per_address', rl.intentsPerAddress]] as const) {
+		need(isInt(rule.max, 1) && isInt(rule.windowMs, MIN_LIMIT_WINDOW_MS), `request_limits.${name}`);
+	}
+	need(isInt(rl.maxTrackedKeys, 1), 'request_limits.max_tracked_keys');
 // STEP 11: Collect every failing rule id, then return CONTENT_INVALID with the list, or ok when none failed.
 	if (failed.length === 0) return { ok: true, value: undefined };
 	return { ok: false, error: { code: 'CONTENT_INVALID', message: 'tuning rules failed: ' + failed.join(', '), retryAfterMs: null } };

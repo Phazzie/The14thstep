@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-12T03:19:03Z",
+ "generatedAt": "2026-12-12T03:47:29Z",
  "totals": {
   "application": {
    "files": 21,
@@ -8,9 +8,9 @@
    "typeLines": 252
   },
   "contracts": {
-   "files": 28,
+   "files": 29,
    "executableLines": 0,
-   "typeLines": 837
+   "typeLines": 857
   },
   "domain": {
    "files": 30,
@@ -18,29 +18,29 @@
    "typeLines": 129
   },
   "fakes": {
-   "files": 14,
-   "executableLines": 755,
-   "typeLines": 86
+   "files": 15,
+   "executableLines": 761,
+   "typeLines": 90
   },
   "presentation": {
    "files": 30,
-   "executableLines": 1296,
+   "executableLines": 1310,
    "typeLines": 217
   },
   "real": {
-   "files": 18,
-   "executableLines": 1267,
-   "typeLines": 82
+   "files": 19,
+   "executableLines": 1310,
+   "typeLines": 92
   },
   "tests-offline": {
-   "files": 17,
-   "executableLines": 2169,
-   "typeLines": 62
+   "files": 18,
+   "executableLines": 2224,
+   "typeLines": 66
   },
   "tests-parity": {
-   "files": 7,
-   "executableLines": 870,
-   "typeLines": 43
+   "files": 8,
+   "executableLines": 923,
+   "typeLines": 44
   },
   "tools": {
    "files": 3,
@@ -49,8 +49,8 @@
   },
   "wiring": {
    "files": 31,
-   "executableLines": 2597,
-   "typeLines": 126
+   "executableLines": 2615,
+   "typeLines": 127
   }
  },
  "rows": [
@@ -290,7 +290,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 42,
+   "typeLines": 45,
    "stepComments": 0,
    "purpose": "Define the shapes the composition root builds at boot so wiring holds no type definitions of its own."
   },
@@ -310,7 +310,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 172,
+   "typeLines": 181,
    "stepComments": 0,
    "purpose": "Define the scoped configuration slices that carry every number, phrase or copy line into core logic."
   },
@@ -320,7 +320,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 45,
+   "typeLines": 46,
    "stepComments": 0,
    "purpose": "List every failure code a seam, domain rule or workflow may return, so no file invents an error."
   },
@@ -493,6 +493,16 @@
    "typeLines": 6,
    "stepComments": 0,
    "purpose": "Declare the only source of randomness, so no core file calls Math.random or crypto."
+  },
+  {
+   "kind": "file",
+   "path": "src/contracts/seams/request-limits.ts",
+   "layer": "contracts",
+   "status": "skeleton",
+   "executableLines": 0,
+   "typeLines": 7,
+   "stepComments": 0,
+   "purpose": "Declare the socket that decides whether one person or address may start more work right now."
   },
   {
    "kind": "file",
@@ -946,6 +956,16 @@
   },
   {
    "kind": "file",
+   "path": "src/infrastructure/fakes/open-request-limits.ts",
+   "layer": "fakes",
+   "status": "skeleton",
+   "executableLines": 6,
+   "typeLines": 4,
+   "stepComments": 2,
+   "purpose": "Let every request through in offline tests, so meeting tests never depend on how fast they run."
+  },
+  {
+   "kind": "file",
    "path": "src/infrastructure/fakes/record-shape-check.ts",
    "layer": "fakes",
    "status": "translated",
@@ -1003,6 +1023,16 @@
    "typeLines": 4,
    "stepComments": 4,
    "purpose": "Produce random values from the platform's cryptographic source."
+  },
+  {
+   "kind": "file",
+   "path": "src/infrastructure/real/in-memory-request-limits.ts",
+   "layer": "real",
+   "status": "skeleton",
+   "executableLines": 42,
+   "typeLines": 10,
+   "stepComments": 7,
+   "purpose": "Count each viewer's and each address's recent requests in this process's memory and refuse those over the limit."
   },
   {
    "kind": "file",
@@ -1119,7 +1149,7 @@
    "path": "src/infrastructure/real/sse-broadcast.ts",
    "layer": "real",
    "status": "translated",
-   "executableLines": 75,
+   "executableLines": 76,
    "typeLines": 4,
    "stepComments": 12,
    "purpose": "Write room events onto one HTTP request's Server-Sent Events stream."
@@ -1369,7 +1399,7 @@
    "path": "src/presentation/routes/+page.server.ts",
    "layer": "presentation",
    "status": "translated",
-   "executableLines": 38,
+   "executableLines": 44,
    "typeLines": 5,
    "stepComments": 8,
    "purpose": "Serve the setup page."
@@ -1379,9 +1409,9 @@
    "path": "src/presentation/routes/+page.svelte",
    "layer": "presentation",
    "status": "translated",
-   "executableLines": 32,
+   "executableLines": 36,
    "typeLines": 8,
-   "stepComments": 5,
+   "stepComments": 6,
    "purpose": "Show the setup form."
   },
   {
@@ -1429,7 +1459,7 @@
    "path": "src/presentation/routes/meeting/[meetingId]/intent/+server.ts",
    "layer": "presentation",
    "status": "translated",
-   "executableLines": 114,
+   "executableLines": 118,
    "typeLines": 7,
    "stepComments": 12,
    "purpose": "Answer one intent request with its event stream."
@@ -1469,7 +1499,7 @@
    "path": "src/wiring/app-wiring.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 94,
+   "executableLines": 96,
    "typeLines": 14,
    "stepComments": 8,
    "purpose": "Bind the five RoomActions to production adapters built once per process."
@@ -1519,9 +1549,9 @@
    "path": "src/wiring/content/flow-tuning.data.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 96,
-   "typeLines": 13,
-   "stepComments": 12,
+   "executableLines": 102,
+   "typeLines": 14,
+   "stepComments": 13,
    "purpose": "Hold every tuning value the app runs with."
   },
   {
@@ -1739,7 +1769,7 @@
    "path": "src/wiring/hooks.server.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 81,
+   "executableLines": 82,
    "typeLines": 7,
    "stepComments": 10,
    "purpose": "Prepare every request's locals before any route runs."
@@ -1749,7 +1779,7 @@
    "path": "src/wiring/test-wiring.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 93,
+   "executableLines": 96,
    "typeLines": 23,
    "stepComments": 8,
    "purpose": "Bind the five RoomActions to fresh fakes for one test or harness run."
@@ -1759,7 +1789,7 @@
    "path": "src/wiring/tuning-validator.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 101,
+   "executableLines": 107,
    "typeLines": 7,
    "stepComments": 11,
    "purpose": "Check every numeric config value in the built config against its contract range."
@@ -1906,6 +1936,16 @@
   },
   {
    "kind": "file",
+   "path": "tests/offline/request-limits-route.test.ts",
+   "layer": "tests-offline",
+   "status": "skeleton",
+   "executableLines": 55,
+   "typeLines": 4,
+   "stepComments": 5,
+   "purpose": "Prove the setup action and the intent route stop work when the request limits refuse, and never slow a request for help."
+  },
+  {
+   "kind": "file",
    "path": "tests/offline/safety.test.ts",
    "layer": "tests-offline",
    "status": "translated",
@@ -1959,9 +1999,9 @@
    "path": "tests/parity/broadcast.parity.test.ts",
    "layer": "tests-parity",
    "status": "translated",
-   "executableLines": 148,
+   "executableLines": 153,
    "typeLines": 7,
-   "stepComments": 7,
+   "stepComments": 8,
    "purpose": "Prove the SSE broadcast emits the same event sequence as the recording broadcast."
   },
   {
@@ -2003,6 +2043,16 @@
    "typeLines": 7,
    "stepComments": 4,
    "purpose": "Give the Postgres parity suites a fresh migrated schema for one run."
+  },
+  {
+   "kind": "file",
+   "path": "tests/parity/request-limits.test.ts",
+   "layer": "tests-parity",
+   "status": "skeleton",
+   "executableLines": 48,
+   "typeLines": 1,
+   "stepComments": 6,
+   "purpose": "Prove the in-memory request limiter counts per viewer and per address, refuses over the limit and forgets old windows."
   },
   {
    "kind": "file",

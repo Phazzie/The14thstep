@@ -4,9 +4,11 @@
 // ALLOWED IMPORTS: src/contracts/* (types only); the bound services on event.locals (set by src/wiring/hooks.server.ts); @sveltejs/kit (redirect, error, fail, json)
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, direct imports of src/wiring/* (services arrive only through event.locals), $env/*, process.env
 // INPUTS: event.locals.viewerId (ViewerId), event.locals.actions (RoomActions), event.locals.intakeOptions (IntakeOptionsConfig labels for the form), event.request FormData;
-//         event.locals.inputLimits and event.locals.collapsedCrisisPanel (added 2026-12-11, AUDIT X1)
+//         event.locals.inputLimits and event.locals.collapsedCrisisPanel (added 2026-12-11, AUDIT X1);
+//         event.locals.requestLimits and event.getClientAddress() (added 2026-12-12, AUDIT R6-1)
 // OUTPUTS: load: { cleanTimeOptions, moodOptions }; actions.default: redirect 303 to /meeting/{meetingId}, or fail(400, { issues }), or error(503)
 //          (Changed 2026-12-11, AUDIT X1) load also returns inputLimits; fail(400) also carries crisisPanel (expanded) when crisisSupport is true.
+//          (Changed 2026-12-12, AUDIT R6-1) actions.default may also answer fail(429, { issues: [], limited: true, crisisPanel }) with the panel expanded.
 // STATUS: TRANSLATED
 
 import { error, fail, redirect, type Actions, type ServerLoad } from '@sveltejs/kit';
@@ -19,6 +21,7 @@ type SetupPageData = Pick<IntakeOptionsConfig, 'cleanTimeOptions' | 'moodOptions
 
 const SEE_OTHER = 303;
 const BAD_REQUEST = 400;
+const TOO_MANY = 429; // AUDIT R6-1
 const SERVER_ERROR = 500;
 const UNAVAILABLE = 503;
 const UNAVAILABLE_LINE = 'The room is unavailable for a moment. Please try again.';
@@ -34,7 +37,7 @@ export const load: ServerLoad = ({ locals }): SetupPageData => ({
 });
 
 export const actions: Actions = {
-	default: async ({ locals, request }) => {
+	default: async ({ locals, request, getClientAddress }) => {
 // STEP 2: actions.default: read viewerId from event.locals. Never read a viewer, owner or user id from the form body, cookies directly, or the URL.
 		const viewerId = locals.viewerId;
 // STEP 3: actions.default: read FormData into a RawIntakeForm with every field kept as unknown, using the contract field names exactly: displayName, cleanTime, mood, mindText, listeningOnly. Do not trim, coerce or validate here; the domain validator owns that.
@@ -51,6 +54,15 @@ export const actions: Actions = {
 			mindText: fieldOf(data, 'mindText'),
 			listeningOnly: fieldOf(data, 'listeningOnly')
 		};
+//         (Changed 2026-12-12, AUDIT R6-1) Before starting, ask locals.requestLimits.allowMeetingStart(viewerId, getClientAddress()). Refused ->
+//         fail(429, { issues: [], limited: true, crisisPanel }) with the crisis panel expanded, because the words were not read and may hold a
+//         crisis; the page says to wait a little and try again. A limiter error lets the request through (fail open).
+		const decision = locals.requestLimits.allowMeetingStart(viewerId, getClientAddress());
+		if (decision.ok && !decision.value.allowed) {
+			const { resourceTitle, resourceLines } = locals.collapsedCrisisPanel;
+			const crisisPanel: CrisisPanelView = { expanded: true, title: resourceTitle, resourceLines };
+			return fail(TOO_MANY, { issues: [], limited: true, crisisPanel });
+		}
 // STEP 4: actions.default: call actions.startMeeting(viewerId, form).
 		const result = await locals.actions.startMeeting(viewerId, form);
 // STEP 5: ok + { meetingId } -> redirect(303, `/meeting/${meetingId}`). The URL carries the meeting id only; no intake field is ever added to it.

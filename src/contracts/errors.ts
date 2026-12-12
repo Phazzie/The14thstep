@@ -5,6 +5,7 @@
 // FORBIDDEN IMPORTS: every package and every other layer
 // INPUTS: none (type definitions only)
 // OUTPUTS: CommitErrorCode, StorageErrorCode, AiErrorCode, ClockErrorCode, RandomErrorCode, IdentityErrorCode, BroadcastErrorCode, TelemetryErrorCode, DomainErrorCode, WorkflowErrorCode, BootErrorCode
+//          (Changed 2026-12-12, AUDIT R6-1) plus LimiterErrorCode.
 // STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 
 export type StorageErrorCode =
@@ -31,6 +32,7 @@ export type RandomErrorCode = 'ENTROPY_UNAVAILABLE';
 export type IdentityErrorCode = 'NO_CREDENTIAL' | 'CREDENTIAL_INVALID' | 'IDENTITY_UNAVAILABLE';
 export type BroadcastErrorCode = 'CHANNEL_CLOSED'; // The browser went away. Never undoes a commit; the next load rebuilds from storage.
 export type TelemetryErrorCode = 'TELEMETRY_DROPPED'; // Always ignored by callers after being counted.
+export type LimiterErrorCode = 'LIMITER_UNAVAILABLE'; // Added 2026-12-12, AUDIT R6-1. Callers let the request through (fail open): a broken limiter never locks a person out.
 
 export type DomainErrorCode =
 	| 'INTAKE_INVALID'

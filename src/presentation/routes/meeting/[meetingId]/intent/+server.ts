@@ -3,7 +3,8 @@
 // PURPOSE: Answer one intent request with its event stream.
 // ALLOWED IMPORTS: src/contracts/* (types only); the bound services on event.locals (set by src/wiring/hooks.server.ts); @sveltejs/kit (redirect, error, fail, json)
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, direct imports of src/wiring/* (services arrive only through event.locals), $env/*, process.env
-// INPUTS: event.params.meetingId, event.request JSON body (untrusted), event.locals.viewerId, event.locals.actions, event.locals.makeBroadcast (() => BroadcastStream, bound by wiring), event.locals.clientTuning.maxIntentBodyBytes
+// INPUTS: event.params.meetingId, event.request JSON body (untrusted), event.locals.viewerId, event.locals.actions, event.locals.makeBroadcast (() => BroadcastStream, bound by wiring), event.locals.clientTuning.maxIntentBodyBytes;
+//         event.locals.requestLimits and event.getClientAddress() (added 2026-12-12, AUDIT R6-1)
 // OUTPUTS: A text/event-stream Response carrying RoomEvent frames plus one final frame (intent_settled or workflow_failed), or a plain status (400, 403, 404, 409, 413, 415, 503) when nothing was published
 // STATUS: TRANSLATED
 
@@ -34,9 +35,10 @@ const CONFLICT = 409;
 const PAYLOAD_TOO_LARGE = 413;
 const UNSUPPORTED_MEDIA = 415;
 const UNAVAILABLE = 503;
+const NEVER_LIMITED: ReadonlySet<UserIntent['type']> = new Set(['ask_for_help', 'stay_with_support', 'resume_meeting']); // AUDIT R6-1
 
 // STEP 1: Read viewerId from event.locals only. A body field named viewerId, ownerId or userId is ignored, never trusted.
-export const POST: RequestHandler<{ meetingId: string }> = async ({ locals, params, request, url }) => {
+export const POST: RequestHandler<{ meetingId: string }> = async ({ locals, params, request, url, getClientAddress }) => {
 	const viewerId = locals.viewerId;
 // STEP 2: Require a same-origin request (SvelteKit CSRF check plus an Origin header match) -> otherwise 403; require Content-Type application/json -> otherwise 415. Both before opening a stream.
 	// url.origin is the origin adapter-node believes it serves: behind a proxy it needs ORIGIN (or PROTOCOL_HEADER and HOST_HEADER) set,
@@ -53,6 +55,14 @@ export const POST: RequestHandler<{ meetingId: string }> = async ({ locals, para
 // STEP 5: Parse the JSON body and validate its SHAPE at the border into a UserIntent: type is one of the nine IntentType values; expectedBeatId is a string, or null only for advance; entryId is a lowercase UUID; share.text and choose_topic.topic stay unknown for the domain to validate. Unknown extra keys are dropped. A body that fails the shape -> 400 with a generic body; no stream is opened.
 	const intent = raw === null ? null : parseIntent(raw);
 	if (intent === null) return plain(BAD_REQUEST);
+//         (Changed 2026-12-12, AUDIT R6-1) Then, unless the intent is ask_for_help, stay_with_support or resume_meeting (a person reaching for
+//         support is never slowed), ask locals.requestLimits.allowIntent(viewerId, getClientAddress()). Refused -> 503 with Retry-After and
+//         JSON { code: 'BEAT_RETRYABLE', retryAfterMs }, the answer the page already waits on and retries, before any stream or workflow.
+//         A limiter error lets the request through (fail open). The limit counts this viewer and this address per window (flow-tuning).
+	if (!NEVER_LIMITED.has(intent.type)) {
+		const decision = locals.requestLimits.allowIntent(viewerId, getClientAddress());
+		if (decision.ok && !decision.value.allowed) return refusal({ code: 'BEAT_RETRYABLE', message: '', retryAfterMs: decision.value.retryAfterMs });
+	}
 // STEP 6: Build the per-request stream: const sse = event.locals.makeBroadcast(), the contract BroadcastStream { broadcast, stream, opened, writeFinal, close }. broadcast goes to the workflow, which publishes only through commit-then-broadcast. The route never calls broadcast.publish; its own closing frame goes through writeFinal.
 	const sse = locals.makeBroadcast();
 	let published = false;
@@ -80,6 +90,8 @@ export const POST: RequestHandler<{ meetingId: string }> = async ({ locals, para
 		finish(sse, first, intent);
 		return streamResponse(sse.stream);
 	}
+//          (Changed 2026-12-12, AUDIT R6-2) sse.opened also resolves at the real stream's first heartbeat, so a turn slower than heartbeatMs
+//          takes this path too: a refusal then reaches the page as a workflow_failed frame (MEETING_NOT_FOUND included) instead of a status.
 // STEP 10: If an event is published first, return the streaming Response with sse.stream at once (Content-Type text/event-stream, Cache-Control no-store, X-Accel-Buffering no). When the result settles: ok -> writeFinal({ type: 'intent_settled', version, replayed }); error -> writeFinal({ type: 'workflow_failed', code, retryAfterMs, beatId }) with no message and no text. Then close().
 	void settled.then((result) => finish(sse, result, intent));
 // STEP 11: If the client disconnects (request.signal aborted), stop writing; the workflow keeps running to its commit and the next load rebuilds from storage. Never cancel a commit because the browser left.

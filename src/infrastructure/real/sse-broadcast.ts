@@ -38,6 +38,7 @@ export function createSseBroadcast(heartbeatMs: number): BroadcastStream {
 			enqueue(OPEN_COMMENT);
 			heartbeat = setInterval(() => {
 				if (closed || !enqueue(HEARTBEAT_COMMENT)) stopHeartbeat();
+				else resolveOpened(); // AUDIT R6-2: the route stops holding the response back once a heartbeat is written (STEP 3).
 			}, heartbeatMs);
 			unrefTimer(heartbeat); // A forgotten stream never keeps the process alive.
 		},
@@ -50,6 +51,10 @@ export function createSseBroadcast(heartbeatMs: number): BroadcastStream {
 	});
 
 // STEP 3: Create opened as a Promise and keep its resolver; it resolves on the first successful publish and never rejects.
+//         (Changed 2026-12-12, AUDIT R6-2) It also resolves when the first heartbeat is written. The route held the whole response back until
+//         opened, so before this no header, open comment or heartbeat left the server during a slow AI turn and a proxy could cut it. Now a
+//         turn slower than heartbeatMs gets its stream at once, and a later refusal arrives as a workflow_failed frame, which the page
+//         reads exactly like the plain status it replaces.
 	let resolveOpened: () => void = () => undefined;
 	const opened = new Promise<void>((resolve) => {
 		resolveOpened = resolve;

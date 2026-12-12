@@ -6,6 +6,7 @@
 // INPUTS: the SvelteKit request event (cookies, url, route id, locals)
 // OUTPUTS: init (boots eagerly, before any request); handle (fills event.locals to the RequestLocals contract: viewerId, mode, actions, makeBroadcast, intakeOptions, collapsedCrisisPanel, clientTuning, harness; returns the resolved response)
 //          (Changed 2026-12-11, AUDIT X1) locals also carry inputLimits.
+//          (Changed 2026-12-12, AUDIT R6-1) locals also carry requestLimits.
 // STATUS: TRANSLATED
 // NOTE: svelte.config.js points kit.files.hooks.server at this file, so the hook lives in wiring, not presentation.
 
@@ -100,6 +101,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		collapsedCrisisPanel: services.collapsedCrisisPanel,
 		clientTuning: services.clientTuning,
 		inputLimits: services.inputLimits, // AUDIT X1
+		requestLimits: services.requestLimits, // AUDIT R6-1
 		harness: services.harness,
 		viewerId
 	};

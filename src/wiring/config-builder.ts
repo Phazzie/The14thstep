@@ -4,7 +4,7 @@
 // ALLOWED IMPORTS: src/contracts/boot.ts (AppEnvironment, BuiltConfig), src/contracts/config.ts, src/wiring/content/*.data.ts (input-limits-copy.data.ts added 2026-12-11, AUDIT X1)
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
 // INPUTS: AppEnvironment (from environment.ts, or test-wiring's fixed test record), every src/wiring/content/*.data.ts export
-// OUTPUTS: BuiltConfig (src/contracts/boot.ts): { core, xai, postgres, cookie, clientTuning, sse, inputLimits (AUDIT X1) }, where core holds catalog, flow, pauses, quality, safety, style, crisis, roomCopy, promptCopy, limits, lease, aiCalls, intakeOptions, seedHash
+// OUTPUTS: BuiltConfig (src/contracts/boot.ts): { core, xai, postgres, cookie, clientTuning, sse, inputLimits (AUDIT X1), requestLimits (AUDIT R6-1) }, where core holds catalog, flow, pauses, quality, safety, style, crisis, roomCopy, promptCopy, limits, lease, aiCalls, intakeOptions, seedHash
 // STATUS: TRANSLATED
 
 // SIGNATURE: buildConfig(env: AppEnvironment): BuiltConfig
@@ -25,7 +25,7 @@ import { promptCopy } from './content/prompt-copy.data';
 import { seatAssignments } from './content/seat-assignments.data';
 import { inputLimitsCopy } from './content/input-limits-copy.data';
 import {
-	aiCallTuning, clientTuning, flowTuning, leaseTuning, limitsTuning, pauseTuning, postgresTuning, qualityTuning, seedHashTuning, sseTuning, styleTuning
+	aiCallTuning, clientTuning, flowTuning, leaseTuning, limitsTuning, pauseTuning, postgresTuning, qualityTuning, requestLimitsTuning, seedHashTuning, sseTuning, styleTuning
 } from './content/flow-tuning.data';
 
 export function buildConfig(env: AppEnvironment): BuiltConfig {
@@ -76,9 +76,10 @@ export function buildConfig(env: AppEnvironment): BuiltConfig {
 		maxNameChars: limitsTuning.maxNameChars, maxMindChars: limitsTuning.maxMindChars, maxShareInputChars: limitsTuning.maxShareInputChars,
 		...inputLimitsCopy
 	};
+	// requestLimits (RequestLimitsConfig) comes from flow-tuning.data.ts requestLimitsTuning as written. (Changed 2026-12-12, AUDIT R6-1)
 // STEP 11: Deep-freeze every slice so no workflow can mutate shared config at runtime.
 	// structuredClone first, so freezing never reaches the imported content modules and every boot gets its own copy.
-	const built: BuiltConfig = deepFreeze(structuredClone({ core, xai, postgres, cookie, clientTuning: client, sse: sseTuning, inputLimits }));
+	const built: BuiltConfig = deepFreeze(structuredClone({ core, xai, postgres, cookie, clientTuning: client, sse: sseTuning, inputLimits, requestLimits: requestLimitsTuning }));
 // STEP 12: Return the BuiltConfig. Validation is NOT done here: content-validator.ts and tuning-validator.ts run next, called by the boot of app-wiring and test-wiring.
 	return built;
 }

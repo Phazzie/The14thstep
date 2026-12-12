@@ -14,6 +14,8 @@ STEP 2: Render SetupForm with the option lists from page data and any IntakeIssu
 STEP 3: Submit with method="POST" to the default action only, using enhance. Never encode any answer in a query string or route param.
 STEP 4: While the submission is in flight, pass submitting=true to SetupForm so the button is disabled (double-submit guard).
 STEP 5: On returned issues, move focus to the first field with an issue and announce the count in a polite live region.
+STEP 6: (Added 2026-12-12, AUDIT R6-1) When form.limited is true (too many meetings started from here in a short time), show one calm line
+        above the form in a polite live region saying to wait a little and try again. The root layout already shows the crisis panel open.
 -->
 
 <script lang="ts">
@@ -28,7 +30,7 @@ STEP 5: On returned issues, move focus to the first field with an issue and anno
 			moodOptions: readonly { value: MoodChoice; label: string }[];
 			inputLimits: InputLimitsCopyConfig;
 		};
-		form: { issues: readonly IntakeIssue[] } | null;
+		form: { issues: readonly IntakeIssue[]; limited?: boolean } | null;
 	}
 
 	let { data, form }: Props = $props();
@@ -43,6 +45,7 @@ STEP 5: On returned issues, move focus to the first field with an issue and anno
 		listeningOnlyHint: "You'll still introduce yourself. The room won't ask you to share.",
 		submit: 'Take a seat',
 		submitting: 'Finding a seat...',
+		limited: 'A few meetings have started from here in a short time. Please wait a little while, then try again.', // STEP 6
 		issues: {
 			REQUIRED: 'Please answer this one.',
 			TOO_LONG: "That's a little long. Please shorten it.",
@@ -75,6 +78,11 @@ STEP 5: On returned issues, move focus to the first field with an issue and anno
 <h1>The 14th Step</h1>
 <p class="welcome">A meeting is already going. Answer a few questions and take a seat.</p>
 
+<!-- (STEP 6) -->
+{#if form?.limited}
+	<p class="limited" role="status">{LABELS.limited}</p>
+{/if}
+
 <!-- (STEPs 2-4) POST to the default action with enhance; the button is disabled while the request is in flight. No answer goes in a URL. -->
 <form
 	method="POST"
@@ -95,6 +103,13 @@ STEP 5: On returned issues, move focus to the first field with an issue and anno
 	h1 {
 		margin: 1rem 0 0.25rem;
 		font-size: 1.6rem;
+	}
+
+	.limited {
+		margin: 0 0 1rem;
+		padding: 0.75rem 1rem;
+		border-left: 4px solid #8a6d1f;
+		background: #fbf6e6;
 	}
 
 	.welcome {

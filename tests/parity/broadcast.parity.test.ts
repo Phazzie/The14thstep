@@ -221,4 +221,13 @@ describe('sse heartbeat (real only)', () => {
 		expect(code(await bs.broadcast.publish(SETTLED))).toBe('CHANNEL_CLOSED');
 		bs.close();
 	});
+
+// STEP 8: Given the real SSE stream and no publish at all, Then opened resolves once the first heartbeat is written, so the route can hand
+//         the stream to the browser during a slow turn. (Added 2026-12-12, AUDIT R6-2)
+	it('STEP 8: opened resolves at the first heartbeat when nothing has been published', async () => {
+		const bs = createSseBroadcast(5);
+		const winner = await Promise.race([bs.opened.then(() => 'opened'), new Promise((resolve) => setTimeout(() => resolve('timeout'), 200))]);
+		expect(winner).toBe('opened');
+		bs.close();
+	});
 });
