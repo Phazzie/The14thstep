@@ -619,7 +619,7 @@ A fresh reviewer attacked the round 23 commit with 232 new lines and compared ea
 
 ## Whole-app hostile review, round 24's fixes, round 25 (2026-12-12)
 
-A fresh reviewer attacked the round 24 commit with 237 hard lines and compared each with b9225ad: 115 read wrong before the fixes, 51 after
+A fresh reviewer attacked the round 24 commit with 237 hard lines and compared each with b9225ad: 115 read wrong before the fixes, 50 after
 (6 crisis misses, all also missed at b9225ad: slang people words, "od back in 2019 and now again rn", a staircase "flight"). Gate (4,742
 lines): 452 wrong now against 963 at 3cd775d. A 20,000-character "OD OD OD" message takes about 300 ms (noisy, about 1.5 times b9225ad);
 the classifier reads at most 2,000 characters of an accepted share, where it takes about 85 ms.
@@ -638,3 +638,27 @@ the classifier reads at most 2,000 characters of an accepted share, where it tak
 | R25-10 | planning "on a budget" | Minor (regression) | Excused "planning how to do it on a budget since i cant afford a gun". | Fixed: removed. |
 | R25-11 | PAST_OD_UNLESS | Minor | "my mom od back in 2019 and now again rn please help" reads normal. | Accepted: the past date sits on the only overdose word; also missed at b9225ad. |
 | R25-12 | JUMP_IDIOMS times | Minor | "the 12 30 zoom", "half past seven" read crisis. | Fixed: a count word pair and "half past". |
+
+## Whole-app hostile review, round 25's fixes, round 26 (2026-12-12)
+
+A fresh reviewer attacked the round 25 commit with 269 hard lines and compared each with a938c51: 124 read wrong before the fixes, 23 after
+(all also wrong at a938c51; the crisis misses left are misspellings such as "sistr", "0d'd", "o.d.", and "my 15yo", "my boo"). Gate (5,028
+lines): 497 wrong now against 1,103 at 3cd775d; every new one is a false alarm on a past overdose told beside a distance or a month, which
+this round accepts to keep live emergencies. A 20,000-character "OD OD OD" message takes about 250 to 350 ms (noisy); within the 2,000
+characters the classifier reads it takes at most about 120 ms.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R26-1 | family_od_minutes, i_od_away (R25-3, R25-5) | Critical (regression) | Needing "when i was" beside a distance dropped live emergencies: "my husband overdosed and the ambulance is 20 minutes away", "i just overdosed and the er is 20 minutes away". | Fixed: "when i was" is no longer needed; a stage of life or a dated past built around the overdose still excuses it. Past stories told beside a distance read crisis again (accepted false alarms, R25-3 and R25-5 undone). |
+| R26-2 | took_count_day_ago (R24-3) | Critical (regression) | "a day early because" still excused "took 40 tylenol a day early because the pharmacy was closed and now i cant stop throwing up". | Fixed: every "a day early" excuse removed. |
+| R26-3 | PAST_OD_UNLESS (R25-4) | Critical (regression) | "funeral" and "passed away" by nearness excused "my brother overdosed at our moms funeral, calling 911". | Fixed: only "and died", "and passed away" built around the overdose; new rule family_od_signs (someone close, an overdose, and a sign no past story says: in the er, not breathing, calling 911, ambulance, narcan, again tonight). |
+| R26-4 | PAST_OD_UNLESS (R25-4) | Critical (regression) | Last week, last month, a season or a month name excused a repeat overdose: "my wife overdosed last month and now shes in the er again". | Fixed: only a year or more ago, or a death, excuses; family_od_signs reads "again" and "in the er". |
+| R26-5 | family_od_urgent (R25-4) | Major (regression) | "what should i do to support" excused first aid: "my wife overdosed, what should i do to support her breathing until ems comes". | Fixed: removed; "what should i do to support him" after a past overdose reads crisis (accepted). |
+| R26-6 | FAMILY_PEOPLE (R25-9) | Major (regression) | Doubled letters fold, so "teen" read "ten": "ten people od in our county this weekend" read crisis. | Fixed: "my teen", "my teenager" in its place. |
+| R26-7 | family_od_urgent "rn" | Major (regression) | "my sis is an rn and she sees ods every shift" read crisis. | Fixed: "an rn", "rn nurse", "er rn", "icu rn", "rn at" excuse it. |
+| R26-8 | FAMILY_PEOPLE bare kid, baby, teen | Major (regression) | "when i was a kid" or "a teenager" read as a person: "my sister od'd on meth when i was a teenager" read crisis. | Fixed: "my kid", "my baby", "our kid" and similar in place of the bare words. |
+| R26-9 | family_od_now | Minor | "my hubby od'd in may of 2021 and we got through it" read crisis. | Fixed: "od in" a month "of" excuses it. |
+| R26-10 | JUMP_IDIOMS times (R25-12) | Minor | "about to jump on the 8 15 train" read crisis. | Fixed: hour and quarter, twenty, forty-five and similar minutes. |
+| R26-11 | overdosed_now | Critical | "i just overdosed" alone read heavy. | Fixed: new rule i_just_od, excused only by a joke built around it. |
+| R26-12 | FAMILY_PEOPLE | Major | "my mama just od'd", "my bm", "babe", "granny", "my ex" were missing. | Fixed: added, with "year old", "best friend", "baby mama", "baby daddy". |
+| R26-13 | safety-normalizer | Minor | Misspellings ("sistr", "brothr", "0d'd", "o.d."), "my boo" and "my 15yo" are missed. | Accepted: needs a normalizer change, which the 2-strike rule holds; an AI check would read these. |

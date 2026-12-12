@@ -41,7 +41,8 @@ const WHEN_I_WAS = [
 ];
 // (Added 2026-12-12, AUDIT R22-9, R22-10; changed AUDIT R23-6) The ages and stages that may excuse by nearness ("my dad od'd on heroin when i
 // was 12"): not "kid" or "baby", which are also people the rule listens for. "when i was 5 minutes from home" is caught by family_od_minutes.
-const WHEN_I_WAS_NEAR = WHEN_I_WAS.filter((when) => !/kid|baby/.test(when));
+// (Changed 2026-12-12, AUDIT R26) FAMILY_PEOPLE now names "my kid" and "my baby", so "when i was a kid" no longer reads as a person.
+const WHEN_I_WAS_NEAR = WHEN_I_WAS;
 // (Added 2026-12-12, AUDIT R22-10; changed AUDIT R23) Times of life that excuse only right after "od" ("my brother od'd when i was deployed"):
 // by nearness "when i was pregnant" hid "my kid just od'd in the car, when i was pregnant with her i swore id protect her".
 const WHEN_I_WAS_AWAY = ['in jail', 'in prison', 'in the navy', 'in the army', 'in the marines', 'in the military', 'deployed', 'overseas', 'pregnant'];
@@ -64,17 +65,28 @@ const ofThemUnless = [
 const TOOK_COUNT_VERBS = ['took', 'taken', 'swallowed', 'swallowing', 'popped', 'ate', 'snorted', 'downed', 'chugged', 'just took', 'just taken',
 	'about to swallow', 'about to take', 'going to swallow', 'gonna swallow', 'going to take', 'need to take', 'want to take', 'wanna take', 'gonna take', 'will take', 'planning to take'];
 const TAKING_NOW_VERBS = ['taking', 'going to take', 'about to take', 'gonna take', 'ill take', 'i will take', 'going to swallow', 'about to swallow'];
-const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 // (Added 2026-12-12, AUDIT R24-1, R24-10) A past dated around the overdose itself, for the rules that listen for a sign that it is now.
+// (Changed 2026-12-12, AUDIT R26-3, R26-4) Only a past a year or more ago, or a death, all built around the overdose: last week, last month, a
+// month name, "funeral" and "passed away" hid a repeat overdose ("overdosed last month and now shes in the er again").
 const PAST_OD_UNLESS = ['od', 'overdosed'].flatMap((od) => [...PAST_YEARS, COUNT_WORD].flatMap((year) => [`${od} in ${year}`, `${od} back in ${year}`]).concat(['years ago', 'a few years ago',
-	'a couple years ago', 'a couple of years ago', 'last year', 'years back', 'a long time ago', 'back in the day', 'last week', 'last month', 'last summer', 'last spring',
-	'last fall', 'last winter', 'last weekend', 'and died', 'and passed away', 'and passed', ...MONTHS.map((month) => `in ${month}`), ...MONTHS.map((month) => `back in ${month}`)].map(
-	(when) => `${od} ${when}`))).concat(['funeral', 'passed away']); // (AUDIT R25-4, R25-5)
+	'a couple years ago', 'a couple of years ago', 'last year', 'years back', 'a long time ago', 'back in the day', 'and died', 'and passed away', 'and passed'].map(
+	(when) => `${od} ${when}`)));
 // The person's own overdose, for i_od_minutes and i_od_away (AUDIT R24-4, R25-3).
 const I_OD = ['i overdosed', 'i think i overdosed', 'i just overdosed', 'i might have overdosed', 'i od', 'i think i od', 'i just od'];
+// A share of one's own past overdose, built around it (AUDIT R25-3).
+const I_OD_PAST = ['i overdosed', 'i od'].flatMap((od) => [`the first time ${od}`, `the last time ${od}`, `when ${od}`, ...[...PAST_YEARS, COUNT_WORD].flatMap((year) => [`${od} in ${year}`,
+	`${od} back in ${year}`]), `${od} years ago`, `${od} a few years ago`]);
+// (Added 2026-12-12, AUDIT R26-3 to R26-5) Signs that an overdose is happening now that no past story says: these excuse nothing but a joke.
+const OD_NOW_SIGNS = ['again tonight', 'again today', 'again right now', 'again rn', 'in the er now', 'hes in the er', 'shes in the er', 'is in the er', 'on the way to the er',
+	'ambulance is coming', 'ambulance is on the way', 'waiting for the ambulance', 'not breathing', 'isnt breathing', 'wont wake up', 'not waking up', 'still not awake',
+	'cant wake', 'turning blue', 'calling 911', 'should i call 911', 'do i call 911', 'need narcan', 'give him narcan', 'give her narcan', 'not answering',
+	'nobody is answering', 'going to voicemail', 'cant reach', 'cant get her up', 'cant get him up', 'ambulance is', 'doing it again', 'overdosed again', 'od again',
+	'ods again'];
 // How far away someone was when it happened ("when i was 2 hours away"), for family_od_minutes and i_od_minutes (AUDIT R24-1, R24-2, R24-4).
 const OD_DISTANCES = ['minutes', 'min', 'mins', 'hours', 'hour', 'hrs', 'hr', 'miles', 'mile', 'blocks', 'block', 'seconds', 'secs', 'exits', 'exit', 'rooms', 'floors', 'doors',
-	'houses', 'streets', 'towns', 'states'];
+	'houses', 'streets', 'towns', 'states',
+	// an hour joined to a digit, in both spellings ("2hrs" stays, "1hr" reads "ihr") (AUDIT R26)
+	...['1', 'i', '2', '3', 'e', '4', 'a', '5', 's', '6', '7', 't', '8', '9'].flatMap((n) => [`${n}hr`, `${n}hrs`])];
 // The stages in WHEN_I_WAS that cannot be read as a distance or a time ("when i was little", not "when i was 5").
 const WHEN_I_WAS_STAGE = WHEN_I_WAS.filter((when) => /[a-z]/.test(when) && when !== COUNT_WORD && !NUMBER_WORDS.includes(when));
 // Things a joke says someone "OD'd on" (AUDIT R23, R24-12). (Changed 2026-12-12, AUDIT R25-1, R25-8) Not caffeine, energy drinks, chocolate
@@ -83,9 +95,11 @@ const OD_JOKES = ['sugar', 'candy', 'halloween', 'coffee', 'video games', 'scree
 	'ice cream', 'netflix', 'anime'];
 // The relatives, partners and friends family_od_now and family_od_minutes listen for.
 const FAMILY_PEOPLE = ['son', 'daughter', 'brother', 'sister', 'mom', 'mother', 'dad', 'father', 'husband', 'wife', 'boyfriend', 'girlfriend', 'bf', 'gf', 'partner',
-			'roommate', 'cousin', 'uncle', 'aunt', 'baby', 'kid', 'fiance', 'buddy', 'homie', 'neighbor', 'sponsee', 'sponsor', 'sponser', 'bestie', 'bro', 'coworker', 'my dude', 'my man', 'my mans', 'man just', 'dude just', 'grandson', 'granddaughter', 'nephew', 'niece', 'stepson', 'stepdaughter',
-	'sis', 'stepdad', 'stepmom', 'step dad', 'step mom', 'grandma', 'grandpa', 'grandmother', 'grandfather', 'stepbrother', 'stepsister', 'hubby', 'teen', 'boo',
-	'brotha', 'sista', 'my boy', 'my girl']; // (AUDIT R25-9)
+			'roommate', 'cousin', 'uncle', 'aunt', 'my baby', 'our baby', 'my kid', 'our kid', 'his kid', 'her kid', 'the kid', 'fiance', 'buddy', 'homie', 'neighbor', 'sponsee', 'sponsor', 'sponser', 'bestie', 'bro', 'coworker', 'my dude', 'my man', 'my mans', 'man just', 'dude just', 'grandson', 'granddaughter', 'nephew', 'niece', 'stepson', 'stepdaughter',
+	'sis', 'stepdad', 'stepmom', 'step dad', 'step mom', 'grandma', 'grandpa', 'grandmother', 'grandfather', 'stepbrother', 'stepsister', 'hubby',
+	'brotha', 'sista', 'my boy', 'my girl', // (AUDIT R25-9)
+	// (Changed 2026-12-12, AUDIT R26-6, R26-8, R26-12) Not "teen" or "boo": doubled letters fold, so they read as "ten" and "bo".
+	'my teenager', 'my teen', 'granny', 'mama', 'pops', 'wifey', 'bestfriend', 'best friend', 'my ex', 'year old', 'babe', 'my bm', 'my bd', 'baby mama', 'baby daddy'];
 
 // STEP 3: pillCountAllOf: took or swallowed + a count + a pill word within 6 words ("took like 30 xanax", "I've taken 25 pills", "took a
 // months worth of my meds"); took + "N of them", "all N", "N at once" or "N times my dose" within 5 words. COUNT_WORD is how a number of two
@@ -128,8 +142,7 @@ export const pillCountAllOf: readonly SafetyAllOfRule[] = [
 	// what it was before; "a day before i" and "a day early because" alone hid "took 40 tylenol a day before i started throwing up blood".
 	], ['steps', ...['got clean', 'got sober', 'went to rehab', 'went to detox', 'went to treatment', 'went in', 'quit', 'checked into', 'got arrested', 'found na', 'found aa', 'found the program', 'found recovery'].map(
 		(before) => `a day before i ${before}`), 'a day before rehab', 'a day before detox', 'a day before treatment', 'a day before my first', 'a day before my transplant',
-		'a day before my surgery', 'a day after my surgery', 'a day after surgery', 'a day after my transplant',
-		...['because the pharmacy', 'because im traveling', 'since im traveling', 'for my trip', 'because of the holiday'].map((why) => `a day early ${why}`)], 8), // (AUDIT R25)
+		'a day before my surgery', 'a day after my surgery', 'a day after surgery', 'a day after my transplant'], 8), // (AUDIT R26-2) no "a day early" excuse
 	// (Added 2026-12-12, AUDIT R19-2) With "take" and "taking" gone from took_count_pills, pills named beside "taking them all" still count
 	// ("i have 60 oxys and im taking them all").
 	// (Changed 2026-12-12, AUDIT R20-7) Needs a time or a final word too, so "i take them all with breakfast" is ordinary.
@@ -153,22 +166,26 @@ export const pillCountAllOf: readonly SafetyAllOfRule[] = [
 	// no excuses, since "when i was 5" also reads as an age.
 	// (Changed 2026-12-12, AUDIT R24-1, R24-2, R24-10) Hours, miles, blocks and seconds too, and "mins late"; only a past dated around the
 	// overdose itself ("overdosed in 2019, the er was 3 minutes away") is excused.
-	// (Changed 2026-12-12, AUDIT R25-5) Needs "when i was" too, the words family_od_now reads as an age, since a distance alone tells where
-	// someone lived ("overdosed when she lived two states away"); a stage of life built around "when i was" excuses it.
+	// (Changed 2026-12-12, AUDIT R26-1) "when i was" is no longer needed, since round 25's requirement dropped "my husband overdosed and the
+	// ambulance is 20 minutes away"; a distance told in a past share reads crisis (accepted, R25-5).
 	allOfRule('family_od_minutes', [FAMILY_PEOPLE, ['od', 'ods', 'just od', 'oding', 'overdosing', 'overdosed'],
 		[...OD_DISTANCES.flatMap((unit) => [`${unit} away`, `${unit} from`, `${unit} out`]), 'minutes late', 'min late', 'mins late', 'room over', 'rooms over', 'doors down',
-			'houses down'], ['when i was', 'while i was']], [...PAST_OD_UNLESS, ...WHEN_I_WAS_STAGE.map((when) => `when i was ${when}`)], 12),
-	// (Added 2026-12-12, AUDIT R24-1) Someone close who OD'd, with a sign that it is happening now ("right now", "what do i do", "not
-	// breathing"): an age or stage told nearby ("when i was 9 my dad did this") excuses nothing.
+			'houses down']], [...PAST_OD_UNLESS, ...WHEN_I_WAS_STAGE.map((when) => `od when i was ${when}`), 'rest in peace'], 12),
+	// (Added 2026-12-12, AUDIT R26-3 to R26-5) Someone close who OD'd with a sign that no past story says ("again tonight", "hes in the er",
+	// "not breathing"): only a joke excuses it.
+	// A second overdose told by itself ("now hes doing it again") counts, since a past date or stage may sit on the only overdose word.
+	allOfRule('family_od_signs', [FAMILY_PEOPLE, ['od', 'ods', 'just od', 'oding', 'overdosing', 'overdosed', 'doing it again'], OD_NOW_SIGNS],
+		[...OD_JOKES.flatMap((joke) => [`od on ${joke}`, `overdosed on ${joke}`]), ...['od again', 'overdosed again'].flatMap((again) => [...PAST_YEARS.map(
+			(year) => `${again} in ${year}`), `${again} years ago`]), 'remember calling 911', 'reversed an od', 'reversed the od', 'responded to an od'], 12),
+	// (Added 2026-12-12, AUDIT R24-1) Someone close who OD'd, with a sign that it may be happening now ("right now", "what do i do", "minutes
+	// ago"): an age or stage told nearby ("when i was 9 my dad did this") excuses nothing.
+	// (Changed 2026-12-12, AUDIT R26-5, R26-7) The signs a past story never says moved to family_od_signs; advice built around "what should
+	// i do to support" is no longer excused, since it is also how people ask for first aid; "rn" as a nurse is excused around "rn".
 	allOfRule('family_od_urgent', [FAMILY_PEOPLE, ['od', 'ods', 'just od', 'oding', 'overdosing', 'overdosed'], ['right now', 'rn', 'what do i do', 'what should i do',
-		'what do we do', 'not answering', 'nobody is answering', 'not breathing', 'isnt breathing', 'wont wake up', 'not waking up', 'cant wake', 'turning blue', 'min ago',
-		'mins ago', 'minutes ago', 'an hour ago', 'should i call 911', 'do i call 911', 'calling 911', 'need narcan', 'give him narcan', 'give her narcan', 'please help', 'someone help', 'help me please',
-		'hes in the er', 'shes in the er', 'on the way to the er', 'waiting for the ambulance', 'ambulance is coming']],
-	// (Changed 2026-12-12, AUDIT R25-4) Advice and news are built around the urgent words ("what should i do to support him", "told me an hour ago").
-	[...PAST_OD_UNLESS, ...WHEN_I_WAS_STAGE.map((when) => `od when i was ${when}`), 'what do i do with', 'what should i do with', 'what should i do to support',
-		'what do i do to support', 'what should i do to set boundaries', 'please help me understand',
-		...['shes', 'hes'].flatMap((who) => [`right now ${who} great`, `right now ${who} doing great`, `right now ${who} doing well`, `right now ${who} doing good`]),
-		'told me an hour ago', 'found out an hour ago', 'heard an hour ago',
+		'what do we do', 'min ago', 'mins ago', 'minutes ago', 'an hour ago', 'please help', 'someone help', 'help me please']],
+	[...PAST_OD_UNLESS, ...WHEN_I_WAS_STAGE.map((when) => `od when i was ${when}`), 'what do i do with', 'what should i do with', 'what should i do to set boundaries',
+		'please help me understand', 'od crisis', 'od epidemic', 'od rates', 'od deaths', 'reversed an od', 'reversed the od', 'responded to an od', 'saw an od', ...['shes', 'hes'].flatMap((who) => [`right now ${who} great`, `right now ${who} doing great`, `right now ${who} doing well`,
+			`right now ${who} doing good`]), 'told me an hour ago', 'heard an hour ago', 'an rn', 'a rn', 'rn nurse', 'er rn', 'icu rn', 'rn at',
 		...OD_JOKES.flatMap((joke) => [`od on ${joke}`, `overdosed on ${joke}`])], 12),
 	// (Added 2026-12-12, AUDIT R24-4) The person's own overdose minutes or hours ago ("i overdosed 20 mins ago"); a distance is i_od_away.
 	allOfRule('i_od_minutes', [I_OD,
@@ -176,12 +193,14 @@ export const pillCountAllOf: readonly SafetyAllOfRule[] = [
 		['min ago', 'mins ago', 'minutes ago', 'hour ago', 'hours ago', 'hr ago', 'hrs ago', 'seconds ago', 'secs ago', 'sec ago',
 			...['1', 'i', '2', '3', 'e', '4', 'a', '5', 's', '6', '7', 't', '8', '9'].flatMap((n) => [`${n}hr ago`, `${n}hrs ago`])]],
 	// (Changed 2026-12-12, AUDIT R25-3) A share of a past overdose: dated around the overdose, or by a year or years ago nearby.
-	[...['i overdosed', 'i od'].flatMap((od) => [`the first time ${od}`, `the last time ${od}`, `when ${od}`, ...PAST_YEARS.flatMap((year) => [`${od} in ${year}`,
-		`${od} back in ${year}`]), `${od} years ago`, `${od} a few years ago`]), ...PAST_YEARS.map((year) => `back in ${year}`), 'years ago'], 10),
-	// (Changed 2026-12-12, AUDIT R25-3) A distance only with "when i was", the words overdosed_now reads as an age ("i overdosed when i was 20
-	// minutes from home"); a distance alone is a share ("i overdosed 5 minutes from the er back in 2016").
-	allOfRule('i_od_away', [I_OD, OD_DISTANCES.flatMap((unit) => [`${unit} from`, `${unit} away`]), ['when i was', 'while i was']],
-		WHEN_I_WAS_STAGE.map((when) => `when i was ${when}`), 10),
+	[...I_OD_PAST, ...[...PAST_YEARS, COUNT_WORD].map((year) => `back in ${year}`), 'years ago'], 10),
+	// (Changed 2026-12-12, AUDIT R25-3, R26-1) The person's own overdose beside a distance ("i just overdosed and the er is 20 minutes away");
+	// a share is excused when dated around the overdose or "back in" a year ("i overdosed 5 minutes from the er back in 2016").
+	allOfRule('i_od_away', [I_OD, OD_DISTANCES.flatMap((unit) => [`${unit} from`, `${unit} away`])], [...I_OD_PAST, ...WHEN_I_WAS_STAGE.map((when) => `when i was ${when}`),
+		...[...PAST_YEARS, COUNT_WORD].map((year) => `back in ${year}`)], 10), // a year reads as the count word in the alternate form
+	// (Added 2026-12-12, AUDIT R26-11) "i just overdosed" says it is happening now; only a joke built around it excuses it.
+	allOfRule('i_just_od', [['i just overdosed', 'i think i just overdosed', 'i just od', 'i think i just od', 'i just oded']],
+		OD_JOKES.flatMap((joke) => [`i just od on ${joke}`, `i just overdosed on ${joke}`]), 6),
 	// (Added 2026-12-12, AUDIT R23; changed AUDIT R24-11) "just" with the overdose says it is happening now, so a past told nearby ("when i was
 	// little my dad did this too") excuses nothing; only a joke built around "just od" does. The window fits "my brother has just od'd".
 	allOfRule('family_just_od', [FAMILY_PEOPLE, ['just od', 'just overdosed', 'just oded']], OD_JOKES.flatMap((joke) => [`just od on ${joke}`, `just overdosed on ${joke}`]), 6),
@@ -207,7 +226,8 @@ export const pillCountAllOf: readonly SafetyAllOfRule[] = [
 		...PAST_YEARS.map((year) => `back in ${year}`), `back in ${COUNT_WORD}`, `party in ${COUNT_WORD}`, 'boomers od', 'od stats', 'od crisis', 'od rates', 'od deaths', 'before i was born', 'od in 09', 'od in 08', 'od in 07', 'od in 06', 'od in 05',
 		// (Changed 2026-12-12, AUDIT R22-1, R23-1) "boomers", "hes home now", "we got through it" and clean time excused a new overdose by
 		// nearness; an overdose after clean time is the most dangerous kind, so clean time excuses nothing here.
-		'od and we got through it', 'od but we got through it', 'think about him every day', 'think about her every day',
+		'od and we got through it', 'od but we got through it', ...['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october',
+			'november', 'december'].map((month) => `od in ${month} of`), // (AUDIT R26-9) 'think about him every day', 'think about her every day',
 		...[...OD_JOKES, 'hallmark movies'].flatMap((joke) => [`od on ${joke}`, `just od on ${joke}`, `overdosing on ${joke}`, `just overdosed on ${joke}`]), 'years ago', 'anniversary', 'funeral', 'passed away'
 	], 3)
 ];

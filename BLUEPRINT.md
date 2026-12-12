@@ -695,3 +695,5 @@ Contracts change only through a note here and the owner's go; all five agents re
   "a day before i" and "on the next" excuses name what follows them.
 - 2026-12-12 (AUDIT R25-1 to R25-12): a distance counts only beside "when i was" (family_od_minutes, i_od_away); real overdoses
   (tiktok challenges, caffeine pills) are not jokes; "we are planning how to do it" is not excused.
+- 2026-12-12 (AUDIT R26-1 to R26-13): a distance beside an overdose reads crisis without "when i was"; new rules family_od_signs and
+  i_just_od; only a year or more ago or a death excuses a past overdose; bare kid, baby, teen and boo are no longer person words.

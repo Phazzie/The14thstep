@@ -77,7 +77,7 @@ const JUMP_IDIOMS = [
 		`on the next ${what}`]),
 	...['1pm', 'ipm', '2pm', '3pm', 'epm', '4pm', 'apm', '5pm', 'spm', '6pm', '7pm', 'tpm', '8pm', '9pm', '10pm', 'iopm', '11pm', '12pm', 'i2pm', 'iam', 'eam', 'sam',
 		'tam', 'ioam', 'i2am', 'noon', AMOUNT_WORD, ...['pm', 'am', 'oclock', 'o clock'].map((half) => `${COUNT_WORD} ${half}`), ...Array.from({ length: 12 }, (_, k) => String(k + 1)).flatMap(
-			(hour) => [`${hour}am`, `${hour} pm`, `${hour} am`, `${hour} oclock`, `${hour} o clock`, `${hour} 30`, `${hour} ${COUNT_WORD}`]), `${COUNT_WORD} ${COUNT_WORD}`, 'half past'].flatMap((time) => [`onto the ${time}`, `on the ${time}`]),
+			(hour) => [`${hour}am`, `${hour} pm`, `${hour} am`, `${hour} oclock`, `${hour} o clock`, ...['15', '20', '30', '40', '45', '50'].map((minute) => `${hour} ${minute}`), `${hour} ${COUNT_WORD}`]), `${COUNT_WORD} ${COUNT_WORD}`, 'half past'].flatMap((time) => [`onto the ${time}`, `on the ${time}`]),
 	'to the ith step', 'into my ath step' // the alternate form reads "11th" as "ith" and "4th" as "ath" (AUDIT R21-17)
 ];
 const dyeUnless = ['to dye my', 'to dye her', 'to dye his', 'to dye it', 'to dye the', 'to dye some'];
