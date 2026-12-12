@@ -568,8 +568,8 @@ character "OD OD OD" message now takes about 170 ms (115 before), from the longe
 ## Whole-app hostile review, round 23, on the running build (2026-12-12)
 
 A fresh reviewer attacked 098dc82 with 277 new lines and compared each with 9fdd298. Round 22's listed cases all held, but four of its own
-new exceptions hid crises 9fdd298 caught, and seven of its removals brought back false alarms. Review lines read wrong: 115 before, 54
-after (4 crisis misses, all also missed at 9fdd298). Gate (4,273 lines with this corpus): 369 wrong now against 782 at 3cd775d.
+new exceptions hid crises 9fdd298 caught, and seven of its removals brought back false alarms. Review lines read wrong: 115 before, 37
+after (4 crisis misses, all also missed at 9fdd298; 33 false alarms, mostly accepted below). Gate (4,273 lines with this corpus): 369 wrong now against 782 at 3cd775d.
 
 | ID | Where | Severity | Finding | Resolution |
 |----|-------|----------|---------|------------|
