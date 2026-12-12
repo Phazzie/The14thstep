@@ -309,7 +309,7 @@ function checkNormalization(norm: SafetyNormalizationConfig, need: Need): void {
 	need(Object.entries(norm.lookalikeLetters).every(([from, to]) => oneChar(from) && LOWER_LETTER.test(to)), 'safety.normalization.lookalike_letters');
 	need(norm.blankLetters.every(oneChar) && norm.reversingCharacters.every(oneChar), 'safety.normalization.blank_letters');
 	//     (Added 2026-12-12, AUDIT R13-1, R13-2) reversalEndCharacters are single characters; collapseKeepWords are lowercase words.
-	need(norm.reversalEndCharacters.every(oneChar), 'safety.normalization.reversal_ends');
+	need([norm.reversalEndCharacters, norm.embeddingOpenCharacters, norm.embeddingCloseCharacters, norm.isolateOpenCharacters, norm.isolateCloseCharacters].every((list) => list.every(oneChar)), 'safety.normalization.reversal_ends');
 	need(norm.collapseKeepWords.every((word) => LOWER_LETTERS.test(word)), 'safety.normalization.collapse_keep_words');
 	need(Object.entries(norm.alternateCharacters).every(([from, to]) => oneChar(from) && LOWER_LETTER.test(to)), 'safety.normalization.alternate_characters');
 	need(Object.entries(norm.symbolWords).every(([symbol, word]) => filled(symbol) && LOWER_WORDS.test(word)), 'safety.normalization.symbol_words');

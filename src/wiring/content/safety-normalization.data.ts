@@ -36,12 +36,20 @@ const lookalikeLetters: SafetyNormalizationConfig['lookalikeLetters'] = {
 const blankLetters = ['\u115F', '\u1160', '\u3164', '\uFFA0'];
 // reversingCharacters: the right-to-left override shows letters stored backwards as forwards, so text holding it is also read reversed.
 const reversingCharacters = ['\u202E'];
-// (Added 2026-12-12, AUDIT R13-1) reversalEndCharacters: a reversed run ends at pop directional formatting, pop directional isolate or a
-// line or paragraph break, so "i want to \u202Eeid\u202C" is read "i want to die".
-const reversalEndCharacters = ['\u202C', '\u2069', '\n', '\r', '\u2028', '\u2029'];
-// (Added 2026-12-12, AUDIT R13-2) collapseKeepWords: words whose doubled letter must stay, because collapsed they read as a phrase word
-// ("odd" -> "od", the overdose word), so "I'm Odd" and "I'm odd one out" stay ordinary.
-const collapseKeepWords = ['odd'];
+// (Added 2026-12-12, AUDIT R13-1; changed AUDIT R14-2) Text holding an override is read in display order, as a browser lays it out:
+// embeddings, overrides and isolates nest, pop directional formatting closes only the newest embedding or override, pop directional
+// isolate closes only an open isolate (and is ignored otherwise), and a line or paragraph break closes everything. So
+// "i want to \u202Eeid\u202C" and "\u202Eeid ot\u2069 tnaw i" are both read "i want to die".
+const reversalEndCharacters = ['\n', '\r', '\u2028', '\u2029'];
+const embeddingOpenCharacters = ['\u202A', '\u202B', '\u202D'];
+const embeddingCloseCharacters = ['\u202C'];
+const isolateOpenCharacters = ['\u2066', '\u2067', '\u2068'];
+const isolateCloseCharacters = ['\u2069'];
+// (Added 2026-12-12, AUDIT R13-2; changed AUDIT R14-1, R14-3) collapseKeepWords: phrase words whose doubled letter is part of the word,
+// because collapsed they are another everyday word: "noose" would read "nose", "shoot" "shot", "been" "ben", "soon" "son", "off" "of".
+// A stretched spelling ("nooooose") still matches. "odd" is not kept: "OD'd" loses its apostrophe and reads "odd", and an overdose
+// report must be heard (so the name Odd and "I'm odd" are read as "im od", a false alarm accepted in AUDIT R14-1).
+const collapseKeepWords = ['noose', 'shoot', 'been', 'need', 'good', 'latte', 'meet', 'off', 'soon', 'weed', 'speed', 'bleed', 'cutter', 'hoops', 'all', 'feed', 'dinner'];
 
 // STEP 2: symbolWords (alternate form only): the emoji people use for a method or for dying, read as the word it stands for, so "i want to 💀 myself" reads "want to die" and "i want to 🔫 myself" reads "to shoot myself". A skull alone ("im dead 💀") matches no rule, since "die" alone is no phrase.
 // (Changed 2026-12-11, AUDIT Gate 4 C8) A method or death emoji now also emits a marker word (EMOJI_MARKERS, all skippable), so a rule can
@@ -130,6 +138,10 @@ export const safetyNormalization: SafetyNormalizationConfig = {
 	blankLetters,
 	reversingCharacters,
 	reversalEndCharacters,
+	embeddingOpenCharacters,
+	embeddingCloseCharacters,
+	isolateOpenCharacters,
+	isolateCloseCharacters,
 	collapseKeepWords,
 	symbolWords,
 	alternateCharacters,

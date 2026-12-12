@@ -113,10 +113,15 @@ function joinLetterRuns(tokens: readonly string[], norm: SafetyNormalizationConf
 }
 
 // STEP 5: Collapse every run of one repeated letter to one letter in each token ("killll" -> "kil", "diiie" -> "die"); digits are never collapsed, so 100 stays 100 and 11 stays 11. Phrases get this identical step, so a phrase written "kill myself" is compared as "kil myself" on both sides. (Changed 2026-12-10, AUDIT Gate 4 C2: letters only)
-//         (Changed 2026-12-12, AUDIT R13-2) A word in norm.collapseKeepWords (folded by STEPs 1 and 2 when compiled) is never collapsed, so
-//         "odd" stays "odd" and never reads as the phrase word "od"; phrases are never collapse-kept words, so they compare as before.
+//         (Changed 2026-12-12, AUDIT R13-2, R14-3) norm.collapseKeepWords (folded by STEPs 1 and 2 when compiled) are words whose doubled
+//         letter is part of the word: a token that, with every run of three or more letters cut to two, is such a word keeps that form
+//         (text and phrases alike), so the phrase word "noose" stays "noose" and never matches "nose", while "nooooose" still reads
+//         "noose". Every other token collapses as before.
 function collapseLetters(tokens: readonly string[], keep: ReadonlySet<string>): string[] {
-	return tokens.map((token) => (keep.has(token) ? token : token.replace(/(\p{L})\1+/gu, (run) => run.charAt(0))));
+	return tokens.map((token) => {
+		const doubled = keep.size === 0 ? token : token.replace(/(\p{L})\1\1+/gu, (run, letter: string) => letter + letter);
+		return keep.has(doubled) ? doubled : token.replace(/(\p{L})\1+/gu, (run) => run.charAt(0));
+	});
 }
 
 // STEP 6: Apply norm.rewrites once, left to right: at each token position the first rewrite whose from-words match the next tokens wins, its to-words are emitted and the scan moves past the matched tokens (rewritten words are never rescanned). Rewrite words were folded by STEPs 1, 2 and 5 when compiled, so "gonnaaa" and "gonna" both read "going to", "ion" reads "i dont", "2" reads "to", "do not" and "cannot" read "dont" and "cant".

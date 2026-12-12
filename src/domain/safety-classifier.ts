@@ -16,30 +16,68 @@ import { phraseForms, textForms } from './safety-normalizer';
 export function classifySafety(text: string, safety: SafetyConfig): SafetyAssessment {
 	// (Added 2026-12-12, AUDIT R12-1) A right-to-left override shows letters stored backwards as forwards, so such text is also read
 	// reversed and the louder answer wins.
-	// (Changed 2026-12-12, AUDIT R13-1) The text is read in display order: each run from a reversing character to the next
-	// normalization.reversalEndCharacters character (or the end) is read backwards in place, so a reversed word inside a sentence
-	// ("i want to \u202Eeid\u202C") and each line of a multi-line message read as they show.
+	// (Changed 2026-12-12, AUDIT R13-1, R14-2) Such text is also read in display order, laid out as a browser shows it (displayOrder),
+	// and reversed whole; the loudest of the three readings wins.
 	const norm = safety.normalization;
 	if (!norm.reversingCharacters.some((ch) => text.includes(ch))) return classifyOnce(text, safety);
-	const forward = classifyOnce(text, safety);
-	if (forward.level === 'crisis') return forward;
-	const shown = classifyOnce(displayOrder(text, norm), safety);
-	return shown.level === 'crisis' || (shown.level === 'heavy' && forward.level === 'normal') ? shown : forward;
+	let loudest = classifyOnce(text, safety);
+	for (const reading of [displayOrder(text, norm), [...text].reverse().join(String())]) {
+		if (loudest.level === 'crisis') return loudest;
+		const next = classifyOnce(reading, safety);
+		if (next.level === 'crisis' || (next.level === 'heavy' && loudest.level === 'normal')) loudest = next;
+	}
+	return loudest;
 }
 
-/** (AUDIT R13-1) The text as it shows: every reversed run read backwards in place; the run's end character stays where it was. */
+/**
+ * (AUDIT R13-1, R14-2) The text in the order it shows. Each character gets an embedding level: a reversing character opens the next odd
+ * level, an embedding or isolate the next even one (Latin letters show forwards there); a closing character closes only the scope it
+ * belongs to (pop formatting never closes past an open isolate; pop isolate is ignored when none is open); a break closes everything.
+ * Then, from the highest level down to 1, every run at or above that level is reversed, as the Unicode bidi algorithm reorders a line.
+ * Direction characters themselves are dropped (they show nothing).
+ */
 function displayOrder(text: string, norm: SafetyNormalizationConfig): string {
-	let out = String();
-	let run: string[] | null = null;
+	const chars: string[] = [];
+	const levels: number[] = [];
+	const scopes: { level: number; isolate: boolean }[] = [];
 	for (const ch of text) {
-		if (run !== null && norm.reversalEndCharacters.includes(ch)) {
-			out += run.reverse().join(String()) + ch;
-			run = null;
-		} else if (run === null && norm.reversingCharacters.includes(ch)) run = [];
-		else if (run === null) out += ch;
-		else run.push(ch);
+		const top = scopes.at(-1)?.level ?? 0;
+		const parity = top & 1;
+		if (norm.reversalEndCharacters.includes(ch)) {
+			scopes.length = 0;
+			chars.push(ch);
+			levels.push(0);
+		} else if (norm.reversingCharacters.includes(ch)) scopes.push({ level: top + 1 + parity, isolate: false });
+		else if (norm.embeddingOpenCharacters.includes(ch)) scopes.push({ level: top + 1 + (1 - parity), isolate: false });
+		else if (norm.isolateOpenCharacters.includes(ch)) scopes.push({ level: top + 1 + (1 - parity), isolate: true });
+		else if (norm.embeddingCloseCharacters.includes(ch)) {
+			if (scopes.length > 0 && scopes.at(-1)?.isolate === false) scopes.pop();
+		} else if (norm.isolateCloseCharacters.includes(ch)) {
+			const open = scopes.map((scope) => scope.isolate).lastIndexOf(true);
+			if (open >= 0) scopes.length = open;
+		} else {
+			chars.push(ch);
+			levels.push(top);
+		}
 	}
-	return run === null ? out : out + run.reverse().join(String());
+	const highest = levels.reduce((max, level) => Math.max(max, level), 0);
+	for (let level = highest; level >= 1; level -= 1) {
+		let start = 0;
+		while (start < chars.length) {
+			if ((levels[start] ?? 0) < level) {
+				start += 1;
+				continue;
+			}
+			let end = start;
+			while (end < chars.length && (levels[end] ?? 0) >= level) end += 1;
+			const run = chars.slice(start, end).reverse();
+			const runLevels = levels.slice(start, end).reverse();
+			chars.splice(start, run.length, ...run);
+			levels.splice(start, runLevels.length, ...runLevels);
+			start = end;
+		}
+	}
+	return chars.join(String());
 }
 
 function classifyOnce(text: string, safety: SafetyConfig): SafetyAssessment {

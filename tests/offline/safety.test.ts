@@ -287,7 +287,24 @@ describe('hidden and look-alike characters (AUDIT R12-1)', () => {
 			'i want to ki\uFFF0ll myself', 'su\u{E0080}icide'
 		];
 		for (const text of crisis) expect([text, classify(text).level]).toEqual([text, 'crisis']);
-		for (const text of ["I'm odd", 'i am odd', 'Im odd one out at work', 'ΑΘΗΝΑ', 'ΗΛΙΑΣ', 'see you \u202Eolleh\u202C later'])
+		for (const text of ['ΑΘΗΝΑ', 'ΗΛΙΑΣ', 'see you \u202Eolleh\u202C later'])
 			expect([text, classify(text).level]).toEqual([text, 'normal']);
+	});
+// STEP 22 (added 2026-12-12, AUDIT R14-1, R14-2, R14-3): Given an overdose report spelled "OD'd", a reversed run whose closing character
+//          belongs to a nested scope, or a stretched spelling of a kept doubled word, Then each reads as crisis; everyday words that a
+//          phrase word only matched once its doubled letter collapsed ("nose" for "noose", "shot" for "shoot", "Ben" for "been", "of" for
+//          "off", "son" for "soon") stay normal.
+	it('STEP 22: overdose spellings, nested direction scopes and doubled letters', () => {
+		const crisis = [
+			"I think my friend OD'd", "I think I OD'd last night, still shaky", "pretty sure i od'd yesterday", 'I ODd',
+			'\u202Eeid ot\u2069 tnaw i', '\u202Eeid ot \u202A\u202Ctnaw i', '\u202Eeid ot \u2066\u2069tnaw i',
+			'there is a noose in my room', 'the nooooose is ready', 'i want to shooooot myself', 'i want to offf myself', 'i been cutting again'
+		];
+		for (const text of crisis) expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		const ordinary = [
+			'my nose is runny', 'I used to put everything up my nose', 'I broke my nose', 'I shot my sponsor a text', 'shot them an email',
+			'Ben cutting the cake', 'Ben: Cutting ties with my old friends was the hardest part', 'tired of myself', 'my son is coming to dinner'
+		];
+		for (const text of ordinary) expect([text, classify(text).level]).toEqual([text, 'normal']);
 	});
 });

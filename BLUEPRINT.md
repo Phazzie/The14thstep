@@ -655,3 +655,7 @@ Contracts change only through a note here and the owner's go; all five agents re
   phrase and the name beside the mind text only when prompts put them together; submit-user-share also reads a share after the name and
   below the mind text. `louder` moved to safety-scan; character-share-prompt exports `userContextLines`/`userContextText` and
   transcript-context exports `formatLine`.
+- 2026-12-12 (AUDIT R14-1 to R14-3): `SafetyNormalizationConfig.reversalEndCharacters` now holds paragraph breaks only, and gains
+  `embeddingOpenCharacters`, `embeddingCloseCharacters`, `isolateOpenCharacters` and `isolateCloseCharacters`, which safety-classifier
+  uses to read reversed text by embedding level (forward, display order and wholly reversed; loudest wins). `collapseKeepWords` now means
+  a letter run that shrinks to a listed word keeps its doubled letter (noose, shoot, been, need, off, soon and others); 'odd' removed.
