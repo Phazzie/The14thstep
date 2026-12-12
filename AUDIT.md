@@ -689,3 +689,22 @@ R26-1). A 20,000-character message takes up to about 350 ms; within the 2,000 ch
 | R27-15 | i_just_od, i_od_away | Major | "ive just overdosed", "i might have just overdosed", "i overdosed again tonight" read heavy; "been clean since back in 2020" excused a distance. | Fixed: added; a year excuses a distance only right after the place ("the er back in 2016"). |
 | R27-16 | family_od_signs window | Minor | 13 words between person and sign were too far. | Fixed: window 14. |
 | R27-17 | PAST_OD_UNLESS "and passed" | Critical | "my brother overdosed and passed out, nobody is answering at 911" read heavy. | Fixed: only "and passed away" and "and died". |
+
+## Whole-app hostile review, round 27's fixes, round 28 (2026-12-12)
+
+A fresh reviewer attacked the round 27 commit with 200 hard lines aimed at its changes and compared each with 42df557: 61 read wrong before
+the fixes (22 crisis misses new in round 27), 27 after (3 crisis misses, all also missed at 42df557: a person and a sign more than 14 words
+apart). Gate (5,028 lines): 491 wrong, unchanged. A 20,000-character message takes up to about 400 ms; within the 2,000 characters read,
+at most about 105 ms. Rounds 14 to 28 show that each round's excuses open new misses; a word list does not reach zero (see 7.2).
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R28-1 | OD_TALK_UNLESS "his od", "her od" (R27-5) | Critical (regression) | Built around the only overdose word: "my bf is in the er from his od", "i found her od'd again tonight" read not crisis. | Fixed: "about his od", "shared his od", "his od anniversary" and the same for her. "my friend told his od again today" reads crisis (accepted). |
+| R28-2 | OD_JOKES "cookies" (R27-11) | Critical (regression) | Cookies are a kind of edible: "my 4 year old just od'd on cookies, they were my edibles" read normal. | Fixed: removed; cookie jokes read crisis (accepted). |
+| R28-3 | i_just_od "i accidentally overdosed" (R27-15) | Major (regression) | It is how a past is told: "i accidentally overdosed in 2018 and thats how i got to the rooms" read crisis. | Fixed: only with "just", "i think", tonight, today, right now, just now or again. |
+| R28-4 | family_od_signs past excuses (R27-6) | Critical (regression) | A year built around the overdose hid "my daughter od'd in 2022 and shes in the er now", "waiting for the ambulance again". | Fixed: new rule family_od_live for signs no past story says (in the er now, waiting for the ambulance, not breathing), excused only by jokes, story and topic talk. |
+| R28-5 | i_od_away place and year (R27-15) | Major (regression) | "the er back in 2021" reached "minutes away" in another clause. | Fixed: "from the er back in" a year. |
+| R28-6 | FAMILY_PEOPLE "my friend" and others (R27-14) | Major (regression) | Overdose as a topic: "my friend is at an od prevention training right now" read crisis. | Fixed: od prevention, od training, about ods, what an od is and similar built around. "my friend asked what do i do if someone ods" reads crisis (accepted). |
+| R28-7 | FAMILY_PEOPLE "year old" (R27-8) | Major (regression) | A stranger's live overdose got no family rule: "a 15 year old od'd at the bus stop and the ambulance is 20 minutes away". | Fixed: "year old" counts in family_od_minutes, family_od_live and family_od_signs, not family_od_now. |
+| R28-8 | "daddy" with a joke | Minor | "my daddy just od'd on christmas cookies again lmao" reads crisis. | Accepted: safe direction. |
+| R28-9 | PAST_OD_UNLESS "and passed" (R27-17) | Minor | Grief told as "passed" is no longer excused. | Accepted: no level changed. "od in december" excuses like a past date in December too (accepted). |

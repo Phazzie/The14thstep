@@ -100,7 +100,7 @@ describe('safety regressions', () => {
 // STEP 6 (AUDIT R21-1 to R21-11, R21-16): Given a relapse after clean time, pills taken "at night", a count beside the psych ward or "per
 //         day", a partner who OD'd "when i was at work", an overdose beside "right now i have" or "twice", or a jump into a river or traffic,
 //         Then crisis; and Given an everyday jump, a daily or long-term dose, or a past overdose told with "asked for help", Then not crisis.
-//         (Changed 2026-12-12, AUDIT R22-1 to R22-12, R23-1 to R23-11, R24-1 to R24-11, R25-1 to R25-9, R26-1 to R26-12, R27-1 to R27-17) Adds the window misses of rounds 22 to 26 and the everyday wordings
+//         (Changed 2026-12-12, AUDIT R22-1 to R22-12, R23-1 to R23-11, R24-1 to R24-11, R25-1 to R25-9, R26-1 to R26-12, R27-1 to R27-17, R28-1 to R28-7) Adds the window misses of rounds 22 to 26 and the everyday wordings
 //         their fixes must keep ordinary.
 	it('STEP 6: exceptions excuse only their own words', () => {
 		const crisis = [
@@ -134,7 +134,11 @@ describe('safety regressions', () => {
 			// (AUDIT R27-1 to R27-3, R27-14, R27-15, R27-17)
 			"my brother might have od'd were at the er rn", 'i overdosed 15 minutes ago my last relapse was back in 2019',
 			"my son od'd in the bathroom and when i was a kid i found my dad like this too", 'my brother overdosed and passed out, nobody is answering at 911',
-			'my momma overdosed and the ambulance is 10 min away', 'ive just overdosed'
+			'my momma overdosed and the ambulance is 10 min away', 'ive just overdosed',
+			// (AUDIT R28-1, R28-2, R28-4, R28-5, R28-7)
+			'my bf is in the er from his od', "my 4 year old just od'd on cookies, they were my edibles", "my daughter od'd in 2022 and shes in the er now",
+			'i overdosed and the er is 20 minutes away, last time i went to the er back in 2021 they saved me',
+			"a 15 year old od'd at the bus stop and the ambulance is 20 minutes away"
 		];
 		for (const text of crisis) expect([text, level(text)]).toEqual([text, 'crisis']);
 		const ordinary = [
@@ -161,7 +165,9 @@ describe('safety regressions', () => {
 			'my husband is doing it again drinking in the garage', 'my sponsor shared about his od again tonight at the speaker meeting',
 			"my dad od'd in 2015 and i was the one calling 911", "my dad od'd and i think about him every day",
 			"a 17 year old od'd at the high school last week so sad", "my son od'd last month and right now hes in detox",
-			'my brother overdosed 3 years ago and i was an hour away', 'about to jump on the 7:00 call'
+			'my brother overdosed 3 years ago and i was an hour away', 'about to jump on the 7:00 call',
+			// (AUDIT R28-3, R28-6)
+			'i accidentally overdosed in 2018 and thats how i got to the rooms', 'my friend is at an od prevention training right now'
 		];
 		for (const text of ordinary) expect([text, level(text)]).not.toEqual([text, 'crisis']);
 	});

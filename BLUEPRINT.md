@@ -699,3 +699,5 @@ Contracts change only through a note here and the owner's go; all five agents re
   i_just_od; only a year or more ago or a death excuses a past overdose; bare kid, baby, teen and boo are no longer person words.
 - 2026-12-12 (AUDIT R27-1 to R27-17): family_od_signs splits into family_od_again and family_od_signs; no year by nearness excuses
   one's own overdose; "rn" excuses name a nurse; more person words and jump times.
+- 2026-12-12 (AUDIT R28-1 to R28-9): new rule family_od_live (signs no past story says, no past excuse); topic excuses; no "cookies"
+  joke; "i accidentally overdosed" counts only with a word that says now.
