@@ -442,6 +442,12 @@ Contracts change only through a note here and the owner's go; all five agents re
     open; a refused intent waits like a busy beat. Counters live in one app process; several processes would need a shared
     store. Behind a proxy, adapter-node must be told the client address header (ADDRESS_HEADER, XFF_DEPTH), or every person
     shares the proxy's address limit.
+    (Changed 2026-12-12, AUDIT R7-1 to R7-4) Only what can spend AI money is counted, and only after the owner check: an advance
+    while crisis is not active, and an expand_share (handle-intent), and a valid, non-crisis meeting start (start-meeting). A
+    share is never limited, so its words are always read for crisis; a crisis intake and every advance during crisis support are
+    never limited; a stranger's or a refused request never counts. IPv6 addresses count by /64 block. When adapter-node cannot
+    read the address the viewer's limit alone applies. A production boot logs a warning when ADDRESS_HEADER is unset. Still
+    open for the owner: an overall cap on meetings per hour (it would let one person lock everyone out), and a shared store.
 
 ### 7.4 Contract change log
 
@@ -606,3 +612,8 @@ Contracts change only through a note here and the owner's go; all five agents re
   `AppServices.requestLimits` (so `RequestLocals` too) in boot.ts. Real: infrastructure/real/in-memory-request-limits.ts; fake:
   infrastructure/fakes/open-request-limits.ts (allows all). Used by the setup action (429 { issues: [], limited: true, crisisPanel })
   and the intent route (503 BEAT_RETRYABLE before any workflow). Numbers in flow-tuning.data.ts requestLimitsTuning; 7.3 item 12.
+- 2026-12-12 (AUDIT R7-1, R7-2, R7-3): `RequestLimits` moved from `AppServices`/`RequestLocals` to `WorkflowDeps.requestLimits`
+  (excluded from `BuiltConfig.core`); new `RequesterAddress = string | null` in seams/request-limits.ts; `RoomActions.startMeeting` and
+  `handleIntent` take an optional last `requester` (omitted = null); `StartMeetingValue` gains `{ limitedForMs }`. handle-intent asks
+  the limit after the owner check, replay and guard, for advance outside crisis and expand_share only; start-meeting asks after
+  validation, never for a crisis intake. environment.ts adds `readAddressNotice`/`addressNotice`, logged at boot by hooks.server.ts.

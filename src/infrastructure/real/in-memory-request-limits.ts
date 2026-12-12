@@ -15,7 +15,7 @@ import type { Result } from '../../contracts/result';
 import type { LimiterErrorCode } from '../../contracts/errors';
 import type { RequestLimitRule, RequestLimitsConfig } from '../../contracts/config';
 import type { ClockSeam } from '../../contracts/seams/clock';
-import type { LimitDecision, RequestLimits } from '../../contracts/seams/request-limits';
+import type { LimitDecision, RequestLimits, RequesterAddress } from '../../contracts/seams/request-limits';
 
 /** One fixed window: when it started and how many requests it has let through. */
 interface Counter {
@@ -30,6 +30,9 @@ const INTENT = 'intent';
 const VIEWER = 'v';
 const ADDRESS = 'a';
 const SEPARATOR = '|';
+const IPV6_GROUPS = 8;
+const IPV6_PREFIX_GROUPS = 4; // A /64: the block one household or machine usually holds (AUDIT R7-4).
+const MAPPED_V4 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
 
 export class InMemoryRequestLimits implements RequestLimits {
 	private readonly counters = new Map<string, Counter>();
@@ -42,20 +45,23 @@ export class InMemoryRequestLimits implements RequestLimits {
 
 // SIGNATURE: allowMeetingStart(viewerId, address): Result<LimitDecision, LimiterErrorCode>
 // STEP 2: A meeting start checks two keys, start|v|{viewerId} against meetingStartsPerViewer and start|a|{address} against meetingStartsPerAddress.
-	allowMeetingStart(viewerId: ViewerId, address: string): Result<LimitDecision, LimiterErrorCode> {
-		return this.take([
-			[key(START, VIEWER, viewerId), this.config.meetingStartsPerViewer],
-			[key(START, ADDRESS, address), this.config.meetingStartsPerAddress]
-		]);
+//         (Changed 2026-12-12, AUDIT R7-2) A null address checks the viewer key only. (Changed 2026-12-12, AUDIT R7-4) The address key is
+//         addressKey(address): an IPv6 address counts by its /64 block (an IPv4-mapped one by its IPv4 address); IPv4 counts as written.
+	allowMeetingStart(viewerId: ViewerId, address: RequesterAddress): Result<LimitDecision, LimiterErrorCode> {
+		return this.take(this.checks(START, viewerId, address, this.config.meetingStartsPerViewer, this.config.meetingStartsPerAddress));
 	}
 
 // SIGNATURE: allowIntent(viewerId, address): Result<LimitDecision, LimiterErrorCode>
 // STEP 3: An intent checks intent|v|{viewerId} against intentsPerViewer and intent|a|{address} against intentsPerAddress.
-	allowIntent(viewerId: ViewerId, address: string): Result<LimitDecision, LimiterErrorCode> {
-		return this.take([
-			[key(INTENT, VIEWER, viewerId), this.config.intentsPerViewer],
-			[key(INTENT, ADDRESS, address), this.config.intentsPerAddress]
-		]);
+//         (Changed 2026-12-12, AUDIT R7-2 and R7-4) The same null and addressKey rules as STEP 2.
+	allowIntent(viewerId: ViewerId, address: RequesterAddress): Result<LimitDecision, LimiterErrorCode> {
+		return this.take(this.checks(INTENT, viewerId, address, this.config.intentsPerViewer, this.config.intentsPerAddress));
+	}
+
+	/** STEPs 2 and 3: the viewer key, plus the address key when the address is known. */
+	private checks(kind: string, viewerId: ViewerId, address: RequesterAddress, perViewer: RequestLimitRule, perAddress: RequestLimitRule) {
+		const viewer = [key(kind, VIEWER, viewerId), perViewer] as const;
+		return address === null ? [viewer] : [viewer, [key(kind, ADDRESS, addressKey(address)), perAddress] as const];
 	}
 
 	/** STEPs 4-7 for a set of keys that must all have room. */
@@ -93,6 +99,18 @@ export class InMemoryRequestLimits implements RequestLimits {
 			this.counters.delete(name);
 		}
 	}
+}
+
+/** STEPs 2-3: IPv4 as written; IPv4-mapped IPv6 as its IPv4; other IPv6 as its first four groups (its /64), lower case. */
+function addressKey(address: string): string {
+	const mapped = MAPPED_V4.exec(address);
+	if (mapped?.[1] !== undefined) return mapped[1];
+	if (!address.includes(':')) return address;
+	const [head = '', tail] = address.toLowerCase().split('%')[0]!.split('::');
+	const front = head === '' ? [] : head.split(':');
+	const back = tail === undefined || tail === '' ? [] : tail.split(':');
+	const fill = tail === undefined ? [] : Array<string>(Math.max(0, IPV6_GROUPS - front.length - back.length)).fill('0');
+	return [...front, ...fill, ...back].slice(0, IPV6_PREFIX_GROUPS).map((group) => group.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
 
 function key(kind: string, who: string, id: string): string {

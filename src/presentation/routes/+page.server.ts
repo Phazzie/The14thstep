@@ -6,9 +6,11 @@
 // INPUTS: event.locals.viewerId (ViewerId), event.locals.actions (RoomActions), event.locals.intakeOptions (IntakeOptionsConfig labels for the form), event.request FormData;
 //         event.locals.inputLimits and event.locals.collapsedCrisisPanel (added 2026-12-11, AUDIT X1);
 //         event.locals.requestLimits and event.getClientAddress() (added 2026-12-12, AUDIT R6-1)
+//         (Changed 2026-12-12, AUDIT R7-1) event.locals.requestLimits no longer: start-meeting asks the limits after validating the form.
 // OUTPUTS: load: { cleanTimeOptions, moodOptions }; actions.default: redirect 303 to /meeting/{meetingId}, or fail(400, { issues }), or error(503)
 //          (Changed 2026-12-11, AUDIT X1) load also returns inputLimits; fail(400) also carries crisisPanel (expanded) when crisisSupport is true.
 //          (Changed 2026-12-12, AUDIT R6-1) actions.default may also answer fail(429, { issues: [], limited: true, crisisPanel }) with the panel expanded.
+//          (Changed 2026-12-12, AUDIT R7-3) That 429 now answers startMeeting's ok({ limitedForMs }), so a refused form never uses up the limit.
 // STATUS: TRANSLATED
 
 import { error, fail, redirect, type Actions, type ServerLoad } from '@sveltejs/kit';
@@ -57,17 +59,21 @@ export const actions: Actions = {
 //         (Changed 2026-12-12, AUDIT R6-1) Before starting, ask locals.requestLimits.allowMeetingStart(viewerId, getClientAddress()). Refused ->
 //         fail(429, { issues: [], limited: true, crisisPanel }) with the crisis panel expanded, because the words were not read and may hold a
 //         crisis; the page says to wait a little and try again. A limiter error lets the request through (fail open).
-		const decision = locals.requestLimits.allowMeetingStart(viewerId, getClientAddress());
-		if (decision.ok && !decision.value.allowed) {
-			const { resourceTitle, resourceLines } = locals.collapsedCrisisPanel;
-			const crisisPanel: CrisisPanelView = { expanded: true, title: resourceTitle, resourceLines };
-			return fail(TOO_MANY, { issues: [], limited: true, crisisPanel });
-		}
+//         (Changed 2026-12-12, AUDIT R7-1 and R7-3) The limit moved into start-meeting, after the words are read and the form is valid, and a
+//         crisis intake is never limited. Here only the client address is read: getClientAddress() throws when ADDRESS_HEADER is set but the
+//         request lacks that header (AUDIT R7-2), and then the address is null (the viewer's limit alone applies) rather than a 500.
 // STEP 4: actions.default: call actions.startMeeting(viewerId, form).
-		const result = await locals.actions.startMeeting(viewerId, form);
+//         (Changed 2026-12-12, AUDIT R7-1) with the requester address as the third argument.
+		const result = await locals.actions.startMeeting(viewerId, form, addressOf(getClientAddress));
 // STEP 5: ok + { meetingId } -> redirect(303, `/meeting/${meetingId}`). The URL carries the meeting id only; no intake field is ever added to it.
 		if (result.ok) {
 			if ('meetingId' in result.value) redirect(SEE_OTHER, `/meeting/${result.value.meetingId}`);
+//         (Added 2026-12-12, AUDIT R7-3) ok + { limitedForMs } -> fail(429, { issues: [], limited: true, crisisPanel }) with the panel expanded,
+//         as STEP 3 described; the page says to wait a little and try again. Nothing was created.
+			if ('limitedForMs' in result.value) {
+				const { resourceTitle, resourceLines } = locals.collapsedCrisisPanel;
+				return fail(TOO_MANY, { issues: [], limited: true, crisisPanel: { expanded: true, title: resourceTitle, resourceLines } satisfies CrisisPanelView });
+			}
 // STEP 6: ok + { issues } -> fail(400, { issues }). Return the issues only; never echo the submitted mindText back in the response.
 //         (Changed 2026-12-11, AUDIT X1) When crisisSupport is true (crisis words in an answer that could not start a meeting), also return
 //         crisisPanel = the collapsed panel's title and resource lines with expanded true; the root layout shows it open. Still no answer echoed.
@@ -82,6 +88,15 @@ export const actions: Actions = {
 		error(SERVER_ERROR, GENERIC_ERROR_LINE);
 	}
 };
+
+/** STEP 3 (AUDIT R7-2): the client address, or null when adapter-node cannot read it (it throws when ADDRESS_HEADER's header is missing). */
+function addressOf(getClientAddress: () => string): string | null {
+	try {
+		return getClientAddress();
+	} catch {
+		return null;
+	}
+}
 
 /** A missing field stays undefined, as RawIntakeForm expects in practice; a present one stays the raw entry. */
 function fieldOf(data: FormData, name: keyof RawIntakeForm): unknown {

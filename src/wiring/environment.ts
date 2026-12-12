@@ -4,7 +4,7 @@
 // ALLOWED IMPORTS: src/contracts/boot.ts (AppEnvironment, AppMode), src/contracts/errors.ts (BootErrorCode), src/contracts/result.ts; src/wiring/content/flow-tuning.data.ts (the optional-variable defaults); $env/dynamic/private (the ONLY file that reads env)
 // FORBIDDEN IMPORTS: process.env anywhere else; src/domain/*; src/application/*; src/infrastructure/*; src/presentation/*
 // INPUTS: the raw environment map from $env/dynamic/private (string | undefined values)
-// OUTPUTS: Result<AppEnvironment, BootErrorCode>; AppEnvironment is declared in src/contracts/boot.ts (no new type here); readOriginNotice() / originNotice(raw): string | null, the boot-log warning when a production build has no ORIGIN (added 2026-12-10, AUDIT Gate 4 P11)
+// OUTPUTS: Result<AppEnvironment, BootErrorCode>; AppEnvironment is declared in src/contracts/boot.ts (no new type here); readOriginNotice() / originNotice(raw): string | null, the boot-log warning when a production build has no ORIGIN (added 2026-12-10, AUDIT Gate 4 P11); readAddressNotice() / addressNotice(raw): string | null, the same for ADDRESS_HEADER (added 2026-12-12, AUDIT R7-2)
 // STATUS: TRANSLATED
 
 // SIGNATURE: readEnvironment(): Result<AppEnvironment, BootErrorCode>   (reads $env/dynamic/private once)
@@ -137,6 +137,23 @@ function isHttpsBase(value: string): boolean {
 const ORIGIN_NOTICE = 'ORIGIN is not set (nor PROTOCOL_HEADER with HOST_HEADER). Behind a proxy or load balancer, adapter-node then sees the '
 	+ 'internal address as the request origin, so the intent route answers 403 to every intent and SvelteKit refuses form posts. '
 	+ 'Set ORIGIN to the public https origin of this app (or set PROTOCOL_HEADER and HOST_HEADER).';
+
+// STEP 9: (Added 2026-12-12, AUDIT R7-2) ADDRESS_HEADER (adapter-node's own variable, never part of AppEnvironment): the request limits
+//         count each client address (BLUEPRINT 7.3 #12). Behind a proxy, adapter-node reports the proxy's address for every visitor unless
+//         ADDRESS_HEADER (with XFF_DEPTH for X-Forwarded-For) names the forwarded header, so the whole site would share one address limit.
+//         addressNotice returns a plain warning naming the variables when ADDRESS_HEADER is unset, else null; hooks.server.ts logs it at
+//         boot of a production build only. It never halts boot, because an app served without a proxy needs neither.
+const ADDRESS_NOTICE = 'ADDRESS_HEADER is not set. Behind a proxy or load balancer, adapter-node then reports the proxy\'s address for every '
+	+ 'visitor, so everyone shares one address limit. Set ADDRESS_HEADER (and XFF_DEPTH for X-Forwarded-For) '
+	+ 'to the header your proxy writes, or ignore this when the app is served directly.';
+
+export function readAddressNotice(): string | null {
+	return addressNotice(env);
+}
+
+export function addressNotice(raw: RawEnv): string | null {
+	return present(raw, 'ADDRESS_HEADER') === null ? ADDRESS_NOTICE : null;
+}
 
 export function readOriginNotice(): string | null {
 	return originNotice(env);

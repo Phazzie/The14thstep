@@ -3,7 +3,7 @@
 // PURPOSE: Bind the five RoomActions to fresh fakes for one test or harness run.
 // ALLOWED IMPORTS: src/contracts/* (test-controls.ts included), src/domain/*, src/application/*, src/infrastructure/fakes/*, src/wiring/config-builder.ts, src/wiring/content-validator.ts, src/wiring/tuning-validator.ts, src/wiring/content/flow-tuning.data.ts (environmentDefaults, for the fixed test environment) (Changed 2026-12-10, Gate 3 W2: the file already imports it)
 // FORBIDDEN IMPORTS: src/presentation/* (wiring never imports presentation); src/infrastructure/real/* (offline tests never touch real adapters; parity tests import real adapters directly); src/wiring/app-wiring.ts
-// INPUTS: optional overrides { startAt: EpochMs, ids: string[], seeds: MeetingSeed[], viewerId: ViewerId, clockUnavailable, randomUnavailable, identityUnavailable, telemetryDropAll (booleans, fixed at construction), config: partial slice overrides for content tests }
+// INPUTS: optional overrides { startAt: EpochMs, ids: string[], seeds: MeetingSeed[], viewerId: ViewerId, clockUnavailable, randomUnavailable, identityUnavailable, telemetryDropAll (booleans, fixed at construction), requestLimits (AUDIT R7-1), config: partial slice overrides for content tests }
 // OUTPUTS: createTestServices(overrides): TestServices (src/contracts/test-controls.ts): the AppServices fields (mode 'test', harness null) plus controls { ai, meetings, memory, clock, broadcast, telemetry }
 // STATUS: TRANSLATED
 
@@ -18,6 +18,7 @@ import type { BootErrorCode } from '../contracts/errors';
 import type { Result } from '../contracts/result';
 import type { FixtureScenarioName, TestServices } from '../contracts/test-controls';
 import type { RoomActions, WorkflowDeps } from '../contracts/workflows';
+import type { RequestLimits } from '../contracts/seams/request-limits';
 import { InMemoryMeetingStore } from '../infrastructure/fakes/in-memory-meeting-store';
 import { InMemoryMemoryStore } from '../infrastructure/fakes/in-memory-memory-store';
 import { FixtureAi, type FixtureCaseResult } from '../infrastructure/fakes/fixture-ai';
@@ -56,6 +57,7 @@ export interface TestOverrides {
 	randomUnavailable?: boolean;
 	identityUnavailable?: boolean;
 	telemetryDropAll?: boolean;
+	requestLimits?: RequestLimits; // Added 2026-12-12, AUDIT R7-1: tests of the limits pass a counting limiter; otherwise every request is let through.
 	config?: ConfigOverrides;
 }
 
@@ -123,12 +125,14 @@ export function createTestServices(overrides: TestOverrides = {}): Result<TestSe
 	const telemetry = new RecordingTelemetry({ dropAll: overrides.telemetryDropAll === true });
 	const recorder = createRecordingBroadcast();
 // STEP 4: Assemble WorkflowDeps exactly as app-wiring does, so the only difference is which plugs are in the sockets.
-	const deps: WorkflowDeps = Object.freeze({ meetings, memory, ai, clock, random, telemetry, ...config.core });
+	// (Changed 2026-12-12, AUDIT R7-1) requestLimits: overrides.requestLimits (a counting limiter for the limit tests) or the open fake.
+	const requestLimits = overrides.requestLimits ?? new OpenRequestLimits();
+	const deps: WorkflowDeps = Object.freeze({ meetings, memory, ai, clock, random, telemetry, ...config.core, requestLimits });
 // STEP 5: Bind RoomActions with the same mapping as app-wiring.
 	const actions: RoomActions = {
-		startMeeting: (viewerId, form) => startMeeting(deps, viewerId, form),
+		startMeeting: (viewerId, form, requester) => startMeeting(deps, viewerId, form, requester ?? null),
 		loadRoom: (viewerId, meetingId) => loadRoom(deps, viewerId, meetingId),
-		handleIntent: (viewerId, meetingId, intent, broadcast) => handleIntent(deps, viewerId, meetingId, intent, broadcast),
+		handleIntent: (viewerId, meetingId, intent, broadcast, requester) => handleIntent(deps, viewerId, meetingId, intent, broadcast, requester ?? null),
 		listMemory: (viewerId) => listMemory(deps, viewerId),
 		forgetMemory: (viewerId) => forgetMemory(deps, viewerId)
 	};
@@ -142,7 +146,6 @@ export function createTestServices(overrides: TestOverrides = {}): Result<TestSe
 		collapsedCrisisPanel: { resourceTitle: config.core.crisis.resourceTitle, resourceLines: config.core.crisis.resourceLines },
 		clientTuning: config.clientTuning,
 		inputLimits: config.inputLimits, // AUDIT X1, as in app-wiring
-		requestLimits: new OpenRequestLimits(), // AUDIT R6-1: tests never wait on a limit; the counting limiter has its own test.
 		harness: null,
 		cookie: { cookieName: config.cookie.cookieName, maxAgeSeconds: config.cookie.maxAgeSeconds, secureCookies: config.cookie.secureCookies }
 	};

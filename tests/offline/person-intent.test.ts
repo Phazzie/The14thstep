@@ -34,7 +34,7 @@ function tab(deps: FakeDeps, id: MeetingId, snapshot: RoomSnapshot) {
 	const sender: IntentSender = {
 		async send(intent) {
 			const events: RoomEvent[] = [];
-			const result = await handleIntent(deps, TEST_VIEWER_ID, id, intent, { publish: async (e) => { events.push(e); return { ok: true, value: undefined }; } });
+			const result = await handleIntent(deps, TEST_VIEWER_ID, id, intent, { publish: async (e) => { events.push(e); return { ok: true, value: undefined }; } }, null);
 			for (const event of events) store.apply(event);
 			return result.ok ? { status: 'settled', version: result.value.version, replayed: result.value.replayed } : { status: 'failed', code: result.error.code, retryAfterMs: result.error.retryAfterMs };
 		}

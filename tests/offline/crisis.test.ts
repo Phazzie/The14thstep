@@ -106,7 +106,7 @@ describe('crisis lifecycle', () => {
 			extractNotes: (request) => deps.ai.extractNotes(request)
 		};
 		const slow: WorkflowDeps = { ...deps, ai: slowAi };
-		const inFlight = handleIntent(slow, TEST_VIEWER_ID, id, { type: 'advance', expectedBeatId: beat.id }, quiet);
+		const inFlight = handleIntent(slow, TEST_VIEWER_ID, id, { type: 'advance', expectedBeatId: beat.id }, quiet, null);
 		await generating;
 		expect((await sendDeps(deps, id, { type: 'ask_for_help' })).ok).toBe(true);
 		release();
@@ -255,7 +255,7 @@ describe('crisis lifecycle', () => {
 			generateText: async (request) => { started(); await gate; return deps.ai.generateText(request); },
 			scoreShare: (request) => deps.ai.scoreShare(request), extractNotes: (request) => deps.ai.extractNotes(request)
 		};
-		const inFlight = handleIntent({ ...deps, ai: slowAi }, TEST_VIEWER_ID, id, { type: 'advance', expectedBeatId: beat.id }, quiet);
+		const inFlight = handleIntent({ ...deps, ai: slowAi }, TEST_VIEWER_ID, id, { type: 'advance', expectedBeatId: beat.id }, quiet, null);
 		await generating;
 		expect((await sendDeps(deps, id, { type: 'ask_for_help' })).ok).toBe(true);
 		await advance(deps, id);

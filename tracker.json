@@ -1,16 +1,16 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-12T03:47:29Z",
+ "generatedAt": "2026-12-12T04:03:07Z",
  "totals": {
   "application": {
    "files": 21,
-   "executableLines": 1447,
-   "typeLines": 252
+   "executableLines": 1454,
+   "typeLines": 254
   },
   "contracts": {
    "files": 29,
    "executableLines": 0,
-   "typeLines": 857
+   "typeLines": 863
   },
   "domain": {
    "files": 30,
@@ -24,22 +24,22 @@
   },
   "presentation": {
    "files": 30,
-   "executableLines": 1310,
+   "executableLines": 1315,
    "typeLines": 217
   },
   "real": {
    "files": 19,
-   "executableLines": 1310,
+   "executableLines": 1321,
    "typeLines": 92
   },
   "tests-offline": {
    "files": 18,
-   "executableLines": 2224,
+   "executableLines": 2276,
    "typeLines": 66
   },
   "tests-parity": {
    "files": 8,
-   "executableLines": 923,
+   "executableLines": 936,
    "typeLines": 44
   },
   "tools": {
@@ -49,8 +49,8 @@
   },
   "wiring": {
    "files": 31,
-   "executableLines": 2615,
-   "typeLines": 127
+   "executableLines": 2623,
+   "typeLines": 129
   }
  },
  "rows": [
@@ -149,8 +149,8 @@
    "path": "src/application/handle-intent.ts",
    "layer": "application",
    "status": "translated",
-   "executableLines": 55,
-   "typeLines": 8,
+   "executableLines": 59,
+   "typeLines": 9,
    "stepComments": 7,
    "purpose": "Route one owner-checked intent to its workflow."
   },
@@ -249,8 +249,8 @@
    "path": "src/application/start-meeting.ts",
    "layer": "application",
    "status": "translated",
-   "executableLines": 69,
-   "typeLines": 13,
+   "executableLines": 72,
+   "typeLines": 14,
    "stepComments": 11,
    "purpose": "Create a meeting from a validated setup form."
   },
@@ -290,7 +290,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 45,
+   "typeLines": 43,
    "stepComments": 0,
    "purpose": "Define the shapes the composition root builds at boot so wiring holds no type definitions of its own."
   },
@@ -500,7 +500,7 @@
    "layer": "contracts",
    "status": "skeleton",
    "executableLines": 0,
-   "typeLines": 7,
+   "typeLines": 8,
    "stepComments": 0,
    "purpose": "Declare the socket that decides whether one person or address may start more work right now."
   },
@@ -550,7 +550,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 53,
+   "typeLines": 60,
    "stepComments": 0,
    "purpose": "Declare the signatures of the bound workflow actions that wiring hands to the presentation layer."
   },
@@ -1029,7 +1029,7 @@
    "path": "src/infrastructure/real/in-memory-request-limits.ts",
    "layer": "real",
    "status": "skeleton",
-   "executableLines": 42,
+   "executableLines": 53,
    "typeLines": 10,
    "stepComments": 7,
    "purpose": "Count each viewer's and each address's recent requests in this process's memory and refuse those over the limit."
@@ -1399,7 +1399,7 @@
    "path": "src/presentation/routes/+page.server.ts",
    "layer": "presentation",
    "status": "translated",
-   "executableLines": 44,
+   "executableLines": 47,
    "typeLines": 5,
    "stepComments": 8,
    "purpose": "Serve the setup page."
@@ -1459,7 +1459,7 @@
    "path": "src/presentation/routes/meeting/[meetingId]/intent/+server.ts",
    "layer": "presentation",
    "status": "translated",
-   "executableLines": 118,
+   "executableLines": 120,
    "typeLines": 7,
    "stepComments": 12,
    "purpose": "Answer one intent request with its event stream."
@@ -1749,9 +1749,9 @@
    "path": "src/wiring/environment.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 72,
+   "executableLines": 79,
    "typeLines": 5,
-   "stepComments": 8,
+   "stepComments": 9,
    "purpose": "Turn the process environment into one validated AppEnvironment."
   },
   {
@@ -1769,7 +1769,7 @@
    "path": "src/wiring/hooks.server.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 82,
+   "executableLines": 83,
    "typeLines": 7,
    "stepComments": 10,
    "purpose": "Prepare every request's locals before any route runs."
@@ -1780,7 +1780,7 @@
    "layer": "wiring",
    "status": "translated",
    "executableLines": 96,
-   "typeLines": 23,
+   "typeLines": 25,
    "stepComments": 8,
    "purpose": "Bind the five RoomActions to fresh fakes for one test or harness run."
   },
@@ -1859,7 +1859,7 @@
    "path": "tests/offline/meeting-driver.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 89,
+   "executableLines": 91,
    "typeLines": 10,
    "stepComments": 8,
    "purpose": "Drive a meeting through the fakes for the offline workflow tests."
@@ -1939,9 +1939,9 @@
    "path": "tests/offline/request-limits-route.test.ts",
    "layer": "tests-offline",
    "status": "skeleton",
-   "executableLines": 55,
+   "executableLines": 105,
    "typeLines": 4,
-   "stepComments": 5,
+   "stepComments": 7,
    "purpose": "Prove the setup action and the intent route stop work when the request limits refuse, and never slow a request for help."
   },
   {
@@ -2049,9 +2049,9 @@
    "path": "tests/parity/request-limits.test.ts",
    "layer": "tests-parity",
    "status": "skeleton",
-   "executableLines": 48,
+   "executableLines": 61,
    "typeLines": 1,
-   "stepComments": 6,
+   "stepComments": 8,
    "purpose": "Prove the in-memory request limiter counts per viewer and per address, refuses over the limit and forgets old windows."
   },
   {

@@ -1,14 +1,14 @@
 // FILE: src/application/handle-intent.ts
 // LAYER: 2 - Application
 // PURPOSE: Route one owner-checked intent to its workflow.
-// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/intents.ts, ../contracts/meeting.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/broadcast.ts, ../domain/intent-guard.ts, ./advance-room.ts, ./submit-introduction.ts, ./submit-user-share.ts, ./pass-user-gate.ts, ./choose-topic.ts, ./enter-crisis.ts, ./resolve-crisis-choice.ts, ./expand-share.ts
+// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/intents.ts, ../contracts/meeting.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/broadcast.ts, ../contracts/seams/request-limits.ts (AUDIT R7-1), ../domain/intent-guard.ts, ./advance-room.ts, ./submit-introduction.ts, ./submit-user-share.ts, ./pass-user-gate.ts, ./choose-topic.ts, ./enter-crisis.ts, ./resolve-crisis-choice.ts, ./expand-share.ts
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
-// INPUTS: deps: WorkflowDeps (passed on to the routed workflow, each of which narrows it with its own Pick); viewerId: ViewerId; meetingId: MeetingId; intent: UserIntent; broadcast: BroadcastSeam (per request)
+// INPUTS: deps: WorkflowDeps (passed on to the routed workflow, each of which narrows it with its own Pick); viewerId: ViewerId; meetingId: MeetingId; intent: UserIntent; broadcast: BroadcastSeam (per request); requester: RequesterAddress (added 2026-12-12, AUDIT R7-1: the client address for deps.requestLimits)
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: MEETING_NOT_FOUND, STALE_BEAT, WRONG_BEAT_KIND, PASS_NOT_ALLOWED, MEETING_FINISHED, NOT_IN_CRISIS, EXPANSION_NOT_ALLOWED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE, plus whatever the routed workflow returns
 // STATUS: TRANSLATED
 // NOTE: Every routed workflow receives the record loaded in STEP 1; each re-loads only after a VERSION_CONFLICT.
 
-// SIGNATURE: handleIntent(deps, viewerId, meetingId, intent, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>>
+// SIGNATURE: handleIntent(deps, viewerId, meetingId, intent, broadcast, requester) -> Promise<Result<IntentValue, WorkflowErrorCode>>
 
 import type { IntentValue, WorkflowDeps } from '../contracts/workflows';
 import type { UserIntent } from '../contracts/intents';
@@ -17,6 +17,7 @@ import type { MeetingId, ViewerId } from '../contracts/ids';
 import type { Failure, Result } from '../contracts/result';
 import type { StorageErrorCode, WorkflowErrorCode } from '../contracts/errors';
 import type { BroadcastSeam } from '../contracts/seams/broadcast';
+import type { RequesterAddress } from '../contracts/seams/request-limits';
 import { guardIntent } from '../domain/intent-guard';
 import { advanceRoom } from './advance-room';
 import { submitIntroduction } from './submit-introduction';
@@ -34,7 +35,8 @@ export async function handleIntent(
 	viewerId: ViewerId,
 	meetingId: MeetingId,
 	intent: UserIntent,
-	broadcast: BroadcastSeam
+	broadcast: BroadcastSeam,
+	requester: RequesterAddress
 ): Promise<Result<IntentValue, WorkflowErrorCode>> {
 // STEP 1: Load the record with deps.meetings.loadMeeting(meetingId). Storage errors map as: NOT_FOUND -> MEETING_NOT_FOUND; STORAGE_TIMEOUT | STORAGE_UNAVAILABLE -> BEAT_RETRYABLE with the storage Failure's retryAfterMs; CORRUPT_RECORD and any other code -> SERVICE_UNAVAILABLE.
 	const loaded = await deps.meetings.loadMeeting(meetingId);
@@ -54,6 +56,16 @@ export async function handleIntent(
 // STEP 4: Guard with intent-guard.guardIntent(intent, record.state). STALE_BEAT, WRONG_BEAT_KIND, PASS_NOT_ALLOWED, MEETING_FINISHED (the only place it is returned, for intents arriving after status 'finished'), NOT_IN_CRISIS and EXPANSION_NOT_ALLOWED are returned unchanged.
 	const guarded = guardIntent(intent, record.state);
 	if (!guarded.ok) return fail(guarded.error.code, null);
+//         (Added 2026-12-12, AUDIT R7-1) Request limit, only here: after the owner check, the replay answer and the guard, so a stranger, a
+//         missing meeting, a replay or a stale intent never counts. Only the two intents that can call the AI are counted: an advance while
+//         crisis is not active, and expand_share. A share is never limited (its words are always read for crisis), and neither are help,
+//         Stay, Resume, introduce, pass, choose_topic or any advance while crisis support is showing. Ask
+//         deps.requestLimits.allowIntent(viewerId, requester): refused -> BEAT_RETRYABLE with its retryAfterMs (the page waits and retries);
+//         LIMITER_UNAVAILABLE -> go on (fail open).
+	if (intent.type === 'expand_share' || (intent.type === 'advance' && !record.state.crisis.active)) {
+		const decision = deps.requestLimits.allowIntent(viewerId, requester);
+		if (decision.ok && !decision.value.allowed) return fail('BEAT_RETRYABLE', decision.value.retryAfterMs);
+	}
 // STEP 5: Route by intent.type: advance -> advanceRoom; introduce -> submitIntroduction; share -> submitUserShare; pass -> passUserGate with mode 'passed'; choose_topic -> chooseTopic; ask_for_help -> enterCrisis with trigger { source: 'help_request' } (it carries no key; enter-crisis replays while crisis is already active); resume_meeting | stay_with_support -> resolveCrisisChoice; expand_share -> expandShare. Hand each the already-loaded record so it does not reload.
 	const routed = await route(deps, record, intent, broadcast);
 // STEP 6: On any error from the routed workflow, publish nothing here. commit-then-broadcast owns publishing; the route surfaces a failure as a workflow_failed event built from the returned Failure (code, retryAfterMs, beatId) with no text.

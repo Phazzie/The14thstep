@@ -5,6 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, direct imports of src/wiring/* (services arrive only through event.locals), $env/*, process.env
 // INPUTS: event.params.meetingId, event.request JSON body (untrusted), event.locals.viewerId, event.locals.actions, event.locals.makeBroadcast (() => BroadcastStream, bound by wiring), event.locals.clientTuning.maxIntentBodyBytes;
 //         event.locals.requestLimits and event.getClientAddress() (added 2026-12-12, AUDIT R6-1)
+//         (Changed 2026-12-12, AUDIT R7-1) event.locals.requestLimits no longer: handle-intent asks the limits after the owner check.
 // OUTPUTS: A text/event-stream Response carrying RoomEvent frames plus one final frame (intent_settled or workflow_failed), or a plain status (400, 403, 404, 409, 413, 415, 503) when nothing was published
 // STATUS: TRANSLATED
 
@@ -35,7 +36,6 @@ const CONFLICT = 409;
 const PAYLOAD_TOO_LARGE = 413;
 const UNSUPPORTED_MEDIA = 415;
 const UNAVAILABLE = 503;
-const NEVER_LIMITED: ReadonlySet<UserIntent['type']> = new Set(['ask_for_help', 'stay_with_support', 'resume_meeting']); // AUDIT R6-1
 
 // STEP 1: Read viewerId from event.locals only. A body field named viewerId, ownerId or userId is ignored, never trusted.
 export const POST: RequestHandler<{ meetingId: string }> = async ({ locals, params, request, url, getClientAddress }) => {
@@ -59,10 +59,11 @@ export const POST: RequestHandler<{ meetingId: string }> = async ({ locals, para
 //         support is never slowed), ask locals.requestLimits.allowIntent(viewerId, getClientAddress()). Refused -> 503 with Retry-After and
 //         JSON { code: 'BEAT_RETRYABLE', retryAfterMs }, the answer the page already waits on and retries, before any stream or workflow.
 //         A limiter error lets the request through (fail open). The limit counts this viewer and this address per window (flow-tuning).
-	if (!NEVER_LIMITED.has(intent.type)) {
-		const decision = locals.requestLimits.allowIntent(viewerId, getClientAddress());
-		if (decision.ok && !decision.value.allowed) return refusal({ code: 'BEAT_RETRYABLE', message: '', retryAfterMs: decision.value.retryAfterMs });
-	}
+//         (Changed 2026-12-12, AUDIT R7-1) The limit moved into handle-intent, after the owner check and only for an advance outside crisis
+//         support or an expand_share, so a share's crisis words are always read and a stranger's posts never count. Its refusal comes back
+//         as BEAT_RETRYABLE and leaves this route through STEP 8 or STEP 10 like any other. Here only the client address is read (null when
+//         adapter-node cannot read it, AUDIT R7-2) and passed to handleIntent.
+	const requester = addressOf(getClientAddress);
 // STEP 6: Build the per-request stream: const sse = event.locals.makeBroadcast(), the contract BroadcastStream { broadcast, stream, opened, writeFinal, close }. broadcast goes to the workflow, which publishes only through commit-then-broadcast. The route never calls broadcast.publish; its own closing frame goes through writeFinal.
 	const sse = locals.makeBroadcast();
 	let published = false;
@@ -70,7 +71,7 @@ export const POST: RequestHandler<{ meetingId: string }> = async ({ locals, para
 		published = true;
 	});
 // STEP 7: Call actions.handleIntent(viewerId, meetingId, intent, sse.broadcast). Then wait for whichever comes first: sse.opened (the first published event) or the workflow result.
-	const settled = locals.actions.handleIntent(viewerId, meetingId, intent, sse.broadcast).then(
+	const settled = locals.actions.handleIntent(viewerId, meetingId, intent, sse.broadcast, requester).then(
 		(result): Settled => result,
 		(): Settled => null // An unexpected rejection (STEP 12).
 	);
@@ -107,6 +108,15 @@ function finish(sse: BroadcastStream, result: Settled, intent: UserIntent): void
 		else sse.writeFinal({ type: 'workflow_failed', code: result.error.code, retryAfterMs: result.error.retryAfterMs, beatId: beatIdOf(intent) });
 	} finally {
 		sse.close();
+	}
+}
+
+/** STEP 5 (AUDIT R7-2): the client address, or null when adapter-node cannot read it (it throws when ADDRESS_HEADER's header is missing). */
+function addressOf(getClientAddress: () => string): string | null {
+	try {
+		return getClientAddress();
+	} catch {
+		return null;
 	}
 }
 

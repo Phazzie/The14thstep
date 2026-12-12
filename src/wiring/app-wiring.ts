@@ -80,7 +80,9 @@ function buildServices(): Result<Built, BootErrorCode> {
 	};
 	const identity = new SignedCookieIdentity(config.cookie, clock);
 // STEP 3: Assemble WorkflowDeps: the six seams (meetings, memory, ai, clock, random, telemetry) plus every slice of BuiltConfig.core, deep-frozen.
-	const deps: WorkflowDeps = Object.freeze({ ...sockets, ...config.core });
+	// (Changed 2026-12-12, AUDIT R7-1) deps also carry requestLimits: one InMemoryRequestLimits for the process (moved here from AppServices).
+	const requestLimits = new InMemoryRequestLimits(config.requestLimits, clock);
+	const deps: WorkflowDeps = Object.freeze({ ...sockets, ...config.core, requestLimits });
 // STEP 4: Bind RoomActions so presentation never sees WorkflowDeps; each workflow receives only its own Pick of deps:
 //   - startMeeting(viewerId, form) -> application/start-meeting.ts
 //   - loadRoom(viewerId, meetingId) -> application/load-room.ts
@@ -89,9 +91,9 @@ function buildServices(): Result<Built, BootErrorCode> {
 //   - forgetMemory(viewerId) -> application/forget-memory.ts
 	// The same mapping as test-wiring.ts STEP 5. Each workflow's parameter is typed as its own Pick<WorkflowDeps, ...>.
 	const actions: RoomActions = Object.freeze({
-		startMeeting: (viewerId, form) => startMeeting(deps, viewerId, form),
+		startMeeting: (viewerId, form, requester) => startMeeting(deps, viewerId, form, requester ?? null),
 		loadRoom: (viewerId, meetingId) => loadRoom(deps, viewerId, meetingId),
-		handleIntent: (viewerId, meetingId, intent, broadcast) => handleIntent(deps, viewerId, meetingId, intent, broadcast),
+		handleIntent: (viewerId, meetingId, intent, broadcast, requester) => handleIntent(deps, viewerId, meetingId, intent, broadcast, requester ?? null),
 		listMemory: (viewerId) => listMemory(deps, viewerId),
 		forgetMemory: (viewerId) => forgetMemory(deps, viewerId)
 	} satisfies RoomActions);
@@ -103,6 +105,7 @@ function buildServices(): Result<Built, BootErrorCode> {
 //   - intakeOptions = core.intakeOptions; collapsedCrisisPanel = { resourceTitle, resourceLines } from core.crisis; clientTuning = BuiltConfig.clientTuning
 //   - (Changed 2026-12-11, AUDIT X1) inputLimits = BuiltConfig.inputLimits
 //   - (Changed 2026-12-12, AUDIT R6-1) requestLimits = one InMemoryRequestLimits for the process, from BuiltConfig.requestLimits and the system clock
+//     (Changed 2026-12-12, AUDIT R7-1) now built in STEP 3 and held by WorkflowDeps, not AppServices
 //   - cookie = { cookieName, maxAgeSeconds, secureCookies } from BuiltConfig.cookie (never signingSecret)
 //   - harness = null (only dev-wiring.ts attaches a loader)
 	const services: AppServices = Object.freeze({
@@ -114,7 +117,6 @@ function buildServices(): Result<Built, BootErrorCode> {
 		collapsedCrisisPanel: Object.freeze({ resourceTitle: config.core.crisis.resourceTitle, resourceLines: config.core.crisis.resourceLines }),
 		clientTuning: config.clientTuning,
 		inputLimits: config.inputLimits, // AUDIT X1: the length limits and counter copy the browser shows
-		requestLimits: new InMemoryRequestLimits(config.requestLimits, clock), // AUDIT R6-1
 		harness: null,
 		cookie: Object.freeze({ cookieName: config.cookie.cookieName, maxAgeSeconds: config.cookie.maxAgeSeconds, secureCookies: config.cookie.secureCookies })
 	});

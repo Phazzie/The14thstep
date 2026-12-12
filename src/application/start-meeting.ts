@@ -1,14 +1,14 @@
 // FILE: src/application/start-meeting.ts
 // LAYER: 2 - Application
 // PURPOSE: Create a meeting from a validated setup form.
-// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/intake.ts, ../contracts/meeting.ts, ../contracts/safety.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/telemetry.ts, ../domain/intake-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/roster-builder.ts, ../domain/plan-builder.ts, ../domain/meeting-factory.ts, ../domain/beat-resolver.ts
+// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/intake.ts, ../contracts/meeting.ts, ../contracts/safety.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/telemetry.ts, ../contracts/seams/request-limits.ts (AUDIT R7-1), ../domain/intake-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/roster-builder.ts, ../domain/plan-builder.ts, ../domain/meeting-factory.ts, ../domain/beat-resolver.ts
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
-// INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'memory' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash'> ('memory' added 2026-12-11, AUDIT X4: the owner's forget generation); viewerId: ViewerId; form: RawIntakeForm
-// OUTPUTS: Promise<Result<StartMeetingValue, WorkflowErrorCode>>; ok({ issues, crisisSupport }) for form errors (no meeting created; crisisSupport added 2026-12-11, AUDIT X1); errors: ROSTER_INVALID, PLAN_INVALID, STATE_INVALID, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
+// INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'memory' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash' | 'requestLimits'> ('memory' added 2026-12-11, AUDIT X4: the owner's forget generation; 'requestLimits' added 2026-12-12, AUDIT R7-1); viewerId: ViewerId; form: RawIntakeForm; requester: RequesterAddress (AUDIT R7-1)
+// OUTPUTS: Promise<Result<StartMeetingValue, WorkflowErrorCode>>; ok({ issues, crisisSupport }) for form errors (no meeting created; crisisSupport added 2026-12-11, AUDIT X1); ok({ limitedForMs }) when the request limits refuse a valid, non-crisis start (added 2026-12-12, AUDIT R7-3); errors: ROSTER_INVALID, PLAN_INVALID, STATE_INVALID, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
 // STATUS: TRANSLATED
 // NOTE: Intake crisis (D4) is built by meeting-factory at version 0; this file never calls crisis-transition and never changes the version.
 
-// SIGNATURE: startMeeting(deps, viewerId, form) -> Promise<Result<StartMeetingValue, WorkflowErrorCode>>
+// SIGNATURE: startMeeting(deps, viewerId, form, requester) -> Promise<Result<StartMeetingValue, WorkflowErrorCode>>
 
 import type { StartMeetingValue, WorkflowDeps } from '../contracts/workflows';
 import type { RawIntakeForm } from '../contracts/intake';
@@ -18,6 +18,7 @@ import type { ViewerId } from '../contracts/ids';
 import type { Result } from '../contracts/result';
 import type { WorkflowErrorCode } from '../contracts/errors';
 import type { TelemetryEvent } from '../contracts/seams/telemetry';
+import type { RequesterAddress } from '../contracts/seams/request-limits';
 import { validateIntake } from '../domain/intake-validator';
 import { classifyAnyLength } from '../domain/safety-scan';
 import { buildRoster } from '../domain/roster-builder';
@@ -27,11 +28,11 @@ import { resolveBeat } from '../domain/beat-resolver';
 
 export type StartDeps = Pick<
 	WorkflowDeps,
-	'meetings' | 'memory' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash'
+	'meetings' | 'memory' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash' | 'requestLimits'
 >;
 type ActionCounts = Readonly<Record<MeetingRecord['roster']['seats'][number]['slug'], number>>;
 
-export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: RawIntakeForm): Promise<Result<StartMeetingValue, WorkflowErrorCode>> {
+export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: RawIntakeForm, requester: RequesterAddress): Promise<Result<StartMeetingValue, WorkflowErrorCode>> {
 // STEP 1: Read time once: now = deps.clock.now(). CLOCK_UNAVAILABLE -> SERVICE_UNAVAILABLE. Every timestamp below, telemetry included, uses this one value.
 	const clock = deps.clock.now();
 	if (!clock.ok) return fail('SERVICE_UNAVAILABLE', null);
@@ -74,6 +75,13 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 		return { ok: true, value: { issues: validated.issues, crisisSupport: crisis } };
 	}
 	const intake = validated.intake;
+//         (Added 2026-12-12, AUDIT R7-1 and R7-3) Request limit, only now: a refused form never counts, and a crisis intake is never limited
+//         (a person in crisis always reaches support). Otherwise ask deps.requestLimits.allowMeetingStart(viewerId, requester): refused ->
+//         ok({ limitedForMs: retryAfterMs }) with no id drawn and nothing stored; LIMITER_UNAVAILABLE -> go on (fail open).
+	if (!crisis) {
+		const decision = deps.requestLimits.allowMeetingStart(viewerId, requester);
+		if (decision.ok && !decision.value.allowed) return { ok: true, value: { limitedForMs: decision.value.retryAfterMs } };
+	}
 // STEP 3: Draw the meeting id with deps.random.newId() and the seed with deps.random.newSeed(), both before any domain work. ENTROPY_UNAVAILABLE -> SERVICE_UNAVAILABLE. newSeed is called exactly once per meeting, here and nowhere else.
 	const meetingId = deps.random.newId();
 	const seed = deps.random.newSeed();

@@ -179,7 +179,7 @@ describe('meeting flow on the fakes', () => {
 		const deps = fakeDeps({ 'score.happy': [scored(5)] });
 		const id = await startDeps(deps);
 		const beat = (await driveDeps(deps, id, (r) => r.state.activeBeat?.kind === 'character_share')).state.activeBeat as Extract<Beat, { kind: 'character_share' }>;
-		expect((await handleIntent(deps, TEST_VIEWER_ID, id, { type: 'advance', expectedBeatId: beat.id }, quiet)).ok).toBe(true);
+		expect((await handleIntent(deps, TEST_VIEWER_ID, id, { type: 'advance', expectedBeatId: beat.id }, quiet, null)).ok).toBe(true);
 		expect(await deps.meetings.loadOutcome({ meetingId: id, beatId: beat.id })).toEqual({ ok: true, value: { kind: 'character_skipped', slug: beat.slug, reason: 'QUALITY_REJECTED' } });
 		const transcript = await deps.meetings.loadTranscript(id);
 		expect(transcript.ok && transcript.value.filter((e) => e.kind === 'character_share' || e.text.includes('Ninety days'))).toEqual([]);

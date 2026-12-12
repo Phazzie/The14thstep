@@ -73,4 +73,23 @@ describe('in-memory request limits', () => {
 		const r = limits.allowIntent('v1', 'a1');
 		expect(r.ok ? 'ok' : r.error.code).toBe('LIMITER_UNAVAILABLE');
 	});
+// STEP 7: (Added 2026-12-12, AUDIT R7-4) IPv6 addresses in one /64 share one address counter, written in any form; an IPv4-mapped IPv6
+//         address shares the plain IPv4 address's counter; another /64 has its own.
+	it('STEP 7: one /64 block counts as one address', () => {
+		const { limits } = setup();
+		for (const [i, address] of ['2001:db8:1:2::1', '2001:0db8:0001:0002:ffff::9', '2001:DB8:1:2:a:b:c:d'].entries()) {
+			expect(allowed(limits.allowMeetingStart(`v${i}`, address))).toBe(true);
+		}
+		expect(allowed(limits.allowMeetingStart('v9', '2001:db8:1:2::77'))).toBe(false);
+		expect(allowed(limits.allowMeetingStart('v9', '2001:db8:1:3::1'))).toBe(true);
+		for (const i of [1, 2, 3]) expect(allowed(limits.allowMeetingStart(`w${i}`, i === 2 ? '::ffff:198.51.100.7' : '198.51.100.7'))).toBe(true);
+		expect(allowed(limits.allowMeetingStart('w4', '::FFFF:198.51.100.7'))).toBe(false);
+	});
+// STEP 8: (Added 2026-12-12, AUDIT R7-2) A null address counts the viewer only: no address limit can refuse it.
+	it('STEP 8: an unknown address is limited by the viewer counter alone', () => {
+		const { limits } = setup();
+		for (const i of [1, 2, 3, 4, 5, 6]) expect(allowed(limits.allowIntent(`v${i}`, null))).toBe(true);
+		for (const i of [1, 2]) expect(allowed(limits.allowIntent('v1', null))).toBe(true);
+		expect(allowed(limits.allowIntent('v1', null))).toBe(false);
+	});
 });

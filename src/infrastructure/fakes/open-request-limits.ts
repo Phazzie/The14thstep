@@ -13,17 +13,17 @@
 import type { ViewerId } from '../../contracts/ids';
 import type { Result } from '../../contracts/result';
 import type { LimiterErrorCode } from '../../contracts/errors';
-import type { LimitDecision, RequestLimits } from '../../contracts/seams/request-limits';
+import type { LimitDecision, RequestLimits, RequesterAddress } from '../../contracts/seams/request-limits';
 
 const ALLOWED: Result<LimitDecision, LimiterErrorCode> = { ok: true, value: { allowed: true } };
 
 export class OpenRequestLimits implements RequestLimits {
 // STEP 1: allowMeetingStart always answers allowed.
-	allowMeetingStart(_viewerId: ViewerId, _address: string): Result<LimitDecision, LimiterErrorCode> {
+	allowMeetingStart(_viewerId: ViewerId, _address: RequesterAddress): Result<LimitDecision, LimiterErrorCode> {
 		return ALLOWED;
 	}
 // STEP 2: allowIntent always answers allowed.
-	allowIntent(_viewerId: ViewerId, _address: string): Result<LimitDecision, LimiterErrorCode> {
+	allowIntent(_viewerId: ViewerId, _address: RequesterAddress): Result<LimitDecision, LimiterErrorCode> {
 		return ALLOWED;
 	}
 }

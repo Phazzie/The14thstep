@@ -16,6 +16,7 @@ import type { MemoryNoteView } from './memory';
 import type { Result } from './result';
 import type { WorkflowErrorCode } from './errors';
 import type { BroadcastSeam } from './seams/broadcast';
+import type { RequestLimits, RequesterAddress } from './seams/request-limits';
 import type { MeetingStoreSeam } from './seams/meeting-store';
 import type { MemoryStoreSeam } from './seams/memory-store';
 import type { AiSeam } from './seams/ai';
@@ -27,7 +28,10 @@ import type {
 	PauseConfig, PromptCopyConfig, QualityGateConfig, RoomCopyConfig, SafetyConfig, SeedHashConfig, StyleConfig
 } from './config';
 
-export type StartMeetingValue = { meetingId: MeetingId } | { issues: readonly IntakeIssue[]; crisisSupport: boolean }; // issues = form errors to show; no meeting created.
+export type StartMeetingValue =
+	| { meetingId: MeetingId }
+	| { issues: readonly IntakeIssue[]; crisisSupport: boolean } // issues = form errors to show; no meeting created.
+	| { limitedForMs: number }; // (Added 2026-12-12, AUDIT R7-3) A valid, non-crisis form refused by the request limits; no meeting created. Wait this long.
 // (Changed 2026-12-11, AUDIT X1) crisisSupport: the mindText classified 'crisis' (it is classified before validation) but other answers
 // also need fixing, so no meeting could start; the setup page then shows the crisis resources expanded beside the issues. When only the
 // mindText itself was refused (too long, invalid characters) and it classified 'crisis', no issues come back: the meeting starts in crisis
@@ -49,10 +53,13 @@ export interface ForgetMemoryValue {
 
 /** Bound by src/wiring/app-wiring.ts. Presentation calls these and nothing else on the server side. */
 export interface RoomActions {
-	startMeeting(viewerId: ViewerId, form: RawIntakeForm): Promise<Result<StartMeetingValue, WorkflowErrorCode>>;
+	// (Changed 2026-12-12, AUDIT R7-1) requester = the client address for the request limits; omitted means unknown (null).
+	startMeeting(viewerId: ViewerId, form: RawIntakeForm, requester?: RequesterAddress): Promise<Result<StartMeetingValue, WorkflowErrorCode>>;
 	loadRoom(viewerId: ViewerId, meetingId: MeetingId): Promise<Result<RoomSnapshot, WorkflowErrorCode>>;
 	/** broadcast is the per-request SSE stream built by wiring for this one HTTP request. */
-	handleIntent(viewerId: ViewerId, meetingId: MeetingId, intent: UserIntent, broadcast: BroadcastSeam): Promise<Result<IntentValue, WorkflowErrorCode>>;
+	handleIntent(
+		viewerId: ViewerId, meetingId: MeetingId, intent: UserIntent, broadcast: BroadcastSeam, requester?: RequesterAddress
+	): Promise<Result<IntentValue, WorkflowErrorCode>>;
 	listMemory(viewerId: ViewerId): Promise<Result<ListMemoryValue, WorkflowErrorCode>>;
 	forgetMemory(viewerId: ViewerId): Promise<Result<ForgetMemoryValue, WorkflowErrorCode>>;
 }
@@ -83,4 +90,5 @@ export interface WorkflowDeps {
 	aiCalls: AiCallConfig;
 	intakeOptions: IntakeOptionsConfig;
 	seedHash: SeedHashConfig;
+	requestLimits: RequestLimits; // Added 2026-12-12, AUDIT R7-1: asked after the owner check (handle-intent) and after validation (start-meeting).
 }

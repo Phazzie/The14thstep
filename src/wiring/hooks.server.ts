@@ -1,12 +1,13 @@
 // FILE: src/wiring/hooks.server.ts
 // LAYER: 5 - Composition root
 // PURPOSE: Prepare every request's locals before any route runs.
-// ALLOWED IMPORTS: @sveltejs/kit (ServerInit, Handle types), src/contracts/*, src/wiring/app-wiring.ts; src/wiring/environment.ts (readOriginNotice only; added 2026-12-10, AUDIT Gate 4 P11); src/wiring/content/crisis-script.data.ts (crisisScript, static data only; added 2026-12-11, AUDIT whole-app review 2); src/wiring/dev-wiring.ts ONLY through a dynamic import inside an import.meta.env.DEV branch
+// ALLOWED IMPORTS: @sveltejs/kit (ServerInit, Handle types), src/contracts/*, src/wiring/app-wiring.ts; src/wiring/environment.ts (readOriginNotice and readAddressNotice only; added 2026-12-10, AUDIT Gate 4 P11 and R7-2); src/wiring/content/crisis-script.data.ts (crisisScript, static data only; added 2026-12-11, AUDIT whole-app review 2); src/wiring/dev-wiring.ts ONLY through a dynamic import inside an import.meta.env.DEV branch
 // FORBIDDEN IMPORTS: src/domain/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/test-wiring.ts and src/wiring/harness-loader.ts (dev-wiring reaches them)
 // INPUTS: the SvelteKit request event (cookies, url, route id, locals)
 // OUTPUTS: init (boots eagerly, before any request); handle (fills event.locals to the RequestLocals contract: viewerId, mode, actions, makeBroadcast, intakeOptions, collapsedCrisisPanel, clientTuning, harness; returns the resolved response)
 //          (Changed 2026-12-11, AUDIT X1) locals also carry inputLimits.
-//          (Changed 2026-12-12, AUDIT R6-1) locals also carry requestLimits.
+//          (Changed 2026-12-12, AUDIT R6-1) locals also carry requestLimits. (Changed 2026-12-12, AUDIT R7-1) No longer: the workflows hold it.
+//          (Changed 2026-12-12, AUDIT R7-2) init also logs readAddressNotice() at boot of a production build.
 // STATUS: TRANSLATED
 // NOTE: svelte.config.js points kit.files.hooks.server at this file, so the hook lives in wiring, not presentation.
 
@@ -26,7 +27,7 @@ import type { BootErrorCode } from '../contracts/errors';
 import type { ViewerId } from '../contracts/ids';
 import type { Result } from '../contracts/result';
 import { bootApp, type BootedApp } from './app-wiring';
-import { readOriginNotice } from './environment';
+import { readAddressNotice, readOriginNotice } from './environment';
 import { crisisScript } from './content/crisis-script.data';
 
 type BootResult = Result<BootedApp, BootErrorCode>;
@@ -61,6 +62,9 @@ async function startBoot(): Promise<BootResult> {
 	const booted = await bootApp();
 	const originWarning = booted.ok ? readOriginNotice() : null;
 	if (originWarning !== null) console.warn(`boot warning: ${originWarning}`);
+	// (Changed 2026-12-12, AUDIT R7-2) Also warn when ADDRESS_HEADER is unset: behind a proxy every visitor would share one address limit.
+	const addressWarning = booted.ok ? readAddressNotice() : null;
+	if (addressWarning !== null) console.warn(`boot warning: ${addressWarning}`);
 	return booted;
 }
 
@@ -101,7 +105,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 		collapsedCrisisPanel: services.collapsedCrisisPanel,
 		clientTuning: services.clientTuning,
 		inputLimits: services.inputLimits, // AUDIT X1
-		requestLimits: services.requestLimits, // AUDIT R6-1
 		harness: services.harness,
 		viewerId
 	};

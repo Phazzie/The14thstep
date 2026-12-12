@@ -250,3 +250,18 @@ positions, Tell me more abuse, delete-all in the database, cookie forgery, odd i
 | R6-5 | crisis-transition | Note | Help pressed during a heavy-share acknowledgement drops that acknowledgement for good (crisis outranks heavy). | Open for the owner. |
 | R6-6 | crisis choice | Note | When Stay and Resume race from two tabs, the losing press is told it succeeded (replayed); the page resyncs to the real state. | Open. Multi-tab only. |
 | R6-7 | identity cookie | Note | The cookie lasts a year with no sign-out, so on a shared device the next person can open past meetings and the memory page. | Open for the owner with 7.3 items 2 and 8. |
+
+## Whole-app hostile review, round 7, on the running build (2026-12-12)
+
+A fresh reviewer attacked commit 3d27367 (the round 6 fixes) over HTTP. What held: the first-heartbeat change (headers at 15.0 s, a
+workflow_failed frame at 20.0 s on a hung turn, a second advance refused at once, no double sends or extra retries in the page), and
+help, Stay and Resume making no AI calls. What broke was the new limit itself.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R7-1 | intent route (NEVER_LIMITED) | Critical | The limit ran before anything else, so (a) a share was refused unread when the limit was spent, crisis words included, and (b) the advance that shows the scripted crisis support was refused too; (c) cookieless posts to random meeting ids counted against the shared address, so a stranger on the same Wi-Fi could hold back someone's crisis support for about a minute on purpose. | Fixed. The limit moved into the workflows: handle-intent asks it only after the owner check, the replay answer and the guard, and only for an advance while crisis is not active or an expand_share (the steps that can call the AI); a share is never limited. start-meeting asks it only for a valid, non-crisis form. The routes only read the address. 7 new tests (tests/offline/request-limits-route.test.ts rewritten). |
+| R7-2 | limit call sites, environment.ts | Major | Behind a proxy without ADDRESS_HEADER every visitor shares one address limit, with no warning; and with ADDRESS_HEADER set, a request missing that header made getClientAddress throw, a 500 that would lose a crisis intake. | Fixed in code: a production boot logs a warning when ADDRESS_HEADER is unset; an unreadable address becomes null, and null counts only the viewer's limit. Setting the header is still the owner's deploy step (7.3 item 12). |
+| R7-3 | setup action | Minor | Invalid forms used up the meeting-start limit (6 fixes of a too-long answer locked a person out for an hour). | Fixed with R7-1: only a valid, non-crisis start counts; StartMeetingValue gains { limitedForMs }. |
+| R7-4 | in-memory limiter | Minor | Dropping the cookie makes a new person each time; one IPv6 machine could cycle through its /64; no overall cap. | Partly fixed: IPv6 now counts by /64 (2 new tests). An overall hourly cap is open for the owner (it would let one person lock everyone out). |
+| R7-5 | in-memory limiter | Note | Junk posts could fill the 50,000-counter cap and push out real counters; fixed windows let through up to twice the limit at a window edge. | The first part is closed by R7-1 (strangers and missing meetings no longer create counters). The window edge is accepted. |
+

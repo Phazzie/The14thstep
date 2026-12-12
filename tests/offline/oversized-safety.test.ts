@@ -70,12 +70,12 @@ describe('crisis in refused intake answers', () => {
 //         and crisis_entered is recorded with meetingId null and rule ids only.
 	it('STEP 5: crisis words beside another refused answer ask the page to show support', async () => {
 		const deps = fakeDeps({});
-		const result = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, mood: 'not-a-mood', mindText: LONG_MIND });
+		const result = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, mood: 'not-a-mood', mindText: LONG_MIND }, null);
 		expect(result).toEqual({ ok: true, value: { issues: [{ field: 'mood', code: 'NOT_AN_OPTION' }, { field: 'mindText', code: 'TOO_LONG' }], crisisSupport: true } });
 		const events = entered(deps);
 		expect(events.map((e) => [e.meetingId, e.fields.source])).toEqual([[null, 'intake']]);
 		expect(events[0]?.fields.ruleCount).toBeGreaterThan(0);
-		const ordinary = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, displayName: '', mindText: pad(limits.maxMindChars + 10) });
+		const ordinary = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, displayName: '', mindText: pad(limits.maxMindChars + 10) }, null);
 		expect(ordinary.ok && 'issues' in ordinary.value && ordinary.value.crisisSupport).toBe(false);
 	});
 });

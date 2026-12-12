@@ -25,6 +25,7 @@ import { FixtureAi, type FixtureAiOptions } from '../../src/infrastructure/fakes
 import { FixedClock } from '../../src/infrastructure/fakes/fixed-clock';
 import { SequenceRandom } from '../../src/infrastructure/fakes/sequence-random';
 import { RecordingTelemetry } from '../../src/infrastructure/fakes/recording-telemetry';
+import { OpenRequestLimits } from '../../src/infrastructure/fakes/open-request-limits'; // AUDIT R7-1
 
 export const config = buildTestConfig();
 export const STRANGER = '22222222-2222-4222-8222-222222222222';
@@ -96,6 +97,7 @@ export function fakeDeps(cases: FixtureAiOptions['cases'], extra: ConfigOverride
 	const retryAfterMs = config.postgres.defaultRetryAfterMs;
 	return {
 		...core,
+		requestLimits: new OpenRequestLimits(), // AUDIT R7-1: the limit tests build their own counting deps.
 		meetings: new InMemoryMeetingStore({ retryAfterMs }),
 		memory: new InMemoryMemoryStore({ maxNotesPerViewer: core.limits.maxNotesPerViewer, retryAfterMs }),
 		ai: new FixtureAi({ cases: { 'generate.happy': [{ ok: true, value: { text: GENERATED } }], 'score.happy': [scored(8, 8)], 'extract.happy': [{ ok: true, value: [NOTE] }], ...cases } }),
@@ -106,11 +108,11 @@ export function fakeDeps(cases: FixtureAiOptions['cases'], extra: ConfigOverride
 }
 // STEP 8: startDeps/sendDeps/roomDeps/driveDeps do what start/send/roomOf/drive do, straight on the application workflows with a quiet broadcast.
 export async function startDeps(deps: FakeDeps, form: Record<string, unknown> = {}): Promise<MeetingId> {
-	const started = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, ...form });
+	const started = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, ...form }, null);
 	if (!started.ok || !('meetingId' in started.value)) throw new Error('startMeeting did not create a meeting');
 	return started.value.meetingId;
 }
-export const sendDeps = (deps: FakeDeps, id: string, intent: UserIntent, broadcast: BroadcastSeam = quiet) => handleIntent(deps, TEST_VIEWER_ID, id, intent, broadcast);
+export const sendDeps = (deps: FakeDeps, id: string, intent: UserIntent, broadcast: BroadcastSeam = quiet) => handleIntent(deps, TEST_VIEWER_ID, id, intent, broadcast, null);
 export function storedDeps(deps: FakeDeps, id: string): MeetingRecord {
 	const record = deps.meetings.snapshot(id);
 	if (record === null) throw new Error('meeting missing from the fake store');

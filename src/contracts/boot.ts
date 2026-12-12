@@ -1,7 +1,7 @@
 // FILE: src/contracts/boot.ts
 // LAYER: 0 - Contracts (Seams)
 // PURPOSE: Define the shapes the composition root builds at boot so wiring holds no type definitions of its own.
-// ALLOWED IMPORTS: ./config.ts, ./workflows.ts, ./ids.ts, ./snapshot.ts, ./seams/identity.ts, ./seams/broadcast.ts, ./seams/request-limits.ts (added 2026-12-12, AUDIT R6-1)
+// ALLOWED IMPORTS: ./config.ts, ./workflows.ts, ./ids.ts, ./snapshot.ts, ./seams/identity.ts, ./seams/broadcast.ts, ./seams/request-limits.ts (added 2026-12-12, AUDIT R6-1; no longer needed after R7-1 and removed)
 // FORBIDDEN IMPORTS: every package; every non-contract layer
 // INPUTS: none (type definitions only)
 // OUTPUTS: AppMode, AppEnvironment, BuiltConfig, HarnessLoader, AppServices, RequestLocals
@@ -13,7 +13,6 @@ import type { ClientTuningConfig, CookieIdentityConfig, InputLimitsCopyConfig, I
 import type { RoomActions, WorkflowDeps } from './workflows';
 import type { IdentitySeam } from './seams/identity';
 import type { BroadcastStream } from './seams/broadcast';
-import type { RequestLimits } from './seams/request-limits';
 
 /** 'development' unlocks the dev harness route; 'test' is set only by test-wiring; 'production' everywhere else. */
 export type AppMode = 'development' | 'test' | 'production';
@@ -35,7 +34,7 @@ export interface AppEnvironment {
 
 /** Every config slice, built once by src/wiring/config-builder.ts from content data plus the environment. */
 export interface BuiltConfig {
-	core: Omit<WorkflowDeps, 'meetings' | 'memory' | 'ai' | 'clock' | 'random' | 'telemetry'>; // The slices workflows may Pick from.
+	core: Omit<WorkflowDeps, 'meetings' | 'memory' | 'ai' | 'clock' | 'random' | 'telemetry' | 'requestLimits'>; // The slices workflows may Pick from. ('requestLimits' excluded 2026-12-12, AUDIT R7-1: it is a seam built by wiring.)
 	xai: XaiAdapterConfig;
 	postgres: PostgresAdapterConfig;
 	cookie: CookieIdentityConfig;
@@ -60,7 +59,7 @@ export interface AppServices {
 	collapsedCrisisPanel: Pick<CrisisScriptConfig, 'resourceTitle' | 'resourceLines'>; // Shown on every page, before any meeting exists.
 	clientTuning: ClientTuningConfig;
 	inputLimits: InputLimitsCopyConfig; // Added 2026-12-11, AUDIT X1: the setup form and the composer show a length counter from it.
-	requestLimits: RequestLimits; // Added 2026-12-12, AUDIT R6-1: the setup action and the intent route ask it before starting work. One per process.
+	// (Changed 2026-12-12, AUDIT R7-1) requestLimits moved from here to WorkflowDeps: the workflows ask it after the owner check, so routes no longer see it.
 	harness: HarnessLoader | null; // null unless mode = 'development' AND the dev entry built it.
 	cookie: Pick<CookieIdentityConfig, 'cookieName' | 'maxAgeSeconds' | 'secureCookies'>; // Read only by hooks.server.ts to set the cookie. Never the secret.
 }

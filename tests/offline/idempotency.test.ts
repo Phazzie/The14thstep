@@ -76,7 +76,7 @@ describe('idempotency', () => {
 	it('STEP 2: a second tab gets BEAT_IN_PROGRESS while the first holds the claim', async () => {
 		const { deps, id, beat } = await at(isCharacter);
 		const slow = hold(deps.ai, 'generateText');
-		const firstTab = handleIntent({ ...deps, ai: slow.seam }, TEST_VIEWER_ID, id, advance(beat), quiet);
+		const firstTab = handleIntent({ ...deps, ai: slow.seam }, TEST_VIEWER_ID, id, advance(beat), quiet, null);
 		await slow.reached;
 		const secondTab = await sendDeps(deps, id, advance(beat));
 		expect(code(secondTab)).toBe('BEAT_IN_PROGRESS');
@@ -126,7 +126,7 @@ describe('idempotency', () => {
 	it('STEP 6: an overlapping advance replays when its beat completed, and is stale when the room moved on', async () => {
 		const room = await at((beat) => beat?.kind === 'room_line');
 		const held = hold(room.deps.meetings, 'commitBeat');
-		const late = handleIntent({ ...room.deps, meetings: held.seam }, TEST_VIEWER_ID, room.id, advance(room.beat), quiet);
+		const late = handleIntent({ ...room.deps, meetings: held.seam }, TEST_VIEWER_ID, room.id, advance(room.beat), quiet, null);
 		await held.reached;
 		expect((await sendDeps(room.deps, room.id, advance(room.beat))).ok).toBe(true);
 		held.release();
@@ -135,7 +135,7 @@ describe('idempotency', () => {
 		expect(await ofBeat(room.deps, room.id, room.beat.id)).toHaveLength(1);
 		const char = await at(isCharacter);
 		const heldChar = hold(char.deps.meetings, 'commitBeat');
-		const inFlight = handleIntent({ ...char.deps, meetings: heldChar.seam }, TEST_VIEWER_ID, char.id, advance(char.beat), quiet);
+		const inFlight = handleIntent({ ...char.deps, meetings: heldChar.seam }, TEST_VIEWER_ID, char.id, advance(char.beat), quiet, null);
 		await heldChar.reached;
 		expect((await sendDeps(char.deps, char.id, { type: 'ask_for_help' })).ok).toBe(true);
 		heldChar.release();
@@ -151,7 +151,7 @@ describe('idempotency', () => {
 		expect(deps.ai.callCount('character_share')).toBe(calls + 1);
 		expect((await ofBeat(deps, id, beat.id)).map((e) => e.text)).toEqual([GENERATED]);
 		const next = await at(isCharacter);
-		const result = await handleIntent(conflicting(next.deps, config.core.lease.maxCommitRetries + 1), TEST_VIEWER_ID, next.id, advance(next.beat), quiet);
+		const result = await handleIntent(conflicting(next.deps, config.core.lease.maxCommitRetries + 1), TEST_VIEWER_ID, next.id, advance(next.beat), quiet, null);
 		expect(code(result)).toBe('STATE_CHANGED');
 		expect(await ofBeat(next.deps, next.id, next.beat.id)).toEqual([]);
 		expect((await sendDeps(next.deps, next.id, advance(next.beat))).ok).toBe(true);
