@@ -142,6 +142,8 @@ function plainTokens(s: string): string[] {
 //             i.   Glued units: a number (as defined in ii) directly followed by a norm.countUnits word (folded by STEP 1 when compiled)
 //                  that is not itself followed by a letter gets one space between number and unit: "30pills" -> "30 pills",
 //                  "20x" -> "20 x", "2,000pills" -> "2,000 pills". Try longer units first. "300mg" is untouched (mg is not a count unit).
+//                  (Changed 2026-12-12, AUDIT R19-9) Only a number with no letter right before it: in leetspeak ("f1x3d", "m1x") the digits
+//                  belong to a word, so "x" is never split off there.
 //             ii.  Numbers. A number is a run of digits (\p{N}) optionally continued by groups of one comma plus exactly
 //                  norm.thousandsGroupDigits digits with no further digit after them ("1,000", "2,000,000"; in "1,0000" the number is "1"). An amount is either a number that has, right after it, '.',
 //                  ',', ':' or '/' followed by a digit, together with every further separator-and-digits group of that kind ("1.5",
@@ -211,7 +213,7 @@ function splitUnits(chunk: string, c: Compiled): string {
 		}
 		const end = numberEnd(chs, i, c.norm.thousandsGroupDigits);
 		out.push(...chs.slice(i, end));
-		if (c.units.some((unit) => unit.every((ch, k) => chs[end + k] === ch) && !is(LETTER, chs[end + unit.length]))) out.push(SPACE);
+		if (!is(LETTER, chs[i - 1]) && c.units.some((unit) => unit.every((ch, k) => chs[end + k] === ch) && !is(LETTER, chs[end + unit.length]))) out.push(SPACE);
 		i = end;
 	}
 	return out.join(EMPTY);

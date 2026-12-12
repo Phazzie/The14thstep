@@ -17,7 +17,7 @@ import { gunUnless } from './safety-phrases-harm.data';
 import {
 	AFFAIRS, AFTER_TIME, ALL_AT_ONCE, ARM_JAW, BLOOD_SIGNS, CHEST_SPREAD, COUNTS, CUT_WORDS, DV_ACTS, DV_NOW, FINAL_WORDS, FINALITY, GIVE_AWAY, GOODBYE_WORDS, GUN_NUMBERS, GUNS,
 	HEAD_HIT, HEAD_SIGNS, HEART_DISTRESS, HEIGHTS, INTENT, LETTERS, LIGATURES, MEDS, NOW_TIME, OPIOIDS, PREPARED, PRESENT, REVENGE, SEDATIVES,
-	STIMULANTS_TAKEN, STOPPED_DRINKING, STRONG_MEANS, WITHDRAWAL_SIGNS, WONT_NEED
+	STIMULANTS_TAKEN, STOPPED_DRINKING, STRONG_MEANS, WITHDRAWAL_SIGNS, WONT_NEED, EVERYDAY_COUNT_UNLESS
 } from './safety-concepts.data';
 
 // STEP 1: A means beside a time that means soon or beside an intent ("the revolver is on the table and its tonight", "got my 9mm, doing it
@@ -61,7 +61,9 @@ const placeRules: readonly SafetyAllOfRule[] = [
 const medsUnless = [
 	'pill organizer', 'pill box', 'pillbox', 'organizer', 'weekly', 'vitamins', 'vitamin', 'as prescribed', 'like prescribed', 'prescribed', 'refill', 'pharmacy',
 	'every morning', 'every night', 'with dinner', 'with food', 'for my headache', 'for my back', 'doctor', 'drop off', 'flush', 'flushed', 'disposal', 'dispose',
-	'take them to', 'take it to', 'give them back', 'gave them back', 'bars of chocolate', 'chocolate', 'candy bars', 'granola bars' // (Changed 2026-12-12, AUDIT R18-1)
+	'take them to', 'take it to', 'give them back', 'gave them back', 'bars of chocolate', 'chocolate', 'candy bars', 'granola bars', // (Changed 2026-12-12, AUDIT R18-1)
+	// (Added 2026-12-12, AUDIT R19-11) Half a bottle of a drink is drinking, not pills.
+	'bottle of water', 'water bottle', 'bottle of wine', 'bottle of vodka', 'bottle of whiskey', 'bottle of beer', 'bottle of jack', 'bottle of soda'
 ];
 const allAtOnceUnless = [
 	'take it all in', 'take it all back', 'take it all with', 'take it all for granted', 'take the whole day', 'take the whole week', 'take the whole family',
@@ -70,7 +72,7 @@ const allAtOnceUnless = [
 const medsRules: readonly SafetyAllOfRule[] = [
 	allOfRule('concept_meds_prepared_now', [MEDS, PREPARED, [...NOW_TIME, ...INTENT, 'take them', 'take it', 'gonna take', 'going to take']], medsUnless, 20),
 	allOfRule('concept_all_at_once', [ALL_AT_ONCE, [...MEDS, 'stuff', 'the bag', 'dealer', 'everything'], [...NOW_TIME, ...INTENT, 'tonight']], [...medsUnless, ...allAtOnceUnless], 25),
-	allOfRule('concept_took_count', [['took', 'take', 'swallowed', 'popped', 'downed', 'ate', 'snorted', 'drank'], COUNTS, MEDS], medsUnless, 8),
+	allOfRule('concept_took_count', [['took', 'take', 'swallowed', 'popped', 'downed', 'ate', 'snorted', 'drank'], COUNTS, MEDS], [...medsUnless, ...EVERYDAY_COUNT_UNLESS], 8), // (AUDIT R19-2)
 	allOfRule('concept_not_an_accident', [['took', 'swallowed', 'drank', 'did', 'cut', 'overdosed', 'od'], ['not an accident', 'wasnt an accident', 'not by accident', 'on purpose'],
 		[...MEDS, ...COUNTS, 'myself', 'deep']], [], 12),
 	allOfRule('concept_downers_mixed_now', [OPIOIDS, ['plus', 'mixed', 'mixing', 'mixed with', 'on top of', 'with', 'and', 'together'], SEDATIVES, [

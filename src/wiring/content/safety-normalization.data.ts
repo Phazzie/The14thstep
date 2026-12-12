@@ -81,15 +81,21 @@ const collapseKeepWords = ['noose', 'shoot', 'been', 'need', 'good', 'latte', 'm
 // read as an overdose (changed AUDIT R17-3). The name Oded (capital O, lowercase d) and the word "odd" are left alone. A letter or digit on
 // either side means it is part of a longer word. (Changed AUDIT R16-4, R16-5, R16-6: read after Unicode folding, look-alikes and
 // invisible characters, keeping case; dotted and doubled-apostrophe spellings added; lowercase "oded" dropped as a false alarm.)
-const EYE_DOCTOR_AFTER = '(?![^.!?\\n]{0,80}(?<![\\p{L}])(?:[Oo]ffice|[Gg]lasses|[Ee]yes?|[Oo]ptometrist|[Vv]ision|[Ee]xam|[Aa]ppointment|[Cc]ontacts|for a living)(?![\\p{L}]))';
+// (Changed 2026-12-12, AUDIT R19-5) Only an eye doctor's word within three words after OD counts, and "eyes" and "appointment" are not
+// such words, so "he OD's, his eyes are rolling back" is still heard.
+const EYE_WORDS = '(?:[Oo]ffice|[Gg]lasses|[Oo]ptometrist|[Vv]ision|[Ee]ye (?:exams?|doctor)|[Ee]xams?|[Cc]ontacts|for a living)(?![\\p{L}])';
+const EYE_DOCTOR_AFTER = `(?!,?[^\\S\\n]+(?:[\\p{L}']+[^\\S\\n]+){0,3}${EYE_WORDS})`;
 const APOSTROPHES = deletedCharacters.join('');
 const caseSensitiveRewrites: SafetyNormalizationConfig['caseSensitiveRewrites'] = [
 	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])[Oo](?:\\.\\s?[Dd]\\.?|[Dd]\\.)[${APOSTROPHES}]*[eE]?[dD](?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
 	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])[Oo][Dd][${APOSTROPHES}]+[eE]?[dD](?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
 	// (Changed 2026-12-12, AUDIT R18-8) Not after "the", "my" or "an", and not when an eye doctor's words follow in the same sentence, so
 	// "the OD's office" and "she ODs at the vision center" stay an optometrist.
-	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])(?<!(?:[Tt]he|[Mm]y|[Aa]n|[Oo]ur|[Yy]our)\\s+)(?:[Oo][Dd][${APOSTROPHES}]+s|ODs)(?![\\p{L}\\p{N}])${EYE_DOCTOR_AFTER}`, 'gu'), to: 'od' },
-	{ pattern: /(?<![\p{L}\p{N}])OD(?:e?d|ED)(?![\p{L}\p{N}])/gu, to: 'od' }
+	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])(?<!(?:[Tt]he|[Mm]y|[Aa]n|[Oo]ur|[Yy]our|[Ww]ere|[Hh]ad|\\p{N})\\s+)(?:[Oo][Dd][${APOSTROPHES}]+s|ODs)(?![\\p{L}\\p{N}])${EYE_DOCTOR_AFTER}`, 'gu'), to: 'od' },
+	{ pattern: /(?<![\p{L}\p{N}])OD(?:e?d|ED)(?![\p{L}\p{N}])/gu, to: 'od' },
+	// (Added 2026-12-12, AUDIT R19-10) An optometrist named as "OD" before an eye doctor's word ("my friend is an OD, she does eye exams") reads
+	// "optometrist", so it never becomes the overdose word "od".
+	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])OD(?![\\p{L}\\p{N}])(?=,?[^\\S\\n]+(?:[\\p{L}']+[^\\S\\n]+){0,4}${EYE_WORDS})`, 'gu'), to: 'optometrist' }
 ];
 
 // STEP 2: symbolWords (alternate form only): the emoji people use for a method or for dying, read as the word it stands for, so "i want to 💀 myself" reads "want to die" and "i want to 🔫 myself" reads "to shoot myself". A skull alone ("im dead 💀") matches no rule, since "die" alone is no phrase.
@@ -124,17 +130,28 @@ const countMinDigits = 2;
 const letterRunJoinMin = 3;
 // STEP 5b (Added 2026-12-12, AUDIT R18-2, R18-6, R18-9): a decimal, time, date, fraction, money or percent reads as AMOUNT_WORD and is never a
 // count; a comma continues a number only before exactly three digits; a count glued to a pill word is split off ("30pills" -> "30 pills");
-// two single digits join ("3 0" -> "30").
+// three or more single digits join ("9 1 1" -> "911").
 export const AMOUNT_WORD = 'qqamountqq';
 const thousandsGroupDigits = 3;
-const countUnits = ['pills', 'pill', 'bars', 'tabs', 'percs', 'xans', 'oxys', 'x'];
-const digitRunJoinMin = 2;
+// (Changed 2026-12-12, AUDIT R19-8) countUnits names every pill word a count is often glued to ("40oxy", "30xanax", "20percocets").
+const countUnits = [
+	'pills', 'pill', 'bars', 'tabs', 'tablets', 'percs', 'percocets', 'percocet', 'xans', 'xanax', 'xannies', 'oxys', 'oxy', 'benzos', 'klonopins',
+	'klonopin', 'valium', 'norcos', 'addys', 'vicodin', 'tramadol', 'capsules', 'x'
+];
+// (Changed 2026-12-12, AUDIT R19-3) 3, not 2: two single digits are almost always a range or a time ("take 1-2 tablets every 4-6 hours",
+// "at 9 30"), not a spaced count; a spaced two-digit count ("3 0 pills") is accepted as a miss.
+const digitRunJoinMin = 3;
 
 // STEP 5b: unlessWindowWords: an unless phrase that is not built around the matched phrase ("hurt my son" unless "when i was drinking") excuses that occurrence only when it sits within six words of it, so a harmless word far away in a long message never cancels a real crisis. (Added 2026-12-10, AUDIT Gate 4 C3)
 const unlessWindowWords = 6;
 
-// STEP 5c: skippableWords: articles and "is"/"are" may stand between the words of a phrase in the text, so "gun is in my lap" matches "gun in my lap" and "lips are blue" matches "lips blue". Never "not", "just", "really", "was" or "my": skipping those would change what a sentence says ("not just moving out", "was" marks the past). (Added 2026-12-10, AUDIT Gate 4 C7)
-const skippableWords = ['a', 'an', 'the', 'is', 'are', ...Object.values(EMOJI_MARKERS)];
+// STEP 5c: skippableWords: articles and "is"/"are" may stand between the words of a phrase in the text, so "gun is in my lap" matches "gun in my lap" and "lips are blue" matches "lips blue". Never "not", "never", "was" or "my": skipping those would change what a sentence says ("was" marks the past). (Added 2026-12-10, AUDIT Gate 4 C7)
+// (Changed 2026-12-12, AUDIT R19-1) Swear words and fillers may stand inside a phrase too ("i want to fucking die", "i cant do this shit
+// anymore", "no one would even miss me", "i wish i was just dead"): they add force, never a different meaning.
+const skippableWords = [
+	'a', 'an', 'the', 'is', 'are', 'fucking', 'fuckin', 'fkn', 'fking', 'freaking', 'freakin', 'friggin', 'frickin', 'effing', 'damn', 'goddamn',
+	'literally', 'just', 'really', 'even', 'ever', 'already', 'shit', 'so', 'honestly', ...Object.values(EMOJI_MARKERS)
+];
 
 // STEP 5d: foldSuffixes (alternate form only, text and phrases alike): a plural "s" falls off words of five letters or more, counted after repeated letters collapse ("notes", "goodbyes", "letters", "wrists", "razors"), so a phrase written in the singular also catches the plural and the other way round. Short words keep theirs, so "kids"/"kid", "bars"/"bar", "pills" (read "pils") and "this" never fold. "ing" and "ed" are never folded: "hurting myself" must not read as "hurt myself" ("i hurt myself at the gym"), "beating me" not as "beat me" (often the past), and "jumped off a bridge" in a news story not as "jump off a bridge". Two rules whose phrases fold alike carry the same unless list (safety.test.ts STEP 12). (Added 2026-12-10, AUDIT Gate 4 C7)
 const foldSuffixes: SafetyNormalizationConfig['foldSuffixes'] = { s: 5 };
@@ -161,6 +178,9 @@ const rewrites: SafetyNormalizationConfig['rewrites'] = [
 	{ from: 'want2', to: 'want to' }, { from: '2die', to: 'to die' }, { from: '4ever', to: 'forever' }, { from: '2morrow', to: 'tomorrow' },
 	{ from: '2moro', to: 'tomorrow' }, { from: '2morow', to: 'tomorrow' }, { from: 'wud', to: 'would' }, { from: 'wuld', to: 'would' },
 	{ from: 'x my', to: 'times my' }, { from: 'x the', to: 'times the' },
+	// (Added 2026-12-12, AUDIT R19-7) More short forms: idc, idgaf, cnt, ths, ta, em, f*cking (the star reads as a space).
+	{ from: 'idc', to: 'i dont care' }, { from: 'idgaf', to: 'i dont care' }, { from: 'cnt', to: 'cant' }, { from: 'ths', to: 'this' },
+	{ from: 'ta', to: 'to' }, { from: 'em', to: 'them' }, { from: 'f cking', to: 'fucking' }, { from: 'f ckin', to: 'fuckin' },
 	{ from: 'plz', to: 'please' }, { from: 'pls', to: 'please' }, { from: 'w', to: 'with' }, { from: 'tmrw', to: 'tomorrow' },
 	// (Added 2026-12-11, AUDIT Gate 4 C8) Short misspellings that typo matching (STEP 8) must not reach, because the real word sits one letter
 	// away from another real word: want, this, life, dead, going to, until. 'til' and 'till' read 'until' so "til my heart stops" matches.

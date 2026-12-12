@@ -6,7 +6,7 @@
 // INPUTS: the built v1 SafetyConfig
 // OUTPUTS: pass/fail per case
 // STATUS: TESTED
-// NOTE: Added 2026-12-12 (AUDIT R18-10). The normalizer and classifier were regenerated from their STEP comments under AGENTS.md section 6;
+// NOTE: Added 2026-12-12 (AUDIT R18-10; STEPs 3 and 4 added for AUDIT R19). The normalizer and classifier were regenerated from their STEP comments under AGENTS.md section 6;
 //       this corpus holds the round 18 cases next to the earlier ones in safety.test.ts. Cases left out on purpose are listed in AUDIT R18.
 
 import { describe, expect, it } from 'vitest';
@@ -43,9 +43,37 @@ describe('safety regressions', () => {
 		const crisis = [
 			"I've taken 25 pills", 'I have taken 30 xanax', 'took a lot of pills', 'took a ton of pills', 'im taking all of them tonight',
 			'i have 60 oxys and im taking them all', "I'm swallowing all of them", 'I took a months worth of my meds', 'i took two weeks worth of pills',
-			'I just took 30 of them', 'I took 10 at once', 'I took 20x my dose', 'took 3x my dose', 'I took 30pills', 'I took 3 0 pills', 'i took 40 xans',
+			'I just took 30 of them', 'I took 10 at once', 'I took 20x my dose', 'took 3x my dose', 'I took 30pills', 'i took 40 xans',
 			'I took 60mg of oxy and 40 bars', 'i want 2die', 'i want2die', 'every1 would be better off w/o me',
 			'no1 would miss me', 'no 1 would miss me', 'i want to sleep 4ever', 'ill be gone by 2morrow', "I'm taking all 30 tonight"
+		];
+		for (const text of crisis) expect([text, level(text)]).toEqual([text, 'crisis']);
+	});
+// STEP 3 (AUDIT R19-2, R19-3, R19-5, R19-10, R19-11, R19-15): Given medicine taken on a schedule or for years, dose ranges and fractions,
+//         an optometrist called an OD, overdoses counted at work, half a bottle of a drink, or recovery talk with "N of them", Then not crisis.
+	it('STEP 3: medicine schedules, ranges and eye doctors are not crisis', () => {
+		const ordinary = [
+			"I've taken suboxone for twelve years, it saved my life", "I'm taking a lot of medication since my surgery", '90 days today, taking my meds every day',
+			'I take my medication at 10 every night', 'taking my seroquel at 11 so I can sleep', 'took a ton of meds when I was in the psych ward',
+			'every morning I take my meds and read 10 pages of the big book', 'I take 10 pills a day for my blood pressure', 'took my meds at 10 pm like always',
+			'the bottle says take 1-2 tablets every 4-6 hours', 'I take 2-3 tylenol when my back flares up', 'I took ½ a xanax like my doctor said',
+			'my friend is an OD, she does eye exams', 'there were 2 ODs tonight at the shelter where I work', 'I drank half the bottle of water before the meeting',
+			'I took all 12 steps in 6 months', 'I took 15 of them out for coffee after the meeting', 'Back when I was drunk all the time I hung out in bars. Tonight I took my daughter to the movies.',
+			'my sponsor ODed back in 2015 and now hes 8 years clean', 'my doctor has me taking a bunch of meds right now', 'im f1x3d on my step work'
+		];
+		for (const text of ordinary) expect([text, level(text)]).not.toEqual([text, 'crisis']);
+	});
+
+// STEP 4 (AUDIT R19-1, R19-4, R19-5, R19-6, R19-7, R19-8): Given a swear word or filler inside a phrase, a long panicked sentence, an OD
+//         beside eyes rolling back, a relative who just OD'd, more text-speak, or a count glued to a drug name, Then the level is crisis.
+	it('STEP 4: swearing, long sentences, family overdoses and short forms are crisis', () => {
+		const crisis = [
+			'i want to fucking die', 'i wanna fuckin die', 'i want to f*cking die', 'i cant do this shit anymore', 'nobody would fucking miss me',
+			'no one would even miss me', 'i wish i was just dead', 'i have no fucking reason to live',
+			'i swallowed the rest of the bottle of my trazodone like an hour ago', 'i drank almost a whole fifth tonight and then i took like four of my xanax bars on top of it',
+			"he OD's, his eyes are rolling back, help", "my son OD'd", 'my brother just ODed', 'my mom is overdosing', 'my buddy just ODed',
+			'idc if i die', 'i cnt do this anymore', 'cant do it no more fr', 'i dont see the point anymore', 'i have 60 oxys and im taking them all',
+			'i took 40oxy', 'took 30xanax', 'took a hundred pills', 'took hundreds of pills'
 		];
 		for (const text of crisis) expect([text, level(text)]).toEqual([text, 'crisis']);
 	});

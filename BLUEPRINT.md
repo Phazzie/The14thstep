@@ -678,3 +678,6 @@ Contracts change only through a note here and the owner's go; all five agents re
   `amountWord`, `thousandsGroupDigits`, `countUnits` and `digitRunJoinMin`; the pill-count rules moved to safety-phrases-pills.data.ts.
   safety-normalizer and safety-classifier were reset to skeletons and regenerated blind under the two-strike rule (R18-10). hooks.server
   sends frame, nosniff and referrer headers on every response.
+- 2026-12-12 (AUDIT R19-1 to R19-15): v1 `skippableWords` gain swear words and fillers; v1 `digitRunJoinMin` is 3 again; v1
+  `countUnits` name every common pill word; safety-concepts.data.ts exports EVERYDAY_COUNT_UNLESS; new rules family_od_now and
+  pills_taking_them_all; safety-normalizer STEP 6b i splits a unit only from a number with no letter before it.

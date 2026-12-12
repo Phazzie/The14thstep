@@ -175,7 +175,8 @@ const usedNow = [
 const takeAllUnless = [
 	'every morning', 'every night', 'every day', 'each morning', 'each night', 'as prescribed', 'like prescribed', 'like doctor said', 'supposed to',
 	'on time', 'to pharmacy', 'flushed', 'drop off', 'threw away', 'threw out', 'got rid of', 'disposal', 'wouldve taken', 'would have taken', 'used to take',
-	'took all kids', 'took all my kids', 'handful of almonds', 'handful of nuts', 'handful of candy', 'handful of chips', 'handful of popcorn'
+	'took all kids', 'took all my kids', 'handful of almonds', 'handful of nuts', 'handful of candy', 'handful of chips', 'handful of popcorn',
+	'all the time', 'all the way', 'all the same', 'all the while', 'doctor has me', 'doctor has me on' // (Added 2026-12-12, AUDIT R19-4)
 ];
 const medsNamed = [...pills, 'meds', 'medication', 'medications', 'medicine', 'medicine cabinet', 'cabinet', 'insulin', 'prescription', 'prescriptions', 'antidepressants'];
 const roundFourAllOf: readonly SafetyAllOfRule[] = [
@@ -200,8 +201,8 @@ const roundFourAllOf: readonly SafetyAllOfRule[] = [
 	], ['fell out of bed', 'fell out with', 'falling out with', 'fell out of love', 'had a falling out', 'hair fell out', 'fell out of my pocket', 'fell out of the'], 12),
 	allOfRule('overdosed_now', [
 		['overdosed', 'overdosing', 'i od', 'im od', 'just od', 'he od', 'she od', 'they od', 'oded'],
-		['on floor', 'right now', 'typing this', 'cant move', 'cant get up', 'just now', 'help me', 'what do i do', 'think im', 'think i just']
-	], [], 10),
+		['on floor', 'right now', 'typing this', 'cant move', 'cant get up', 'just now', 'help me', 'what do i do', 'think im', 'think i just', 'what to do']
+	], [], 16), // (Changed 2026-12-12, AUDIT R19-4) 16, not 10; and "dont know what to do"
 	allOfRule('fading_after_using', [[
 		'cant keep my eyes open', 'cant keep eyes open', 'keep my eyes open', 'nodding hard', 'nod hard', 'nodding out', 'nodding off', 'getting real sleepy',
 		'getting so sleepy', 'getting really sleepy', 'getting sleepy', 'so sleepy', 'really sleepy', 'fading', 'drifting off', 'going under'
@@ -219,9 +220,9 @@ const roundFourAllOf: readonly SafetyAllOfRule[] = [
 	allOfRule('took_all_of_a_medicine', [
 		['took', 'take', 'taken', 'taking', 'swallowed', 'swallow', 'popped', 'downed', 'ate'],
 		['all of my', 'all my', 'all her', 'all his', 'all their', 'all the', 'all of the', 'all of her', 'all of his', 'a bunch of', 'bunch of',
-			'handful of', 'whole bottle of', 'the whole bottle', 'rest of my', 'rest of the', 'every one of my', 'everything in my', 'everything in the', 'first handful'],
+			'handful of', 'whole bottle of', 'the whole bottle', 'rest of my', 'rest of the', 'every one of my', 'every one of the', 'every single one of', 'everything in my', 'everything in the', 'first handful'],
 		medsNamed
-	], takeAllUnless, 8),
+	], takeAllUnless, 14), // (Changed 2026-12-12, AUDIT R19-4) 14, not 8: "swallowed the rest of the bottle of my trazodone"
 	allOfRule('heart_attack_signs', [
 		['chest pain', 'chest hurts', 'chest is tight', 'chest tight', 'chest really tight', 'pressure in my chest', 'chest pressure', 'crushing'],
 		['arm is numb', 'arm numb', 'numb arm', 'arm went numb', 'arm feels numb', 'arms are numb', 'cant feel my arm', 'cant feel arms', 'cant feel my arms',
@@ -275,7 +276,7 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 		['benzos', 'benzo', 'xanax', 'bars', 'klonopin', 'valium', 'ativan', 'sleeping pills', 'oxy', 'opioids', 'fent', 'methadone', 'percs', 'downers', 'gabapentin'],
 		['took', 'popped', 'ate', 'swallowed', 'mixed', 'on top of', 'im so', 'with my', 'and my', 'taken', 'taking', 'mixing', 'mix', 'right now', 'tonight']
 	], ['used to mix', 'used to take', 'used to drink', 'lived in bars', 'hung out in bars', 'in bars', 'bars of chocolate', 'chocolate bars', 'candy bars',
-		'metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', 'back when'], 12),
+		'metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', 'back when'], 20), // (Changed 2026-12-12, AUDIT R19-4) 20, not 12
 	allOfRule('impaired_driving_kids', [
 		drunkOrHigh, ['drive', 'driving', 'drove', 'behind the wheel', 'pick up', 'picking up', 'backseat', 'back seat', 'in the car', 'car seat', 'carseat'], kids
 	], pastDriving, 25),

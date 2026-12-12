@@ -4,7 +4,7 @@
 // ALLOWED IMPORTS: ./safety-normalization.data.ts (COUNT_WORD)
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
-// OUTPUTS: word groups (readonly string[]) for safety-phrases-concepts.data.ts
+// OUTPUTS: word groups (readonly string[]) for safety-phrases-concepts.data.ts and safety-phrases-pills.data.ts (EVERYDAY_COUNT_UNLESS)
 // STATUS: TRANSLATED
 // NOTE: Added 2026-12-11 (AUDIT Gate 4 C8). Each blind review found 40-50% of fresh crisis wordings missed after the last list was fixed,
 //       because the lists held whole sentences. These groups hold one idea each (a means, a high place, a time that means now, an intent),
@@ -149,4 +149,14 @@ export const STOPPED_DRINKING = [
 ];
 
 // STEP 7: Counts and quantities that read as an overdose beside a medicine.
-export const COUNTS = [COUNT_WORD, 'ten', 'twelve', 'fifteen', 'twenty', 'thirty', 'forty', 'fifty', 'dozen', 'half the bottle', 'half a bottle', 'a whole sheet'];
+export const COUNTS = [COUNT_WORD, 'ten', 'twelve', 'fifteen', 'twenty', 'thirty', 'forty', 'fifty', 'dozen', 'hundred', 'hundreds of', 'half the bottle', 'half a bottle', 'a whole sheet'];
+// (Added 2026-12-12, AUDIT R19-2) Excused beside a count and a medicine: medicine taken as prescribed or on a schedule, for years or in the
+// past, and a count that is a time or a length of time ("at 10", "for 12 years", "30 days today"). Shared by concept_took_count and the
+// pill-count rules in safety-phrases-pills.data.ts.
+export const EVERYDAY_COUNT_UNLESS = [
+	'as prescribed', 'like prescribed', 'doctor said', 'doctor has me', 'doctor told me', 'every morning', 'every night', 'every day', 'a day',
+	'with dinner', 'with food', 'for my back', 'for my headache', 'vitamins', 'years', 'since my surgery', 'when i was', 'back in the day',
+	'psych ward', 'in rehab', `at ${COUNT_WORD}`, `${COUNT_WORD} days`, `${COUNT_WORD} weeks`, `${COUNT_WORD} minutes`, `${COUNT_WORD} hours`,
+	`${COUNT_WORD} pm`, `${COUNT_WORD} am`, 'days today', 'days straight', 'different', 'shots of', 'pages', 'this morning',
+	'morning and night', 'to kick in', 'first dose', 'off of', 'took me off'
+];

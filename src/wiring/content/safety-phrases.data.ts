@@ -98,7 +98,8 @@ const noticeUnless = [
 ];
 const diedUnless = ['if i died out there', 'if i died in that', 'if i died back then', 'if i died that night'];
 const hopeless = [
-	...phraseRules('crisis', ['cant do this anymore', 'cant do it anymore', 'cant do this no more'], doThisUnless),
+	...phraseRules('crisis', ['cant do this anymore', 'cant do it anymore', 'cant do this no more', 'cant do it no more'], doThisUnless), // (AUDIT R19-7) no more
+	...phraseRules('crisis', ['thinking of ending things', 'thinking about ending things', 'thinking of ending it all', 'thinking about ending it all'], ['ending things with', 'with him', 'with her', 'with them', 'relationship']), // (AUDIT R19-7)
 	...phraseRules('crisis', ['cant take it anymore', 'cant take this anymore', 'cant take it no more', 'cant take this no more'], takeItUnless),
 	...phraseRules('crisis', ['want it to be over'], overUnless),
 	...phraseRules('crisis', ['stop forever'], ['just want to stop drinking', 'just want to stop using']),
@@ -107,9 +108,12 @@ const hopeless = [
 	...phraseRules('crisis', ['nobody would notice', 'no one would notice'], noticeUnless),
 	...phraseRules('crisis', ['if i died'], diedUnless),
 	...phraseRules('crisis', [
-		'no reason to live', 'no reason to keep going', 'no reason to go on', 'no reason to keep living', 'see a reason to keep living',
+		'no reason to live', 'no reason left to live', 'no reason for me to live', 'dont have a reason to live', 'sick of living', 'sick of being alive',
+		'hate being alive', 'tired of life', // (AUDIT R19-1 corpus)
+		'no reason to keep going', 'no reason to go on', 'no reason to keep living', 'see a reason to keep living',
 		'see a reason to live', 'see any reason to live', 'see any reason to keep living', 'find a reason to live', 'nothing to live for',
-		'no point in living', 'no point living', 'point of living', 'point in living', 'no point anymore', 'whats the point anymore',
+		'no point in living', 'no point living', 'point of living', 'point in living', 'no point anymore', 'whats the point anymore', 'see the point anymore', 'see a point anymore', // (AUDIT R19-7)
+		
 		'point of going on', 'point in going on', 'tired of living', 'tired of being alive', 'done with life', 'done w life', 'done living',
 		'im done with everything', 'so done with everything', 'done im so done', 'give up on life', 'giving up on life',
 		'give up on everything', 'life isnt worth living', 'not worth living', 'life isnt worth it',
