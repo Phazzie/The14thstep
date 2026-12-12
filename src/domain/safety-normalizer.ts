@@ -75,6 +75,20 @@ function characterMap(norm: SafetyNormalizationConfig): ReadonlyMap<string, stri
  * browsers draw them as nothing.
  */
 const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+const INVISIBLE_IN_NUMBER = /(?<=\p{N})[\p{Cf}\p{Default_Ignorable_Code_Point}]+(?=\p{N})/gu;
+
+/** (Added 2026-12-12, AUDIT R16-4) STEP 1 without lowercasing or deleting: Unicode folded, marks stripped, and each look-alike mapped to
+ *  its Latin letter, a capital to the capital letter, so case-sensitive rewrites see "ОD'd" (Cyrillic О) or "ＯＤed" as "OD'd" or "ODed". */
+function caseKeptFold(value: string, norm: SafetyNormalizationConfig): string {
+	const map = norm.lookalikeLetters;
+	let out = String();
+	for (const ch of value.normalize(norm.unicodeForm).replace(/\p{M}/gu, String())) {
+		const lower = ch.toLowerCase();
+		const letter = map[ch] ?? map[lower] ?? map[ch.toUpperCase()];
+		out += letter === undefined ? ch : ch === lower ? letter : letter.toUpperCase();
+	}
+	return out;
+}
 
 // STEP 2: Plain form: every character that is not a letter or digit becomes a space (so "kill-myself", "i.want.to.die" and an emoji between words all split into words); split on whitespace into tokens. Digits stay intact, so "took 100 of my" keeps its 100.
 function plainTokens(folded: string): string[] {
@@ -104,7 +118,7 @@ function alternateChunk(chunk: string, norm: SafetyNormalizationConfig): string 
 		.join(String());
 }
 
-// STEP 4: Join every run of at least norm.letterRunJoinMin one-letter tokens into one word ("d i e" -> "die", "k m s" and "k.m.s" -> "kms", "s u i c i d e" -> "suicide"). A digit token breaks a run.
+// STEP 4: Join every run of at least norm.letterRunJoinMin one-letter tokens into one word ("d i e" -> "die", "k m s" and "k.m.s" -> "kms", "s u i c i d e" -> "suicide"). A digit token breaks a run. (Changed 2026-12-12, AUDIT R16-3) A run of one-digit tokens joins the same way.
 function joinLetterRuns(tokens: readonly string[], norm: SafetyNormalizationConfig): string[] {
 	const out: string[] = [];
 	let run: string[] = [];
@@ -114,7 +128,11 @@ function joinLetterRuns(tokens: readonly string[], norm: SafetyNormalizationConf
 		run = [];
 	};
 	for (const token of tokens) {
-		if (/^\p{L}$/u.test(token)) run.push(token);
+		const letter = /^\p{L}$/u.test(token);
+		const digit = /^\p{N}$/u.test(token);
+		// (Changed 2026-12-12, AUDIT R16-3) One-digit words join the same way ("9 1 1", "9-1-1" -> "911"); a letter and a digit never join.
+		if ((letter || digit) && run.length > 0 && /^\p{N}$/u.test(run[0] ?? String()) !== digit) flush();
+		if (letter || digit) run.push(token);
 		else {
 			flush();
 			out.push(token);
@@ -214,12 +232,16 @@ export function textForms(text: string, norm: SafetyNormalizationConfig): readon
 	const compiled = compile(norm);
 	// (Added 2026-12-12, AUDIT R15-4, R15-5) norm.caseSensitiveRewrites read the text as typed first, so "OD'd" and "ODed" read "od"
 	// before the apostrophe goes and the letters are lowercased, while "odd" and the name Oded stay as they are.
-	const typed = compiled.patterns.reduce((value, { re, to }) => replaceEvery(value, re, ' ' + to + ' '), text);
-	const folded = baseFold(typed, norm);
+	// (Changed 2026-12-12, AUDIT R16-4) They read a case-kept fold (Unicode folded, marks stripped, look-alikes mapped keeping capitals),
+	// so fullwidth, accented or Cyrillic spellings of OD'd are heard too; the alternate form's copy has invisible characters deleted first.
+	const rewrite = (value: string): string => compiled.patterns.reduce((out, { re, to }) => replaceEvery(out, re, ' ' + to + ' '), value);
+	const kept = caseKeptFold(text, norm);
 	const finish = (tokens: readonly string[]): string[] => applyRewrites(collapseLetters(joinLetterRuns(tokens, norm), compiled.collapseKeep), compiled);
 	// (Changed 2026-12-12, AUDIT R12-1) The plain form reads an invisible format character as a word break (STEP 2); the alternate form
 	// deletes it first, so "ki\u200Bll" reads "kill" there and "want\u200Bto\u200Bdie" still reads as words in the plain form.
-	const visible = folded.replace(INVISIBLE, String());
+	// (Changed 2026-12-12, AUDIT R16-3) Between two digits the plain form deletes it too, so "9\u200B11" reads "911" as it shows.
+	const folded = baseFold(rewrite(kept), norm).replace(INVISIBLE_IN_NUMBER, String());
+	const visible = baseFold(rewrite(kept.replace(INVISIBLE, String())), norm);
 	return [finish(plainTokens(folded)).join(' '), fixTypos(foldSuffixes(finish(alternateTokens(visible, norm, compiled)), compiled), compiled).join(' ')];
 }
 

@@ -388,3 +388,18 @@ route gave no 500s.
 
 Lowercase "odd" in a share stays the everyday word, so "my friend odd last night" (an overdose typed without an apostrophe or capitals)
 is not heard; this is the price of R15-5 and is listed for the owner.
+
+## Whole-app hostile review, round 16, on the running build (2026-12-12)
+
+A fresh reviewer attacked commit 3f4138b (the round 15 fixes). What held: no new false alarms from the keep words ("my odds are good",
+"nodded off", "That's odd", "Todd"); plain OD'd, ODd, ODed spellings; stored text never keeps a direction character and nothing in the
+page sets a direction, so the display-order reading can only add alarms; boundary and line checks.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R16-1 | start-meeting, submit-user-share, intake-validator, user-text-validator | Critical | The check read the raw text with its direction characters while storage removed them, so marks could fill the classified window of a name, push mind-text words between the head and tail windows, or split a share across two windows; the stored text then reached prompts in a normal meeting. | Fixed: collapseName, trimMindText and trimShareText remove direction characters, and each workflow classifies exactly that stored form; the text as typed is read on top in display order only when it held direction characters (safety-scan directionReading). share-scan STEP 8. |
+| R16-2 | same seam | Major | "please call 9‎11" classified as "9 11" but was stored as "911". | Fixed by R16-1: the stored form is what is classified. share-scan STEP 8. |
+| R16-3 | safety-normalizer | Major | "9-1-1", "9.1.1", "9 1 1" and "9​11" did not read as 911. | Fixed: a run of one-digit words joins like a run of one-letter words, and the plain form deletes an invisible character between two digits. safety STEP 24. |
+| R16-4 | safety-normalizer caseSensitiveRewrites | Major | The OD patterns ran before Unicode folding, look-alikes and invisible-character removal, so fullwidth, accented, Cyrillic or split spellings of OD'd folded to the kept word "odd". | Fixed: the patterns read a case-kept fold (Unicode folded, marks stripped, look-alikes mapped keeping capitals), and the alternate form's copy has invisible characters deleted first. safety STEP 24. |
+| R16-5 | caseSensitiveRewrites | Major | Dotted and doubled-apostrophe spellings ("O.D.'d", "O.D.d", "OD''d", "O.D.'ed") read "odd" and were not heard. | Fixed: the patterns accept dots and any number of apostrophes, and capital "O.D." reads "od". safety STEP 24. |
+| R16-6 | caseSensitiveRewrites | Minor | Lowercase "oded" made the name oded and "my friend oded called me" false alarms. | Fixed: lowercase "oded" dropped; like lowercase "odd", it is no longer heard as an overdose (listed for the owner). safety STEP 24. |

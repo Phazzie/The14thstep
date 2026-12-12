@@ -665,3 +665,8 @@ Contracts change only through a note here and the owner's go; all five agents re
   `lookalikeLetters` gains stroke, bar and hook Latin letters. intake-validator and user-text-validator remove direction characters
   (Bidi_Control) before storing; user-text-validator exports `withoutDirectionCharacters`. The classifier reads display order whenever
   any direction character is present.
+- 2026-12-12 (AUDIT R16-1 to R16-6): intake-validator `collapseName` removes direction characters and exports `trimMindText`;
+  user-text-validator `trimShareText` removes them too, so start-meeting and submit-user-share classify exactly the stored form;
+  safety-scan exports `directionReading` (the text as typed, read only when it held direction characters). The normalizer joins runs of
+  one-digit words, deletes invisible characters between digits in the plain form, and applies `caseSensitiveRewrites` to a case-kept
+  fold; v1 patterns accept dotted and doubled-apostrophe OD spellings and no longer read lowercase "oded".

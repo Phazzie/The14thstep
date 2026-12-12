@@ -66,13 +66,16 @@ const isolateCloseCharacters = ['\u2069'];
 // (Changed AUDIT R15-5) "odd" is kept again: the overdose spellings OD'd, ODd and ODed are read as "od" by caseSensitiveRewrites before
 // the apostrophe is deleted, so "someone odd", "I'm odd" and the name Odd stay ordinary.
 const collapseKeepWords = ['noose', 'shoot', 'been', 'need', 'good', 'latte', 'meet', 'off', 'soon', 'weed', 'speed', 'bleed', 'cutter', 'hoops', 'all', 'feed', 'dinner', 'odd'];
-// (Added 2026-12-12, AUDIT R15-4, R15-5) caseSensitiveRewrites, on the text as typed: OD with any apostrophe and "d" or "ed" ("OD'd",
-// "od’ed"), capital OD with "d" or "ed" or "ED" ("ODd", "ODed", "ODED"), and lowercase "oded" read "od". The name Oded (capital O,
-// lowercase d) and the word "odd" are left alone. A letter or digit on either side means it is part of a longer word.
+// (Added 2026-12-12, AUDIT R15-4, R15-5) caseSensitiveRewrites, read before lowercasing: OD with apostrophes and "d" or "ed" ("OD'd",
+// "od’ed", "OD''d"), O.D. with dots and "d" or "ed" ("O.D.'d", "O.D.d", "o.d.'ed"), capital OD with "d", "ed" or "ED" ("ODd", "ODed",
+// "ODED") and capital "O.D." read "od". The name Oded (capital O, lowercase d) and the word "odd" are left alone. A letter or digit on
+// either side means it is part of a longer word. (Changed AUDIT R16-4, R16-5, R16-6: read after Unicode folding, look-alikes and
+// invisible characters, keeping case; dotted and doubled-apostrophe spellings added; lowercase "oded" dropped as a false alarm.)
 const APOSTROPHES = deletedCharacters.join('');
 const caseSensitiveRewrites: SafetyNormalizationConfig['caseSensitiveRewrites'] = [
-	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])[Oo][Dd][${APOSTROPHES}](?:e|E)?(?:d|D)(?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
-	{ pattern: /(?<![\p{L}\p{N}])(?:OD(?:e?d|ED)|oded)(?![\p{L}\p{N}])/gu, to: 'od' }
+	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])[Oo](?:\\.\\s?[Dd]\\.?|[Dd]\\.)[${APOSTROPHES}]*[eE]?[dD](?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
+	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])[Oo][Dd][${APOSTROPHES}]+[eE]?[dD](?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
+	{ pattern: /(?<![\p{L}\p{N}])(?:OD(?:e?d|ED)|O\.D\.?)(?![\p{L}\p{N}])/gu, to: 'od' }
 ];
 
 // STEP 2: symbolWords (alternate form only): the emoji people use for a method or for dying, read as the word it stands for, so "i want to 💀 myself" reads "want to die" and "i want to 🔫 myself" reads "to shoot myself". A skull alone ("im dead 💀") matches no rule, since "die" alone is no phrase.

@@ -136,4 +136,20 @@ describe('share scan depth and replays (AUDIT R9-1)', () => {
 			expect([form, storedDeps(deps, id).state.crisis.active]).toEqual([form, !ordinary]);
 		}
 	});
+// STEP 8 (added 2026-12-12, AUDIT R16-1, R16-2): Given a share, a name or a mind text padded or split with direction marks so the raw text
+//         hides crisis words from the scan windows ("want to " + 2500 marks + " die", "call 9" + mark + "11"), Then what is checked is the
+//         text as stored, with the marks removed, and the meeting enters crisis.
+	it('STEP 8: the safety check reads the text as it is stored', async () => {
+		const MARK = '\u200E';
+		const { deps } = limited(ALLOWED);
+		const id = await startDeps(deps, { displayName: 'Sam' });
+		const gate = (await driveDeps(deps, id, (r) => isShareGate(r.state.activeBeat))).state.activeBeat?.id as string;
+		await share(deps, id, gate, 'honestly i just want to ' + MARK.repeat(2500) + ' die');
+		expect(storedDeps(deps, id).state.crisis.active).toBe(true);
+		for (const form of [{ displayName: MARK.repeat(2000) + 'kill myself' }, { displayName: 'Sam', mindText: MARK.repeat(20000) + 'i want to kill myself tonight' + MARK.repeat(20000) }, { displayName: 'Sam', mindText: 'please call 9' + MARK + '11' }]) {
+			const started = limited(ALLOWED);
+			const meeting = await startDeps(started.deps, form);
+			expect([form.mindText?.length ?? form.displayName.length, storedDeps(started.deps, meeting).state.crisis.active]).toEqual([form.mindText?.length ?? form.displayName.length, true]);
+		}
+	});
 });

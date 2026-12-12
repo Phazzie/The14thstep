@@ -19,8 +19,8 @@ import type { Result } from '../contracts/result';
 import type { WorkflowErrorCode } from '../contracts/errors';
 import type { TelemetryEvent } from '../contracts/seams/telemetry';
 import type { RequesterAddress } from '../contracts/seams/request-limits';
-import { collapseName, validateIntake } from '../domain/intake-validator';
-import { classifyAnyLength, louder } from '../domain/safety-scan';
+import { collapseName, trimMindText, validateIntake } from '../domain/intake-validator';
+import { classifyAnyLength, directionReading, louder } from '../domain/safety-scan';
 import { buildRoster } from '../domain/roster-builder';
 import { buildPlan } from '../domain/plan-builder';
 import { createMeetingRecord } from '../domain/meeting-factory';
@@ -65,9 +65,11 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 //         (Changed 2026-12-12, AUDIT R13-2, R13-5) Both are read as prompts hold them: the introduction as its transcript line without the
 //         room's clean-time phrase, and the name inside the real user-context lines, counted only when it makes those lines louder.
 	const typedName = typeof form.displayName === 'string' ? collapseName(form.displayName).slice(0, deps.limits.safetyScanWindowChars) : String();
-	const mind = typeof form.mindText === 'string' ? form.mindText.trim() : String();
-	const mindAssessment = classifyAnyLength(mind, deps.safety, deps.limits);
-	const nameAssessment = assessName(deps, form, typedName, mind, mindAssessment);
+	//         (Changed 2026-12-12, AUDIT R16-1) Name and mind text are classified exactly as they will be stored (direction characters
+	//         removed by collapseName and trimMindText); each as typed is also read in display order when it held direction characters.
+	const mind = typeof form.mindText === 'string' ? trimMindText(form.mindText) : String();
+	const mindAssessment = louder(classifyAnyLength(mind, deps.safety, deps.limits), directionReading(form.mindText, deps.safety, deps.limits));
+	const nameAssessment = louder(assessName(deps, form, typedName, mind, mindAssessment), directionReading(form.displayName, deps.safety, deps.limits));
 	const assessment: SafetyAssessment = louder(mindAssessment, nameAssessment);
 	const crisis = assessment.level === 'crisis';
 	const named: RawIntakeForm = nameAssessment.level === 'normal' ? form : { ...form, displayName: deps.roomCopy.withheldName };

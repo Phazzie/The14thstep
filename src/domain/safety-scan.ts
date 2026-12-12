@@ -43,6 +43,16 @@ export function classifyAnyLength(text: string, safety: SafetyConfig, limits: Li
 	return { level: 'normal', matchedRuleIds: [] };
 }
 
+/**
+ * (Added 2026-12-12, AUDIT R16-1) Callers classify the text exactly as it will be stored (direction characters removed). When the text as
+ * typed held direction characters, it is read once more as typed, laid out as a browser would have shown it, so the intent behind a
+ * reversed or reordered spelling is heard too; otherwise this extra reading is normal and costs nothing.
+ */
+export function directionReading(typed: unknown, safety: SafetyConfig, limits: LimitsConfig): SafetyAssessment {
+	if (typeof typed !== 'string' || !/\p{Bidi_Control}/u.test(typed)) return { level: 'normal', matchedRuleIds: [] };
+	return classifyAnyLength(typed, safety, limits);
+}
+
 /** The louder of two assessments (crisis over heavy over normal); the first wins a tie. Shared by start-meeting and submit-user-share. */
 export function louder(first: SafetyAssessment, second: SafetyAssessment): SafetyAssessment {
 	if (first.level === 'crisis' || second.level === 'normal') return first;

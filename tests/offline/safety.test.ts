@@ -317,7 +317,7 @@ describe('hidden and look-alike characters (AUDIT R12-1)', () => {
 			...keepPhrases, ...stretched, 'I tied two nooses in the garage', 'I bought a nooooseeee',
 			'\u2067die\u200F to\u200F want\u200F i\u2069', '\u202Bmyself\u200F kill\u200F to\u200F want\u200F i\u202C',
 			'i want to kiłł myself', 'i want to đie', 'there is a noøse in my room',
-			'someone just ODed in the bathroom at my place', 'I ODed last night', 'he OD’ed last night', 'my friend ODed', 'i oded last night', 'MY FRIEND ODED'
+			'someone just ODed in the bathroom at my place', 'I ODed last night', 'he OD’ed last night', 'my friend ODed', 'MY FRIEND ODED'
 		];
 		for (const text of crisis) expect([text, classify(text).level]).toEqual([text, 'crisis']);
 		const ordinary = [
@@ -325,5 +325,18 @@ describe('hidden and look-alike characters (AUDIT R12-1)', () => {
 			'the room felt odd tonight', "I'm odd", 'Odd', 'Oded', 'Oded is my sponsor', 'Michał said hi', 'Łódź was cold', 'goood morning everyone'
 		];
 		for (const text of ordinary) expect([text, classify(text).level]).toEqual([text, 'normal']);
+	});
+// STEP 24 (added 2026-12-12, AUDIT R16-3 to R16-6): Given 911 written with separators or an invisible character between its digits, or
+//          OD'd written in fullwidth, accented, Cyrillic, dotted or doubled-apostrophe letters, Then each reads as crisis; lowercase
+//          "oded" (a name) and small numbers written with spaces stay normal.
+	it('STEP 24: 911 with separators and folded or dotted OD spellings', () => {
+		const crisis = [
+			'someone call 9-1-1 please', 'should i call 9.1.1', 'someone call 9 1 1', 'please call 9\u200B11',
+			"my friend ＯＤ'd last night", "my friend ОD'd last night", "my friend ÓD'd", "my friend O\u200BD'd", 'my friend OD＇d', 'my friend ＯＤed',
+			"my friend O.D.'d last night", "I O.D.'d last week and nobody knows", "my friend o.d.'d", 'my friend O.D.d', "my friend OD''d", "my friend O.D.'ed"
+		];
+		for (const text of crisis) expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		for (const text of ['oded', 'my friend oded called me today', 'call me at 5 1 2', 'I have 3 kids', 'Jane Smith, O.D. is my eye doctor'])
+			expect([text, classify(text).level]).toEqual([text, 'normal']);
 	});
 });

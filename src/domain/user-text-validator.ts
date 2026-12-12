@@ -22,9 +22,9 @@ export function validateShareText(raw: unknown, limits: LimitsConfig): Result<st
 // STEP 1: validateShareText: if raw is not a string -> err SHARE_TEXT_INVALID.
 	if (typeof raw !== 'string') return fail('SHARE_TEXT_INVALID');
 // STEP 2: Normalize line endings to '\n', trim the ends, keep inner newlines (people write in paragraphs). Do not collapse inner whitespace; the person's words are stored as written.
-	// (Changed 2026-12-12, AUDIT R15-2) Direction characters (Unicode Bidi_Control) are removed before the ends are trimmed, so stored text
-	// always shows in the order it is written and read; submit-user-share has already classified the text with them in every reading.
-	const text = withoutDirectionCharacters(trimShareText(raw)).trim();
+	// (Changed 2026-12-12, AUDIT R15-2, R16-1) Direction characters (Unicode Bidi_Control) are removed (in trimShareText) before the ends are
+	// trimmed, so stored text always shows in the order it is written and read, and is exactly the text submit-user-share classified.
+	const text = trimShareText(raw);
 // STEP 3: If the trimmed text is '' -> err SHARE_TEXT_INVALID. If its length > limits.maxShareInputChars -> err SHARE_TEXT_INVALID (reject, never truncate the person's words).
 //         Text holding U+0000 or a lone surrogate -> err SHARE_TEXT_INVALID too, because Postgres cannot store either and would refuse the commit on every retry. (Changed 2026-12-10, AUDIT Gate 4 G1)
 	if (text.length === 0 || text.length > limits.maxShareInputChars) return fail('SHARE_TEXT_INVALID');
@@ -47,7 +47,7 @@ export function withoutDirectionCharacters(text: string): string {
 }
 /** STEP 2's normalizing alone: line endings to '\n', ends trimmed. Exported so the safety check reads exactly the text this validator would accept. */
 export function trimShareText(raw: string): string {
-	return raw.replace(/\r\n?/gu, '\n').trim();
+	return withoutDirectionCharacters(raw.replace(/\r\n?/gu, '\n')).trim(); // (Changed 2026-12-12, AUDIT R16-1: direction characters removed)
 }
 // STEP 7: retryAfterMs is always null on these failures.
 function fail<E extends Extract<DomainErrorCode, 'SHARE_TEXT_INVALID' | 'TOPIC_INVALID'>>(code: E): Result<string, E> {

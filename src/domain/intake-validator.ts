@@ -8,7 +8,8 @@
 // STATUS: TRANSLATED
 
 // SIGNATURE: validateIntake(form: RawIntakeForm, limits: LimitsConfig, options: IntakeOptionsConfig, roomCopy: RoomCopyConfig): { ok: true; intake: UserIntake } | { ok: false; issues: readonly IntakeIssue[] }
-// SIGNATURE: collapseName(raw: string): string (added 2026-12-12, AUDIT R11-1: the trimmed, single-spaced name that is measured, stored and classified)
+// SIGNATURE: collapseName(raw: string): string (added 2026-12-12, AUDIT R11-1: the trimmed, single-spaced name that is measured, stored and classified; direction characters removed, AUDIT R16-1)
+// SIGNATURE: trimMindText(raw: string): string (added 2026-12-12, AUDIT R16-1: the mind text as it is measured, stored and classified)
 
 import type { CleanTimeChoice, IntakeIssue, MoodChoice, RawIntakeForm, UserIntake } from '../contracts/intake';
 import type { IntakeOptionsConfig, LimitsConfig, RoomCopyConfig } from '../contracts/config';
@@ -55,9 +56,7 @@ export function validateIntake(
 
 function readDisplayName(raw: unknown, limits: LimitsConfig, roomCopy: RoomCopyConfig, issues: IntakeIssue[]): string | null {
 	if (typeof raw !== 'string') return addIssue(issues, 'displayName', 'REQUIRED');
-	// (Changed 2026-12-12, AUDIT R15-2) Direction characters are removed before collapsing, so the stored name shows as it reads;
-	// start-meeting has already classified the typed name with them in every reading.
-	const name = collapseName(withoutDirectionCharacters(raw));
+	const name = collapseName(raw);
 	// (Changed 2026-12-12, AUDIT R12-5) A name made only of characters that show nothing (zero-width, fillers, lone marks) is missing too.
 	if (name.length === 0 || !VISIBLE.test(name)) return addIssue(issues, 'displayName', 'REQUIRED');
 	if (name.length > limits.maxNameChars) return addIssue(issues, 'displayName', 'TOO_LONG');
@@ -71,8 +70,16 @@ function readDisplayName(raw: unknown, limits: LimitsConfig, roomCopy: RoomCopyC
  *  (Changed 2026-12-12, AUDIT R13-3) Nor any default-ignorable code point, assigned or not (U+2065, U+FFF0, U+E0080). */
 const VISIBLE = /[^\s\p{Cf}\p{M}\p{Z}\p{Default_Ignorable_Code_Point}\u115F\u1160\u3164\uFFA0\u2800]/u;
 
+// (Changed 2026-12-12, AUDIT R15-2, R16-1) Direction characters are removed first, so the stored name shows as it reads and start-meeting
+// classifies exactly the name that is stored.
 export function collapseName(raw: string): string {
-	return raw.trim().replace(/\s+/gu, ' ');
+	return withoutDirectionCharacters(raw).trim().replace(/\s+/gu, ' ');
+}
+
+/** (Added 2026-12-12, AUDIT R16-1) Mind text as it is measured and stored: line breaks to LF, direction characters removed, ends trimmed.
+ *  start-meeting classifies this same form. */
+export function trimMindText(raw: string): string {
+	return withoutDirectionCharacters(raw.replace(LINE_BREAK, '\n')).trim();
 }
 
 function hasTokenDelimiter(name: string, roomCopy: RoomCopyConfig): boolean {
@@ -93,7 +100,7 @@ function matchOption<T extends string>(raw: unknown, choices: readonly { value: 
 function readMindText(raw: unknown, limits: LimitsConfig, issues: IntakeIssue[]): string | null {
 	if (raw === undefined || raw === null) return String(); // '' (the person chose not to say), written without a string literal.
 	if (typeof raw !== 'string') return addIssue(issues, 'mindText', 'NOT_AN_OPTION');
-	const text = withoutDirectionCharacters(raw.replace(LINE_BREAK, '\n')).trim(); // (Changed 2026-12-12, AUDIT R15-2)
+	const text = trimMindText(raw); // (Changed 2026-12-12, AUDIT R15-2, R16-1)
 	if (text.length > limits.maxMindChars) return addIssue(issues, 'mindText', 'TOO_LONG');
 	if (UNSTORABLE.test(text)) return addIssue(issues, 'mindText', 'INVALID_CHARACTERS');
 	return text;

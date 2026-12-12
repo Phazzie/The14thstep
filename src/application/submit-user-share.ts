@@ -19,7 +19,7 @@ import type { SafetyAssessment } from '../contracts/safety';
 import type { Failure, Result } from '../contracts/result';
 import type { CommitErrorCode, StorageErrorCode, WorkflowErrorCode } from '../contracts/errors';
 import { trimShareText, validateShareText } from '../domain/user-text-validator';
-import { classifyAnyLength, louder } from '../domain/safety-scan';
+import { classifyAnyLength, directionReading, louder } from '../domain/safety-scan';
 import { formatLine } from '../domain/transcript-context';
 import { userContextText } from '../domain/character-share-prompt';
 import { completeBeat } from '../domain/beat-completion';
@@ -181,7 +181,9 @@ const SHARE_GATE = 'share';
 function assess(deps: ShareDeps, record: MeetingRecord, raw: unknown): SafetyAssessment {
 	const classify = (text: string) => classifyAnyLength(text, deps.safety, deps.limits);
 	const text = typeof raw === 'string' ? trimShareText(raw) : String();
-	const own = classify(text);
+	// (Changed 2026-12-12, AUDIT R16-1) text is exactly what would be stored (direction characters removed); the text as typed is read
+	// in display order on top when it held any.
+	const own = louder(classify(text), directionReading(raw, deps.safety, deps.limits));
 	if (own.level === 'crisis' || text.length === 0) return own;
 	const intake = record.intake;
 	const named = louder(own, classify(formatLine(intake.displayName, text)));
