@@ -171,7 +171,7 @@ No Critical findings. Fixes verified with the reviewer's own scenarios and new t
 | X6 | boot schema check | Minor | Check memoized forever; dev needed a database. | Fixed. Rechecks after failures (at most every 30 s); dev skips it. |
 | X7 | submit-user-share | Minor | Lost crisis share logged the wrong source. | Fixed. |
 | X8 | hooks.server | Minor | The "unavailable" page after a failed boot showed no crisis numbers. | Fixed. Numbers come straight from crisis-script data. |
-| X9 | tests (shim) | Note | One full-suite run hung in snapshot-store.test.ts; three single runs and a full rerun passed. Recheck under real Vitest after install. | Open. |
+| X9 | tests (shim) | Note | One full-suite run hung in snapshot-store.test.ts; three single runs and a full rerun passed. Recheck under real Vitest after install. | Open. (2026-12-12) Closed: the full suite passes under real Vitest 3.2.7 (180 of 180). |
 
 ## Whole-app hostile review, round 3 (2026-12-11)
 
@@ -208,3 +208,29 @@ This round ends the review cycle required by DONE.md item 5 for the code that ca
 | V4 | withheld name, memory-note-filter | Minor | The swap to "Friend" is never explained, and notes containing the word "friend" are filtered out for that meeting. | Open for the owner's wording of the withheld name. |
 | V5 | meeting page | Minor | A recorded share cleared words typed after pressing Share. | Fixed. The box clears only when it still holds the sent text. |
 | V6 | BLUEPRINT 7.4, intake-validator | Minor | Contract log and a STEP comment were out of date. | Fixed. |
+
+## Gate 6: first real install, build and run (2026-12-12)
+
+Packages installed with his yes (113 packages; package-lock.json committed). Every check now runs with the real tools:
+svelte-check 0 errors; Vitest offline 180 of 180; boundaries 0; lines 0 over 250; parity 135 passed and 5 skipped against a real
+local Postgres 16 (3 skips need the xAI key, 2 are one-sided by design); `npm run build` succeeds and the built app starts in
+production mode, migrates a fresh database and serves pages. No fake or dev-wiring module is in the server bundle.
+
+End-to-end walk: no headless browser could be installed here (the browser download is blocked in this environment), so the seven
+DONE.md paths were played over HTTP against the built app, the real Postgres and a local test-only stand-in for xAI, the same way the
+page's own loop drives a meeting: 43 of 43 checks pass (normal with Tell me more, listening only, crisis at intake, crisis
+mid-meeting and ask-for-help, triple-sent intents from two tabs, a stranger and a forged cookie, memory list and delete all). 17
+edge checks pass too (bad JSON 400, wrong type 415, huge body 413, unknown intent 400, missing or foreign Origin 403, unknown or
+malformed meeting 404, refused setup forms, crisis words in a refused form, dev harness 404 in production). Every crisis phrase sent
+in these runs was checked against every prompt the stand-in received: none reached the AI. All 16 dev harness scenarios render under
+`vite dev` with APP_MODE=development. With the stand-in failing on purpose: HTTP 500 keeps the beat waiting with BEAT_RETRYABLE
+(0.5 transient); low scores and unreadable replies skip the characters and the meeting still finishes; a hung reply times out after
+20 s with BEAT_RETRYABLE. Screenshots of the page are still owed (DONE item 4) until a browser can run.
+
+| # | File | Severity | Finding | Resolution |
+|---|---|---|---|---|
+| G6-1 | dev/harness page | Minor | svelte-check: the harness still passed the removed `lastReply` prop to Composer and not `notice` or `limits`. | Fixed. The harness load returns inputLimits; Composer gets notice "" and limits. |
+| G6-2 | tests/offline/safety.test.ts | Minor | Two possibly-undefined strings under noUncheckedIndexedAccess; STEP 1 (1,245 phrases at about 6 ms each, about 7 s) ran past Vitest's 5 s default. | Fixed. Fallbacks added; that one test has a 30 s timeout. |
+| G6-3 | meeting/[meetingId]/+page.svelte | Minor | svelte-check warns 4 times that `data` is read once (state_referenced_locally): the page builds its store from the first snapshot. If SvelteKit ever reused the page component across two meeting ids, the second would show the first. Links never go from one meeting to another today. | Open. Low risk; a keyed block on the meeting id would close it. |
+| G6-4 | dependencies | Minor | npm audit: @sveltejs/kit (high only for remote functions and query.batch, which the app does not use; low for enhanced-form redirects and prerender, where the app only redirects to its own meeting page and prerenders nothing); cookie (low); vitest, @vitest/mocker and tinypool (dev and test only). Every fix is a major upgrade (Kit 3, Vitest 5). | Open for the owner: plan the Kit 3 and Vitest 5 upgrade before launch. |
+| G6-5 | 0.5 failure policy | Note | While xAI answers with errors the meeting waits on BEAT_RETRYABLE with no limit, as BLUEPRINT 0.5 says. A long xAI outage means a meeting that never moves on. | By design; noted for the owner. |
