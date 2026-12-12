@@ -35,4 +35,7 @@ const moodOptions: IntakeOptionsConfig['moodOptions'] = [
 	{ value: 'ashamed', label: 'Ashamed' }
 ];
 // STEP 3: Labels are plain words; no clinical terms.
-export const intakeOptions: IntakeOptionsConfig = { cleanTimeOptions, moodOptions };
+// STEP 4: crisisFallback (added 2026-12-12, AUDIT R9-2): the answers used in place of a blank or invalid clean time or mood when the intake
+//         holds crisis words, so a person in crisis is never sent back to pick a radio. Provisional; the owner may choose others.
+const crisisFallback: IntakeOptionsConfig['crisisFallback'] = { cleanTime: 'prefer_not_to_say', mood: 'anxious' };
+export const intakeOptions: IntakeOptionsConfig = { cleanTimeOptions, moodOptions, crisisFallback };

@@ -68,13 +68,22 @@ describe('crisis in refused intake answers', () => {
 	});
 // STEP 5: Given crisis words in mindText and another answer the room refuses (a mood outside the options; a refused name is STEP 11), Then no meeting starts, the issues come back with crisisSupport true,
 //         and crisis_entered is recorded with meetingId null and rule ids only.
-	it('STEP 5: crisis words beside another refused answer ask the page to show support', async () => {
+//         (Changed 2026-12-12, AUDIT R9-2) A refused or blank clean time or mood is now replaced by intakeOptions.crisisFallback, so the
+//         meeting starts in crisis support (a refused mindText stored as '', the fallback choices used); an ordinary refused form still comes back.
+	it('STEP 5: crisis words beside refused or blank choices still start crisis support', async () => {
+		const fallback = config.core.intakeOptions.crisisFallback;
+		for (const form of [{ ...FORM, mood: 'not-a-mood', mindText: LONG_MIND }, { ...FORM, cleanTime: undefined, mood: undefined, mindText: CRISIS_LINE }]) {
+			const deps = fakeDeps({});
+			const result = await startMeeting(deps, TEST_VIEWER_ID, form, null);
+			expect(result.ok && 'meetingId' in result.value).toBe(true);
+			const id = result.ok && 'meetingId' in result.value ? result.value.meetingId : '';
+			const record = storedDeps(deps, id);
+			expect(record.state.status).toBe('in_crisis');
+			expect(record.intake.mindText === '' || record.intake.mindText === CRISIS_LINE).toBe(true);
+			expect(record.intake.mood).toBe(fallback.mood);
+			expect(entered(deps).map((e) => e.fields.source)).toEqual(['intake']);
+		}
 		const deps = fakeDeps({});
-		const result = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, mood: 'not-a-mood', mindText: LONG_MIND }, null);
-		expect(result).toEqual({ ok: true, value: { issues: [{ field: 'mood', code: 'NOT_AN_OPTION' }, { field: 'mindText', code: 'TOO_LONG' }], crisisSupport: true } });
-		const events = entered(deps);
-		expect(events.map((e) => [e.meetingId, e.fields.source])).toEqual([[null, 'intake']]);
-		expect(events[0]?.fields.ruleCount).toBeGreaterThan(0);
 		const ordinary = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, displayName: '', mindText: pad(limits.maxMindChars + 10) }, null);
 		expect(ordinary.ok && 'issues' in ordinary.value && ordinary.value.crisisSupport).toBe(false);
 	});

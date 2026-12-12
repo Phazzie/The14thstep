@@ -325,6 +325,9 @@ function checkIntakeOptions(core: Core, need: Need): void {
 	need(exactlyOnce(cleanTimeOptions.map((o) => o.value), keysOf(CLEAN_TIMES)), 'intake.clean_time_options');
 	need(exactlyOnce(moodOptions.map((o) => o.value), keysOf(MOODS)), 'intake.mood_options');
 	need([...cleanTimeOptions, ...moodOptions].every((option) => filled(option.label)), 'intake.labels');
+//         (Added 2026-12-12, AUDIT R9-2) crisisFallback names one listed clean time and one listed mood.
+	const fallback = core.intakeOptions.crisisFallback;
+	need(cleanTimeOptions.some((o) => o.value === fallback.cleanTime) && moodOptions.some((o) => o.value === fallback.mood), 'intake.crisis_fallback');
 }
 
 // (Added 2026-12-11, AUDIT X1) Input limit copy: usedToken and maxToken are distinct, non-empty and each appears exactly once in counterTemplate;

@@ -44,13 +44,17 @@ export async function handleIntent(
 	const record = loaded.value;
 // STEP 2: Owner check: record.ownerId !== viewerId -> MEETING_NOT_FOUND, same as missing. Nothing else runs for a stranger, not even the intent guard.
 	if (record.ownerId !== viewerId) return fail('MEETING_NOT_FOUND', null);
+//         (Added 2026-12-12, AUDIT R9-1) A share is never refused, but it is counted here, after the owner check: allowIntent(viewerId,
+//         requester) refused -> its words are read in limits.safetyScanLimitedWindows scan windows only (v1 1, which holds more than any
+//         accepted share), so a flood of over-long shares cannot hold the server busy reading them; allowed or LIMITER_UNAVAILABLE -> every window.
+	const scanWindows = intent.type === 'share' ? shareScanWindows(deps, viewerId, requester) : deps.limits.safetyScanMaxWindows;
 // STEP 3: Replay check before the guard: when the intent carries an expectedBeatId that is NOT the active beat's id, ask deps.meetings.loadOutcome({ meetingId, beatId: expectedBeatId }). A stored outcome means a double click, a second tab or a lost response: return ok({ version: record.state.version, replayed: true }) and run nothing. This is how a repeat Stay press replays its stored stayed_with_support outcome after the meeting finished. Storage errors map as in STEP 1.
 	const expectedBeatId = intent.type === 'ask_for_help' || intent.type === 'expand_share' ? null : intent.expectedBeatId;
 	if (expectedBeatId !== null && expectedBeatId !== record.state.activeBeat?.id) {
 		const stored = await deps.meetings.loadOutcome({ meetingId: record.id, beatId: expectedBeatId });
 		if (!stored.ok) return storageFailure(stored.error);
 //         (Changed 2026-12-11, AUDIT W9) A share intent is classified before this replay answer: submit-user-share.replayShare enters crisis when the late share's own text is a crisis disclosure (once per gate), and otherwise replays as before.
-		if (stored.value !== null && intent.type === 'share') return replayShare(deps, record, intent, broadcast);
+		if (stored.value !== null && intent.type === 'share') return replayShare(deps, record, intent, broadcast, scanWindows);
 		if (stored.value !== null) return { ok: true, value: { version: record.state.version, replayed: true } };
 	}
 // STEP 4: Guard with intent-guard.guardIntent(intent, record.state). STALE_BEAT, WRONG_BEAT_KIND, PASS_NOT_ALLOWED, MEETING_FINISHED (the only place it is returned, for intents arriving after status 'finished'), NOT_IN_CRISIS and EXPANSION_NOT_ALLOWED are returned unchanged.
@@ -58,7 +62,7 @@ export async function handleIntent(
 	if (!guarded.ok) return fail(guarded.error.code, null);
 //         (Added 2026-12-12, AUDIT R7-1) Request limit, only here: after the owner check, the replay answer and the guard, so a stranger, a
 //         missing meeting, a replay or a stale intent never counts. Only the two intents that can call the AI are counted: an advance while
-//         crisis is not active, and expand_share. A share is never limited (its words are always read for crisis), and neither are help,
+//         crisis is not active, and expand_share. A share is never limited (its words are always read for crisis; AUDIT R9-1 only shortens how far an over-long one is read), and neither are help,
 //         Stay, Resume, introduce, pass, choose_topic or any advance while crisis support is showing. Ask
 //         deps.requestLimits.allowIntent(viewerId, requester): refused -> BEAT_RETRYABLE with its retryAfterMs (the page waits and retries);
 //         LIMITER_UNAVAILABLE -> go on (fail open).
@@ -75,21 +79,21 @@ export async function handleIntent(
 		if (decision.ok && !decision.value.allowed) return fail('BEAT_RETRYABLE', decision.value.retryAfterMs);
 	}
 // STEP 5: Route by intent.type: advance -> advanceRoom; introduce -> submitIntroduction; share -> submitUserShare; pass -> passUserGate with mode 'passed'; choose_topic -> chooseTopic; ask_for_help -> enterCrisis with trigger { source: 'help_request' } (it carries no key; enter-crisis replays while crisis is already active); resume_meeting | stay_with_support -> resolveCrisisChoice; expand_share -> expandShare. Hand each the already-loaded record so it does not reload.
-	const routed = await route(deps, record, intent, broadcast);
+	const routed = await route(deps, record, intent, broadcast, scanWindows);
 // STEP 6: On any error from the routed workflow, publish nothing here. commit-then-broadcast owns publishing; the route surfaces a failure as a workflow_failed event built from the returned Failure (code, retryAfterMs, beatId) with no text.
 	// Publishing belongs to commit-then-broadcast; a failure travels back as the Result and the route builds workflow_failed.
 // STEP 7: Return the routed workflow's Result unchanged. This file never commits and never reads the clock.
 	return routed;
 }
 
-function route(deps: WorkflowDeps, record: MeetingRecord, intent: UserIntent, broadcast: BroadcastSeam): Promise<Result<IntentValue, WorkflowErrorCode>> {
+function route(deps: WorkflowDeps, record: MeetingRecord, intent: UserIntent, broadcast: BroadcastSeam, scanWindows: number): Promise<Result<IntentValue, WorkflowErrorCode>> {
 	switch (intent.type) {
 		case 'advance':
 			return advanceRoom(deps, record, intent, broadcast);
 		case 'introduce':
 			return submitIntroduction(deps, record, intent, broadcast);
 		case 'share':
-			return submitUserShare(deps, record, intent, broadcast);
+			return submitUserShare(deps, record, intent, broadcast, scanWindows);
 		case 'pass':
 			return passUserGate(deps, record, 'passed', broadcast);
 		case 'choose_topic':
@@ -102,6 +106,12 @@ function route(deps: WorkflowDeps, record: MeetingRecord, intent: UserIntent, br
 		case 'expand_share':
 			return expandShare(deps, record, intent, broadcast);
 	}
+}
+
+/** AUDIT R9-1: how many scan windows of a share are read: one when the sender is over the request limit, otherwise every window. */
+function shareScanWindows(deps: WorkflowDeps, viewerId: ViewerId, requester: RequesterAddress): number {
+	const decision = deps.requestLimits.allowIntent(viewerId, requester);
+	return decision.ok && !decision.value.allowed ? deps.limits.safetyScanLimitedWindows : deps.limits.safetyScanMaxWindows;
 }
 
 function storageFailure(error: StorageFailure): Result<never, WorkflowErrorCode> {

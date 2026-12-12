@@ -52,7 +52,8 @@ const advanceOf = (deps: FakeDeps, id: string) => ({ type: 'advance' as const, e
 
 describe('request limits in the workflows (AUDIT R7-1)', () => {
 // STEP 1: Given a limiter that refuses everything, When the person shares crisis words at a share gate, Then the share is read and crisis
-//         support begins, and the limiter is never asked. The scripted support then shows on the next advance, also never limited.
+//         support begins. The scripted support then shows on the next advance, also never limited. (Changed 2026-12-12, AUDIT R9-1) The
+//         share itself is counted once (it only shortens how far an over-long share is read); the advance in crisis is never asked.
 	it('STEP 1: a crisis share and the crisis support after it are never limited', async () => {
 		const { deps, control } = limitedDeps(ALLOWED);
 		const id = await startDeps(deps);
@@ -65,7 +66,7 @@ describe('request limits in the workflows (AUDIT R7-1)', () => {
 		expect((await handleIntent(deps, TEST_VIEWER_ID, id, advanceOf(deps, id), quiet, ADDRESS)).ok).toBe(true);
 		const transcript = await deps.meetings.loadTranscript(id);
 		expect(transcript.ok && transcript.value.some((e) => e.kind === 'crisis_script')).toBe(true);
-		expect(control.seen).toEqual([]);
+		expect(control.seen).toEqual([`intent ${TEST_VIEWER_ID} ${ADDRESS}`]);
 	});
 // STEP 2: Given a refusing limiter, When the owner advances outside crisis, Then BEAT_RETRYABLE with the limiter's wait comes back and
 //         nothing is committed. The limiter saw this viewer and this address.
@@ -147,14 +148,14 @@ describe('request limits at the routes (AUDIT R7-2, R7-3)', () => {
 		const result = await actions.default!({ locals, request: new Request(`${ORIGIN}/`, { method: 'POST', body }), getClientAddress } as never);
 		return { result: result as unknown as { status: number; data: Record<string, unknown> }, requesters };
 	}
-	async function sendIntent(getClientAddress: () => string) {
+	async function sendIntent(getClientAddress: () => string, intent: unknown = { type: 'advance', expectedBeatId: null }) {
 		const requesters: unknown[] = [];
 		const locals = {
 			viewerId: 'viewer-1', clientTuning: { maxIntentBodyBytes: 16_384 },
 			makeBroadcast: () => ({ broadcast: {}, stream: new ReadableStream(), opened: new Promise(() => {}), writeFinal: () => {}, close: () => {} }),
 			actions: { handleIntent: async (...args: unknown[]) => (requesters.push(args[4]), { ok: false, error: { code: 'BEAT_RETRYABLE', message: '', retryAfterMs: 42_000 } }) }
 		};
-		const request = new Request(`${ORIGIN}/meeting/${MEETING}/intent`, { method: 'POST', body: JSON.stringify({ type: 'advance', expectedBeatId: null }), headers: { 'content-type': 'application/json', origin: ORIGIN } });
+		const request = new Request(`${ORIGIN}/meeting/${MEETING}/intent`, { method: 'POST', body: JSON.stringify(intent), headers: { 'content-type': 'application/json', origin: ORIGIN } });
 		const response = await POST({ locals, params: { meetingId: MEETING }, request, url: new URL(request.url), getClientAddress } as unknown as Parameters<typeof POST>[0]);
 		return { response, requesters };
 	}
@@ -174,5 +175,13 @@ describe('request limits at the routes (AUDIT R7-2, R7-3)', () => {
 		expect((await submitSetup({ limitedForMs: 1 }, throwing)).requesters).toEqual([null]);
 		const { response, requesters } = await sendIntent(throwing);
 		expect([response.status, response.headers.get('retry-after'), requesters]).toEqual([503, '42', [null]]);
+	});
+// STEP 9: (Added 2026-12-12, AUDIT R9-4) A beat id holding U+0000 or a lone surrogate fails the shape: 400, and no workflow runs.
+	it('STEP 9: a beat id Postgres cannot store is refused at the border', async () => {
+		for (const expectedBeatId of ['0:crisis_support:1\u0000', '3:user_gate:share\uD800']) {
+			const { response, requesters } = await sendIntent(() => ADDRESS, { type: 'share', expectedBeatId, text: 'hi' });
+			expect([response.status, requesters]).toEqual([400, []]);
+		}
+		expect((await sendIntent(() => ADDRESS, { type: 'pass', expectedBeatId: '3:user_gate:share' })).requesters).toEqual([ADDRESS]);
 	});
 });

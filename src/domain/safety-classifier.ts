@@ -50,6 +50,9 @@ interface Hit { start: number; end: number }
 /** A phrase's occurrences in one form, ascending by start, their starts, and the largest end among the first k + 1 of them at index k. */
 interface Occurrences { hits: readonly Hit[]; starts: readonly number[]; maxEnd: readonly number[] }
 
+/** The shared answer for a phrase that does not occur in a form (AUDIT R9-1). */
+const NO_OCCURRENCES: Occurrences = Object.freeze({ hits: Object.freeze([]), starts: Object.freeze([]), maxEnd: Object.freeze([]) });
+
 /** An unless phrase as it applies to one matched phrase: whether it is built around that phrase, and its occurrences. */
 interface Exception { covers: boolean; occ: Occurrences }
 
@@ -81,7 +84,11 @@ function occurrences(form: Form, phrase: string, norm: SafetyNormalizationConfig
 	const known = form.memo.get(phrase);
 	if (known !== undefined) return known;
 	const target = formOf(phrase, form, norm);
-	const words = target.length === 0 ? [] : target.split(' ');
+	// (Changed 2026-12-12, AUDIT R9-1) A phrase whose first word is not in this form has no occurrence: answered from the word index
+	// before any list is built, so the ~3,000 configured phrases cost a lookup each and a short share no longer takes ~4 ms.
+	const space = target.indexOf(' ');
+	if (target.length === 0 || !form.at.has(space < 0 ? target : target.slice(0, space))) return NO_OCCURRENCES;
+	const words = target.split(' ');
 	const hits: Hit[] = [];
 	const starts: number[] = [];
 	const maxEnd: number[] = [];
@@ -152,6 +159,7 @@ function exceptionsFor(form: Form, phrase: string, unless: readonly string[], no
 
 /** The occurrences of the phrase in this form that no unless phrase excuses. Remembered per form and unless list for this call. */
 function liveHits(form: Form, phrase: string, unless: readonly string[], norm: SafetyNormalizationConfig): readonly Hit[] {
+	if (occurrences(form, phrase, norm).hits.length === 0) return NO_OCCURRENCES.hits;
 	const byPhrase = form.live.get(unless) ?? new Map<string, readonly Hit[]>();
 	form.live.set(unless, byPhrase);
 	const known = byPhrase.get(phrase);
@@ -163,10 +171,29 @@ function liveHits(form: Form, phrase: string, unless: readonly string[], norm: S
 	return live;
 }
 
+/** (Added 2026-12-12, AUDIT R9-1) Each rule list's first phrase word per form index, worked out once per list: a rule whose first word is
+ *  absent from a form is passed over with one set lookup, so a share is not slowed by the size of the rule list. */
+const firstWordsByRules = new Map<readonly SafetyPhraseRule[], readonly (readonly string[])[]>();
+
+function firstWords(rules: readonly SafetyPhraseRule[], norm: SafetyNormalizationConfig): readonly (readonly string[])[] {
+	const known = firstWordsByRules.get(rules);
+	if (known !== undefined) return known;
+	const forms = rules.map((rule) => phraseForms(rule.phrase, norm).map((form) => form.split(' ')[0] ?? String()));
+	firstWordsByRules.set(rules, forms);
+	return forms;
+}
+
 function matchPhraseRules(forms: readonly Form[], rules: readonly SafetyPhraseRule[], norm: SafetyNormalizationConfig): readonly string[] {
 	const matched: string[] = [];
-	for (const rule of rules) {
-		if (forms.some((form) => liveHits(form, rule.phrase, rule.unless, norm).length > 0)) matched.push(rule.ruleId);
+	const first = firstWords(rules, norm);
+	for (let i = 0; i < rules.length; i += 1) {
+		const rule = rules[i];
+		if (rule === undefined) continue;
+		for (const form of forms) {
+			if (!form.at.has(first[i]?.[form.index] ?? String()) || liveHits(form, rule.phrase, rule.unless, norm).length === 0) continue;
+			matched.push(rule.ruleId);
+			break;
+		}
 	}
 	return matched;
 }
@@ -183,8 +210,10 @@ function groupHits(hits: readonly Hit[]): GroupHits {
 
 /** True when every group has an unexcused hit in this form and, with withinWords, one hit per group fits inside one stretch of that many words: for some anchor hit, every group has a hit starting at or after the anchor and ending within the stretch. */
 function allOfFires(form: Form, rule: SafetyAllOfRule, norm: SafetyNormalizationConfig): boolean {
+	// (Changed 2026-12-12, AUDIT R9-1) Same answer, less work: the groups are first checked smallest first, each stopping at its first
+	// unexcused hit, and the rule stops at the first group with none; only a rule whose every group has a hit collects all the hits.
+	if (rule.groups.length === 0 || !everyGroupPresent(form, rule, norm)) return false;
 	const live = rule.groups.map((group) => group.flatMap((phrase) => liveHits(form, phrase, rule.unless, norm)));
-	if (live.length === 0 || live.some((hits) => hits.length === 0)) return false;
 	const within = rule.withinWords;
 	if (within === undefined) return true;
 	const groups = live.map(groupHits);
@@ -192,6 +221,28 @@ function allOfFires(form: Form, rule: SafetyAllOfRule, norm: SafetyNormalization
 		const k = lastAtMost(group.starts, anchor.start - 1) + 1;
 		return k < group.starts.length && (group.minEndFrom[k] ?? anchor.start + within + 1) - anchor.start <= within;
 	})));
+}
+
+/** (Added 2026-12-12, AUDIT R9-1) Each all-of rule's groups, smallest first, worked out once per rule. */
+const smallestFirst = new Map<SafetyAllOfRule, readonly (readonly string[])[]>();
+
+/** True when every group of the rule has at least one unexcused hit in this form; stops at the first group with none. */
+function everyGroupPresent(form: Form, rule: SafetyAllOfRule, norm: SafetyNormalizationConfig): boolean {
+	let groups = smallestFirst.get(rule);
+	if (groups === undefined) {
+		groups = [...rule.groups].sort((a, b) => a.length - b.length);
+		smallestFirst.set(rule, groups);
+	}
+	for (const group of groups) {
+		let found = false;
+		for (const phrase of group) {
+			if (liveHits(form, phrase, rule.unless, norm).length === 0) continue;
+			found = true;
+			break;
+		}
+		if (!found) return false;
+	}
+	return true;
 }
 
 function matchAllOfRules(forms: readonly Form[], rules: readonly SafetyAllOfRule[], norm: SafetyNormalizationConfig): readonly string[] {

@@ -1,21 +1,21 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-12T04:14:10Z",
+ "generatedAt": "2026-12-12T04:46:29Z",
  "totals": {
   "application": {
    "files": 21,
-   "executableLines": 1457,
+   "executableLines": 1478,
    "typeLines": 254
   },
   "contracts": {
    "files": 29,
    "executableLines": 0,
-   "typeLines": 863
+   "typeLines": 865
   },
   "domain": {
    "files": 30,
-   "executableLines": 1158,
-   "typeLines": 129
+   "executableLines": 1197,
+   "typeLines": 130
   },
   "fakes": {
    "files": 15,
@@ -24,7 +24,7 @@
   },
   "presentation": {
    "files": 30,
-   "executableLines": 1315,
+   "executableLines": 1316,
    "typeLines": 217
   },
   "real": {
@@ -33,9 +33,9 @@
    "typeLines": 92
   },
   "tests-offline": {
-   "files": 18,
-   "executableLines": 2294,
-   "typeLines": 66
+   "files": 19,
+   "executableLines": 2377,
+   "typeLines": 70
   },
   "tests-parity": {
    "files": 8,
@@ -49,7 +49,7 @@
   },
   "wiring": {
    "files": 31,
-   "executableLines": 2623,
+   "executableLines": 2628,
    "typeLines": 129
   }
  },
@@ -149,7 +149,7 @@
    "path": "src/application/handle-intent.ts",
    "layer": "application",
    "status": "translated",
-   "executableLines": 62,
+   "executableLines": 66,
    "typeLines": 9,
    "stepComments": 7,
    "purpose": "Route one owner-checked intent to its workflow."
@@ -249,7 +249,7 @@
    "path": "src/application/start-meeting.ts",
    "layer": "application",
    "status": "translated",
-   "executableLines": 72,
+   "executableLines": 78,
    "typeLines": 14,
    "stepComments": 11,
    "purpose": "Create a meeting from a validated setup form."
@@ -269,7 +269,7 @@
    "path": "src/application/submit-user-share.ts",
    "layer": "application",
    "status": "translated",
-   "executableLines": 138,
+   "executableLines": 149,
    "typeLines": 20,
    "stepComments": 11,
    "purpose": "Record the person's spoken share at a share gate."
@@ -310,7 +310,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 181,
+   "typeLines": 183,
    "stepComments": 0,
    "purpose": "Define the scoped configuration slices that carry every number, phrase or copy line into core logic."
   },
@@ -769,7 +769,7 @@
    "path": "src/domain/safety-classifier.ts",
    "layer": "domain",
    "status": "translated",
-   "executableLines": 105,
+   "executableLines": 136,
    "typeLines": 14,
    "stepComments": 7,
    "purpose": "Classify user text as normal, heavy or crisis by configured phrase rules."
@@ -779,8 +779,8 @@
    "path": "src/domain/safety-normalizer.ts",
    "layer": "domain",
    "status": "translated",
-   "executableLines": 102,
-   "typeLines": 9,
+   "executableLines": 110,
+   "typeLines": 10,
    "stepComments": 11,
    "purpose": "Turn user text or a safety phrase into the word forms the safety classifier matches against."
   },
@@ -1459,7 +1459,7 @@
    "path": "src/presentation/routes/meeting/[meetingId]/intent/+server.ts",
    "layer": "presentation",
    "status": "translated",
-   "executableLines": 120,
+   "executableLines": 121,
    "typeLines": 7,
    "stepComments": 12,
    "purpose": "Answer one intent request with its event stream."
@@ -1519,7 +1519,7 @@
    "path": "src/wiring/content-validator.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 218,
+   "executableLines": 220,
    "typeLines": 9,
    "stepComments": 9,
    "purpose": "Check the text content in the built config against its contract rules."
@@ -1549,7 +1549,7 @@
    "path": "src/wiring/content/flow-tuning.data.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 102,
+   "executableLines": 103,
    "typeLines": 14,
    "stepComments": 13,
    "purpose": "Hold every tuning value the app runs with."
@@ -1569,9 +1569,9 @@
    "path": "src/wiring/content/intake-options.data.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 19,
+   "executableLines": 20,
    "typeLines": 1,
-   "stepComments": 3,
+   "stepComments": 4,
    "purpose": "Hold the setup form's option labels."
   },
   {
@@ -1789,7 +1789,7 @@
    "path": "src/wiring/tuning-validator.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 107,
+   "executableLines": 108,
    "typeLines": 7,
    "stepComments": 11,
    "purpose": "Check every numeric config value in the built config against its contract range."
@@ -1889,7 +1889,7 @@
    "path": "tests/offline/oversized-safety.test.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 129,
+   "executableLines": 135,
    "typeLines": 1,
    "stepComments": 11,
    "purpose": "Prove crisis words are heard in text the room refuses, and that work stays bounded at any length (added 2026-12-11, AUDIT X1, X3, X4)."
@@ -1939,9 +1939,9 @@
    "path": "tests/offline/request-limits-route.test.ts",
    "layer": "tests-offline",
    "status": "skeleton",
-   "executableLines": 123,
+   "executableLines": 128,
    "typeLines": 4,
-   "stepComments": 8,
+   "stepComments": 9,
    "purpose": "Prove the setup action and the intent route stop work when the request limits refuse, and never slow a request for help."
   },
   {
@@ -1953,6 +1953,16 @@
    "typeLines": 1,
    "stepComments": 12,
    "purpose": "Prove the safety classifier catches every configured crisis or heavy phrase."
+  },
+  {
+   "kind": "file",
+   "path": "tests/offline/share-scan.test.ts",
+   "layer": "tests-offline",
+   "status": "skeleton",
+   "executableLines": 72,
+   "typeLines": 4,
+   "stepComments": 5,
+   "purpose": "Prove a share's words stay cheap to read for the server without ever going unread (added 2026-12-12, AUDIT R9-1)."
   },
   {
    "kind": "file",

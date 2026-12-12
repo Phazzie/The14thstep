@@ -115,6 +115,8 @@ export function validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 	need(isInt(limits.safetyScanWindowChars, Math.max(limits.maxShareInputChars, limits.maxMindChars, 1)), 'limits.safetyScanWindowChars');
 	need(isInt(limits.safetyScanOverlapChars, 0) && limits.safetyScanOverlapChars < limits.safetyScanWindowChars, 'limits.safetyScanOverlapChars');
 	need(isInt(limits.safetyScanMaxWindows, MIN_SCAN_WINDOWS), 'limits.safetyScanMaxWindows');
+//         (Added 2026-12-12, AUDIT R9-1) safetyScanLimitedWindows an integer in [1, safetyScanMaxWindows].
+	need(isInt(limits.safetyScanLimitedWindows, 1) && limits.safetyScanLimitedWindows <= limits.safetyScanMaxWindows, 'limits.safetyScanLimitedWindows');
 // STEP 7: AI calls: aiCalls.perPurpose has every PromptPurpose, each maxOutputTokens integer >= 1 and temperature 0..2.
 	for (const purpose of Object.keys(PURPOSES)) {
 		const call = aiCalls.perPurpose[purpose as PromptPurpose];

@@ -279,3 +279,20 @@ advance loop recovers from a refused advance; a refused start stores nothing and
 | R8-4 | in-memory limiter | Note | Unusual address spellings: other spellings of IPv4-mapped addresses all became one key; IPv4 with a :port made a new key per connection; Teredo clients shared one key. | Fixed: the address is fully parsed; every IPv4-mapped spelling and IPv4:port count as the plain IPv4; ::/64 and Teredo addresses count one by one; unparsable text counts as written. 1 new test. |
 | R8-5 | intent route | Note | Strangers' posts and replays cost a database read or two each, with no limit. | Accepted: generic load, no AI cost; edge rate limiting (R8-2) covers it. |
 
+## Whole-app hostile review, round 9, on the running build (2026-12-12)
+
+A fresh reviewer attacked commit 5fc4808 (the round 8 fixes). No critical. What held: every crisis path (intake, share, help,
+two tabs) reached support; no crisis word reached a prompt; strangers got only 404s; the request limits never slowed a crisis.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R9-1 | submit-user-share, safety classifier | Major | Shares are never limited and every share's words are classified, even a replay to an old beat or a finished meeting. A 16 KB share cost 90 to 180 ms of blocking work, so 32 connections looping replays slowed someone else's crisis intake to 4 to 5.5 s. | Fixed. (1) The classifier does the same work about 4 times faster (a 16 KB share 70 to 90 ms -> 18 to 28 ms; a short share 4 ms -> 0.4 ms): rules whose first word is absent are skipped by an index, all-of rules check their smallest group first, the typo check compares only words of near length. Answers unchanged (all safety tests pass). (2) A replay reads the words only for an answered share gate of a meeting that is neither finished nor in crisis; the reviewer's loop now replays in 4 ms and the victim's page stays at 2 to 3 ms under 60 posts a second. (3) Shares are counted but never refused: past the intent limit an over-long share is read in its first window only. An open-gate flood of over-long text at 120 posts a second now delays one crisis intake by up to 1.4 s in its first second, then 15 to 30 ms. Tests: tests/offline/share-scan.test.ts. |
+| R9-2 | start-meeting | Minor | Crisis words in the mind box with the clean time and mood left blank returned 400 NOT_AN_OPTION, so no support started. | Fixed: in crisis every refused field is replaced (choices by intakeOptions.crisisFallback, owner to confirm, 7.3 item 13) and the meeting starts in crisis support. edges.mjs checks both cases over HTTP. |
+| R9-3 | handle-intent, meeting page | Minor | A Resume refused by the start limit can carry a wait up to an hour while the page only says it didn't go through; the start is counted before the Resume runs, so a Resume that then fails still uses a start. | Open for the owner (minor): only reachable after 6 meetings in an hour; support and Stay stay on screen. A wait line on the page would need new owner-approved copy. |
+| R9-4 | intent route, logs | Note | U+0000 in a beat id reached Postgres and answered 503 with a request_failed log; limit refusals are also logged as request_failed. | Fixed for the beat id: refused at the border (400) with a test. Accepted for the log: it records only the route and status. |
+| R9-5 | start-meeting | Note | Crisis intakes create meeting rows without limit and nothing purges old rows. | Open for the owner with 7.3 item 3 (abandoned meetings) and item 8 (retention). |
+
+Unrated notes, accepted: telemetry rule ids sit beside the meeting id (ids only, never words); a right-to-left override character is
+accepted in a name (it only changes how the name looks); the crisis text-line link does not prefill a keyword (owner copy, 7.3 item 6).
+Residual: raw request volume from many cookies or addresses is still bounded only by the per-address limit; an edge limit at the
+proxy (R8-2) is the owner's call.

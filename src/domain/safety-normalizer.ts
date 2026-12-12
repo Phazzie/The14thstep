@@ -23,6 +23,7 @@ interface Compiled {
 	folds: readonly (readonly [string, number])[];
 	keep: ReadonlySet<string>;
 	fuzzy: readonly string[];
+	fuzzyLetters: readonly (readonly string[])[];
 	fuzzyKeep: ReadonlySet<string>;
 }
 
@@ -114,10 +115,10 @@ function compile(norm: SafetyNormalizationConfig): Compiled {
 	const rewrites = norm.rewrites.map((rw: SafetyRewrite) => ({ from: words(rw.from), to: words(rw.to) }));
 	const folds = Object.entries(norm.foldSuffixes).filter(([suffix, min]) => suffix.length > 0 && min > suffix.length);
 	const keep = new Set(norm.foldKeepWords.flatMap(words));
-	const base: Compiled = { symbols, rewrites, phrases: new Map<string, readonly string[]>(), folds, keep, fuzzy: [], fuzzyKeep: new Set<string>() };
+	const base: Compiled = { symbols, rewrites, phrases: new Map<string, readonly string[]>(), folds, keep, fuzzy: [], fuzzyLetters: [], fuzzyKeep: new Set<string>() };
 	const folded = (value: string): string[] => foldSuffixes(words(value), base);
 	const fuzzy = norm.fuzzyWords.flatMap(folded).filter((word) => [...word].length >= norm.fuzzyMinLetters);
-	const compiled: Compiled = { ...base, fuzzy, fuzzyKeep: new Set([...norm.fuzzyKeepWords.flatMap(folded), ...fuzzy]) };
+	const compiled: Compiled = { ...base, fuzzy, fuzzyLetters: fuzzy.map((word) => [...word]), fuzzyKeep: new Set([...norm.fuzzyKeepWords.flatMap(folded), ...fuzzy]) };
 	compiledByConfig.set(norm, compiled);
 	return compiled;
 }
@@ -154,11 +155,23 @@ function foldSuffixes(tokens: readonly string[], compiled: Compiled): string[] {
 }
 
 // STEP 11: Typo matching, alternate forms only (text and phrases alike), after STEP 10: a word that is not itself a key word and not in norm.fuzzyKeepWords reads as the one key word of norm.fuzzyWords (folded by STEPs 1, 2, 5 and 10 when compiled, kept only when at least norm.fuzzyMinLetters long) that it is one typo away from: one letter missing, one added, one changed, or two neighbouring letters swapped. A word one typo from two key words stays as typed. So "myslf" reads "myself" and "suicdal" reads "suicidal", while "kil" and "dye" are left to the rewrites. Nothing is remembered per word, so the memo never grows with user text. (Added 2026-12-11, AUDIT Gate 4 C8)
+//          (Changed 2026-12-12, AUDIT R9-1) Same answers, less work: a key word whose letter count differs by more than one is never compared,
+//          each key word's letters are split once when compiled, and a word repeated in one text is looked up once for that call only (the
+//          memo is dropped when the call returns, so nothing grows with user text).
 function fixTypos(tokens: readonly string[], compiled: Compiled): string[] {
 	if (compiled.fuzzy.length === 0) return [...tokens];
+	const seen = new Map<string, string>();
 	return tokens.map((token) => {
-		const near = compiled.fuzzyKeep.has(token) ? [] : compiled.fuzzy.filter((key) => oneTypo([...token], [...key]));
-		return near.length === 1 ? (near[0] ?? token) : token;
+		const known = seen.get(token);
+		if (known !== undefined) return known;
+		const letters = [...token];
+		const near = compiled.fuzzyKeep.has(token) ? [] : compiled.fuzzy.filter((_, k) => {
+			const key = compiled.fuzzyLetters[k] ?? [];
+			return Math.abs(key.length - letters.length) <= 1 && oneTypo(letters, key);
+		});
+		const read = near.length === 1 ? (near[0] ?? token) : token;
+		seen.set(token, read);
+		return read;
 	});
 }
 

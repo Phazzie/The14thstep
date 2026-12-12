@@ -63,10 +63,19 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 	const crisis = assessment.level === 'crisis';
 	const named: RawIntakeForm = nameAssessment.level === 'normal' ? form : { ...form, displayName: deps.roomCopy.withheldName };
 	let validated = validateIntake(named, deps.limits, deps.intakeOptions, deps.roomCopy);
-	if (!validated.ok && crisis && validated.issues.every((issue) => issue.field === 'mindText' || issue.field === 'displayName')) {
+//         (Changed 2026-12-12, AUDIT R9-2) Every refused field is replaced, the clean time and mood choices too (blank or invalid ->
+//         deps.intakeOptions.crisisFallback), so crisis words always start the meeting in crisis support, whatever else the form missed.
+	if (!validated.ok && crisis) {
 		const refused = new Set(validated.issues.map((issue) => issue.field));
-		const kept: RawIntakeForm = refused.has('displayName') ? { ...named, displayName: deps.roomCopy.withheldName } : named;
-		validated = validateIntake(refused.has('mindText') ? { ...kept, mindText: undefined } : kept, deps.limits, deps.intakeOptions, deps.roomCopy);
+		const fallback = deps.intakeOptions.crisisFallback;
+		const kept: RawIntakeForm = {
+			...named,
+			...(refused.has('displayName') ? { displayName: deps.roomCopy.withheldName } : {}),
+			...(refused.has('mindText') ? { mindText: undefined } : {}),
+			...(refused.has('cleanTime') ? { cleanTime: fallback.cleanTime } : {}),
+			...(refused.has('mood') ? { mood: fallback.mood } : {})
+		};
+		validated = validateIntake(kept, deps.limits, deps.intakeOptions, deps.roomCopy);
 	}
 	if (!validated.ok) {
 		const issueCodes = validated.issues.map((issue) => issue.code).join();

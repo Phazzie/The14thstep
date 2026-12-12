@@ -9,13 +9,13 @@
 // NOTE: Added 2026-12-11 (AUDIT X1). Callers classify BEFORE length validation, so a crisis line in text that is then refused as too long
 //       or invalid still starts crisis support. The rejected text itself is never stored.
 
-// SIGNATURE: classifyAnyLength(text: string, safety: SafetyConfig, limits: LimitsConfig): SafetyAssessment
+// SIGNATURE: classifyAnyLength(text: string, safety: SafetyConfig, limits: LimitsConfig, maxWindows?: number): SafetyAssessment
 
 import type { SafetyAssessment } from '../contracts/safety';
 import type { LimitsConfig, SafetyConfig } from '../contracts/config';
 import { classifySafety } from './safety-classifier';
 
-export function classifyAnyLength(text: string, safety: SafetyConfig, limits: LimitsConfig): SafetyAssessment {
+export function classifyAnyLength(text: string, safety: SafetyConfig, limits: LimitsConfig, maxWindows: number = limits.safetyScanMaxWindows): SafetyAssessment {
 // STEP 1: Text no longer than limits.safetyScanWindowChars -> classifySafety(text, safety) unchanged. Boot requires the window to be at least maxShareInputChars and maxMindChars, so every text a validator accepts takes this path and gets exactly the classifier's answer.
 	const size = limits.safetyScanWindowChars;
 	if (text.length <= size) return classifySafety(text, safety);
@@ -24,7 +24,9 @@ export function classifyAnyLength(text: string, safety: SafetyConfig, limits: Li
 	const last = text.length - size;
 	const needed = Math.ceil(last / step) + 1;
 // STEP 3: When more than safetyScanMaxWindows windows are needed, classify only the first (max - floor(max / 2)) windows from the start and the last floor(max / 2) windows from the end (head and tail), so the work per request is bounded however long the text is.
-	const limit = limits.safetyScanMaxWindows;
+//         (Changed 2026-12-12, AUDIT R9-1) The caller may pass a smaller maxWindows (boot checks limits.safetyScanLimitedWindows >= 1): a share sent while its sender is over the
+//         request limit is read in its first window only. Text no longer than one window is read whole either way.
+	const limit = Math.min(maxWindows, limits.safetyScanMaxWindows);
 	const tail = needed > limit ? limit >> 1 : 0;
 	const head = needed > limit ? limit - tail : needed;
 	const starts = new Set<number>();

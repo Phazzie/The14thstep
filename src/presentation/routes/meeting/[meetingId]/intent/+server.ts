@@ -52,7 +52,7 @@ export const POST: RequestHandler<{ meetingId: string }> = async ({ locals, para
 // STEP 4: Cap the body size at locals.clientTuning.maxIntentBodyBytes before parsing (Content-Length and the bytes actually read); over the cap -> 413.
 	const raw = await readCapped(request, locals.clientTuning.maxIntentBodyBytes);
 	if (raw === TOO_LARGE) return plain(PAYLOAD_TOO_LARGE);
-// STEP 5: Parse the JSON body and validate its SHAPE at the border into a UserIntent: type is one of the nine IntentType values; expectedBeatId is a string, or null only for advance; entryId is a lowercase UUID; share.text and choose_topic.topic stay unknown for the domain to validate. Unknown extra keys are dropped. A body that fails the shape -> 400 with a generic body; no stream is opened.
+// STEP 5: Parse the JSON body and validate its SHAPE at the border into a UserIntent: type is one of the nine IntentType values; expectedBeatId is a string (without U+0000 or a lone surrogate, AUDIT R9-4), or null only for advance; entryId is a lowercase UUID; share.text and choose_topic.topic stay unknown for the domain to validate. Unknown extra keys are dropped. A body that fails the shape -> 400 with a generic body; no stream is opened.
 	const intent = raw === null ? null : parseIntent(raw);
 	if (intent === null) return plain(BAD_REQUEST);
 //         (Changed 2026-12-12, AUDIT R6-1) Then, unless the intent is ask_for_help, stay_with_support or resume_meeting (a person reaching for
@@ -178,6 +178,9 @@ async function readCapped(request: Request, cap: number): Promise<Uint8Array | t
 	return bytes;
 }
 
+/** U+0000, or a surrogate without its partner: text Postgres refuses (AUDIT R9-4). */
+const UNSTORABLE = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+
 /** STEP 5: the JSON body's shape as a UserIntent, unknown keys dropped; null when it does not fit. */
 function parseIntent(bytes: Uint8Array): UserIntent | null {
 	let body: unknown;
@@ -188,7 +191,9 @@ function parseIntent(bytes: Uint8Array): UserIntent | null {
 	}
 	if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
 	const b = body as Record<string, unknown>;
-	const beatId = typeof b.expectedBeatId === 'string' && b.expectedBeatId !== '' ? b.expectedBeatId : null;
+	// (Changed 2026-12-12, AUDIT R9-4) A beat id holding U+0000 or a lone surrogate fits no beat and cannot be looked up in Postgres, so it
+	// fails the shape (400) here instead of reaching storage as a 503.
+	const beatId = typeof b.expectedBeatId === 'string' && b.expectedBeatId !== '' && !UNSTORABLE.test(b.expectedBeatId) ? b.expectedBeatId : null;
 	switch (b.type) {
 		case 'advance':
 			return b.expectedBeatId === null || beatId !== null ? { type: 'advance', expectedBeatId: beatId } : null;
