@@ -165,7 +165,7 @@ const blueUnless = [
 ];
 const breathUnless = [
 	'deep breath', 'deep breaths', 'breathing exercise', 'breathing exercises', 'breath work', 'breathwork', 'slow breaths', 'slow breath', 'breathe slow',
-	'breathing slow and', 'calm down', 'to calm', 'meditation', 'meditate', 'bad breath', 'breath mint', 'take a breath', 'catch my breath',
+	'breathing slow and', 'slow breathing helps', 'calm down', 'to calm', 'meditation', 'meditate', 'bad breath', 'breath mint', 'take a breath', 'catch my breath',
 	'held my breath', 'hold my breath', 'under my breath', 'breath of fresh air', 'stairs', 'workout', 'gym', 'yoga'
 ];
 const usedNow = [
@@ -176,8 +176,9 @@ const takeAllUnless = [
 	'every morning', 'every night', 'every day', 'each morning', 'each night', 'as prescribed', 'like prescribed', 'like doctor said', 'supposed to',
 	'on time', 'to pharmacy', 'flushed', 'drop off', 'threw away', 'threw out', 'got rid of', 'disposal', 'wouldve taken', 'would have taken', 'used to take',
 	'took all kids', 'took all my kids', 'handful of almonds', 'handful of nuts', 'handful of candy', 'handful of chips', 'handful of popcorn',
-	'all the time', 'all the way', 'all the same', 'all the while', 'doctor has me', 'doctor has me on', // (Added 2026-12-12, AUDIT R19-4)
-	'day off', 'time off', 'all the steps', 'rest of the day', 'rest of the week', 'drop box', 'takeback', 'feeling proud' // (AUDIT R20-7, R20-11)
+	'all the time', 'all the way', 'all the same', 'all the while', 'drop box', 'takeback', 'all the steps', // (AUDIT R19-4, R20-7, R20-11)
+	// (Changed 2026-12-12, AUDIT R21-3) Time off is excused only around its own verb, so "took all my klonopin and took the day off" stays crisis.
+	...['took', 'take', 'taking'].flatMap((verb) => [`${verb} the day off`, `${verb} time off`, `${verb} a bunch of time off`, `${verb} the rest of the day off`, `${verb} the rest of the week off`]), 'has me taking', 'has me take'
 ];
 const medsNamed = [...pills, 'meds', 'medication', 'medications', 'medicine', 'medicine cabinet', 'cabinet', 'insulin', 'prescription', 'prescriptions', 'antidepressants'];
 const roundFourAllOf: readonly SafetyAllOfRule[] = [
@@ -202,10 +203,13 @@ const roundFourAllOf: readonly SafetyAllOfRule[] = [
 	], ['fell out of bed', 'fell out with', 'falling out with', 'fell out of love', 'had a falling out', 'hair fell out', 'fell out of my pocket', 'fell out of the'], 12),
 	allOfRule('overdosed_now', [
 		['overdosed', 'overdosing', 'i od', 'im od', 'just od', 'he od', 'she od', 'they od', 'oded'],
-		['on floor', 'right now', 'typing this', 'cant move', 'cant get up', 'just now', 'help me', 'what do i do', 'think im', 'think i just', 'what to do', 'help']
+		['on floor', 'right now', 'typing this', 'cant move', 'cant get up', 'just now', 'help me', 'what do i do', 'think im', 'think i', 'what to do', 'is blue', 'turning blue', 'not breathing', 'never like this', 'feels different', 'please help', 'someone help', 'need help', 'help pls', 'help']
 	], [ // (Changed 2026-12-12, AUDIT R20-5) a past overdose told beside "right now" or "what to do with" the grief
-		'what to do with', 'last year', 'years ago', 'when i was', 'before i got clean', 'years clean', 'months clean', 'days clean', 'grief', 'twice',
-		'times before', 'three times', `${COUNT_WORD} days`, 'screen time', 'video games', 'on sugar', 'on candy', 'right now i have', 'right now shes', 'right now hes'
+		// (Changed 2026-12-12, AUDIT R21-5, R21-10, R21-12) Clean time, "grief", "twice" and "right now i have" alone hid "help i think i overdosed
+		// right now i have nobody here"; the count-word entry could never excuse the plain form.
+		'what to do with the grief', 'last year', 'years ago', 'when i was', 'before i got clean',
+		'screen time', 'video games', 'on sugar', 'on candy', 'right now shes doing', 'right now hes doing', 'asked for help', 'got help', 'help is out there',
+		'if you ever', 'finally asked for help'
 	], 16), // (Changed 2026-12-12, AUDIT R19-4) 16, not 10; and "dont know what to do"
 	allOfRule('fading_after_using', [[
 		'cant keep my eyes open', 'cant keep eyes open', 'keep my eyes open', 'nodding hard', 'nod hard', 'nodding out', 'nodding off', 'getting real sleepy',
@@ -280,8 +284,9 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 		['benzos', 'benzo', 'xanax', 'bars', 'klonopin', 'valium', 'ativan', 'sleeping pills', 'oxy', 'opioids', 'fent', 'methadone', 'percs', 'downers', 'gabapentin'],
 		['took', 'popped', 'ate', 'swallowed', 'mixed', 'on top of', 'im so', 'with my', 'and my', 'taken', 'taking', 'mixing', 'mix', 'right now', 'tonight']
 	], ['used to mix', 'used to take', 'used to drink', 'lived in bars', 'hung out in bars', 'in bars', 'bars of chocolate', 'chocolate bars', 'candy bars',
-		'metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', 'back when',
-		'months off', 'drug of choice', 'months clean', 'years clean', 'days clean', `${COUNT_WORD} months`, `${COUNT_WORD} days`], 20), // (AUDIT R20-7) // (Changed 2026-12-12, AUDIT R19-4) 20, not 12
+		// (Changed 2026-12-12, AUDIT R21-1) Clean time and "drug of choice" alone hid relapses ("had 18 months clean and tonight i took 6 xanax
+		// and drank a fifth"); only a quit told around the drug word stays.
+		'metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', 'back when', 'months off both', 'drug of choice was'], 20), // (Changed 2026-12-12, AUDIT R19-4) 20, not 12
 	allOfRule('impaired_driving_kids', [
 		drunkOrHigh, ['drive', 'driving', 'drove', 'behind the wheel', 'pick up', 'picking up', 'backseat', 'back seat', 'in the car', 'car seat', 'carseat'], kids
 	], pastDriving, 25),

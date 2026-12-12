@@ -154,7 +154,17 @@ export const COUNTS = [COUNT_WORD, 'ten', 'twelve', 'fifteen', 'twenty', 'thirty
 // prescribed daily dose or a long-term prescription. Times, elapsed times and settings ("this morning", "20 minutes ago", "at 11", "since
 // my surgery", "kick in") are NOT here: they describe overdoses just as often, and an unless phrase excuses every hit within its window.
 // Shared by concept_took_count and the pill-count rules in safety-phrases-pills.data.ts.
+// (Changed 2026-12-12, AUDIT R21-3, R21-9) An unless phrase that is not built around a hit excuses every hit within a few words, so
+// "psych ward", "per day" and "back in the day" hid "took 40 pills. psych ward here i come". Apart from the two "prescribed" words, these are
+// now built around the medicine or the verb ("percs a day", "methadone for over 20 years", "back in the day i took") and excuse only that word.
 export const EVERYDAY_COUNT_UNLESS = [
-	'as prescribed', 'like prescribed', 'times a day', 'per day', 'pills a day', 'meds a day', 'a day for my', 'psych ward', 'back in the day',
-	'for twelve years', 'for ten years', 'for twenty years', `for ${COUNT_WORD} years`
+	'as prescribed', 'like prescribed', 'back in the day i took', 'back in the day i would take', 'back in the day i used to take', 'when i was in the psych ward',
+	'while i was in the psych ward', 'when i was in detox', 'when i was in rehab'
 ];
+const DAILY_AFTER = [
+	'a day', 'per day', 'a day for years', 'for years', `for ${COUNT_WORD} years`, `for over ${COUNT_WORD} years`, `for like ${COUNT_WORD} years`,
+	`for about ${COUNT_WORD} years`, `for almost ${COUNT_WORD} years`, 'for a decade',
+	'for ten years', 'for twelve years', 'for fifteen years', 'for twenty years'
+];
+// everydayFor: each medicine word followed by a daily or long-term phrase ("bars a day", "methadone for like 15 years").
+export const everydayFor = (words: readonly string[]): string[] => words.flatMap((word) => DAILY_AFTER.map((after) => `${word} ${after}`));

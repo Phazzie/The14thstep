@@ -13,6 +13,8 @@
 //       the normalization data in src/wiring/content/safety-normalization.data.ts; no phrase, word or number is written in this file.
 //       Conservative by design: a false alarm shows support, a missed crisis is unacceptable. Only rule ids leave this file, never the
 //       person's words; callers send telemetry a count or one joined string, never the array (contracts/seams/telemetry.ts).
+// NOTE: Changed 2026-12-12 (AUDIT R21-16), the first change since that regeneration: STEP 6, an unless phrase built around another group's
+//       phrase of the same all-of rule excuses nothing by window.
 
 // SIGNATURE: classifySafety(text: string, safety: SafetyConfig): SafetyAssessment
 
@@ -25,6 +27,7 @@ import { phraseForms, textForms } from './safety-normalizer';
 //         ways, in this order: as stored, in display order (STEP 2), and reversed whole (its characters in reverse order). Return the loudest
 //         answer (crisis beats heavy beats normal; on a tie the earlier reading's answer stands); stop as soon as one reading is crisis.
 const EMPTY = String();
+const NO_SIBLINGS: readonly string[] = [];
 const SPACE = ' ';
 const DIRECTION = /\p{Bidi_Control}/u;
 const LOUDNESS: readonly SafetyLevel[] = ['normal', 'heavy', 'crisis'];
@@ -143,7 +146,7 @@ interface Form {
 	at: Map<string, number[]>;
 	kept: readonly number[];
 	occurrences: Map<string, Hits>;
-	unexcused: Map<readonly string[], Map<string, Hits>>;
+	unexcused: Map<readonly string[], Map<readonly string[], Map<string, Hits>>>;
 }
 
 const skippableByConfig = new Map<SafetyNormalizationConfig, Map<number, ReadonlySet<string>>>();
@@ -254,15 +257,23 @@ function firstAtOrAfter(list: readonly number[], x: number): number {
 //         built around the phrase has an occurrence that starts at or before the hit's start and ends at or after the hit's end, or when some
 //         other unless phrase has an occurrence that starts at or before hit.end + normalization.unlessWindowWords and ends at or after
 //         hit.start - normalization.unlessWindowWords (answer each with a binary search on the starts list and the running largest end). A
-//         phrase's unexcused hits are remembered per form, per unless list object and per phrase for this call. An unless phrase excuses only
+//         (Changed 2026-12-12, AUDIT R21-16) In an all-of rule, an unless phrase built around a phrase of another group of the same rule (it
+//         contains that phrase's form, padded the same way) excuses nothing by window: it speaks only of that other phrase ("took the day off"
+//         is around "took", so it must not excuse "all my" in "took all my klonopin and took the day off"). A phrase's unexcused hits are
+//         remembered per form, per unless list object, per sibling list object and per phrase for this call. An unless phrase excuses only
 //         occurrences it covers or sits near, never the rule as a whole: "i want to die tonight, i dont want to die like my dad" stays crisis.
-function unexcused(phrase: string, unless: readonly string[], form: Form, norm: SafetyNormalizationConfig): Hits {
+function unexcused(phrase: string, unless: readonly string[], form: Form, norm: SafetyNormalizationConfig, siblings: readonly string[] = NO_SIBLINGS): Hits {
 	const hits = occurrences(phrase, form, norm);
 	if (hits.starts.length === 0 || unless.length === 0) return hits;
-	const byPhrase = remember(form.unexcused, unless, () => new Map<string, Hits>());
+	const byPhrase = remember(remember(form.unexcused, unless, () => new Map()), siblings, () => new Map<string, Hits>());
 	return remember(byPhrase, phrase, () => {
-		const own = SPACE + (phraseForms(phrase, norm)[form.index] ?? EMPTY) + SPACE;
-		const guards = unless.map((u) => ({ around: (SPACE + (phraseForms(u, norm)[form.index] ?? EMPTY) + SPACE).includes(own), hits: occurrences(u, form, norm) }));
+		const padded = (text: string): string => SPACE + (phraseForms(text, norm)[form.index] ?? EMPTY) + SPACE;
+		const own = padded(phrase);
+		const others = siblings.filter((other) => other !== phrase).map(padded);
+		const guards = unless.map((u) => {
+			const unlessForm = padded(u);
+			return { around: unlessForm.includes(own), otherOnly: !unlessForm.includes(own) && others.some((other) => unlessForm.includes(other)), hits: occurrences(u, form, norm) };
+		}).filter((g) => !g.otherOnly);
 		const reach = norm.unlessWindowWords;
 		const left = { starts: [] as number[], ends: [] as number[], maxEnd: [] as number[] };
 		hits.starts.forEach((start, k) => {
@@ -296,12 +307,14 @@ interface Spread {
 }
 
 const groupOrders = new Map<SafetyAllOfRule, readonly (readonly string[])[]>();
+const ruleSiblings = new Map<SafetyAllOfRule, readonly string[]>();
 
 function allOfFires(rule: SafetyAllOfRule, form: Form, norm: SafetyNormalizationConfig): boolean {
 	const order = remember(groupOrders, rule, () => [...rule.groups].sort((x, y) => x.length - y.length));
-	const hit = (phrase: string): boolean => unexcused(phrase, rule.unless, form, norm).starts.length > 0;
+	const siblings = remember(ruleSiblings, rule, () => rule.groups.flat());
+	const hit = (phrase: string): boolean => unexcused(phrase, rule.unless, form, norm, siblings).starts.length > 0;
 	if (!order.every((group) => group.some(hit))) return false;
-	const spreads = rule.groups.map((group) => spread(group.map((phrase) => unexcused(phrase, rule.unless, form, norm))));
+	const spreads = rule.groups.map((group) => spread(group.map((phrase) => unexcused(phrase, rule.unless, form, norm, siblings))));
 	const inside = (s: Spread, start: number): boolean => {
 		const k = firstAtOrAfter(s.starts, start);
 		return k < s.starts.length && !((s.minEnd[k] ?? start) - start > rule.withinWords);

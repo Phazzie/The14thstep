@@ -1,7 +1,7 @@
 // FILE: src/wiring/content/safety-phrases-pills.data.ts
 // LAYER: 5 - Composition root
 // PURPOSE: Hold the crisis rules for an overdose told by a count of pills or by who overdosed.
-// ALLOWED IMPORTS: src/contracts/config.ts (types only); ./safety-rule-builder.ts, ./safety-normalization.data.ts (COUNT_WORD), ./safety-concepts.data.ts (EVERYDAY_COUNT_UNLESS)
+// ALLOWED IMPORTS: src/contracts/config.ts (types only); ./safety-rule-builder.ts, ./safety-normalization.data.ts (COUNT_WORD), ./safety-concepts.data.ts (EVERYDAY_COUNT_UNLESS, everydayFor)
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: pills (pill words shared with safety-phrases-emergency.data.ts), pillCountAllOf (SafetyAllOfRule[], the family overdose rule included)
@@ -11,7 +11,7 @@
 import type { SafetyAllOfRule } from '../../contracts/config';
 import { allOfRule } from './safety-rule-builder';
 import { COUNT_WORD } from './safety-normalization.data';
-import { EVERYDAY_COUNT_UNLESS } from './safety-concepts.data';
+import { EVERYDAY_COUNT_UNLESS, everydayFor } from './safety-concepts.data';
 
 // STEP 1: pills: the pill and medicine words a count of pills names. 'of my' is not one (AUDIT R18-1): "took 11 of my friends" is ordinary.
 export const pills = [
@@ -26,13 +26,20 @@ export const pills = [
 const FIRST_PAST_YEAR = 1970;
 const LAST_PAST_YEAR = 2030;
 const PAST_YEARS = Array.from({ length: LAST_PAST_YEAR - FIRST_PAST_YEAR + 1 }, (_, k) => String(FIRST_PAST_YEAR + k));
+// The ages and stages a past overdose is told by ("my dad OD'd when i was 12", "when i was little"). The plain form keeps an age as digits.
+const OLDEST_AGE = 40;
+const WHEN_I_WAS = [
+	...Array.from({ length: OLDEST_AGE }, (_, k) => String(k + 1)), COUNT_WORD, 'little', 'a kid', 'young', 'a teen', 'a teenager', 'a baby', 'in high school',
+	'in middle school', 'in college', 'in elementary', 'growing up', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen'
+];
 
 // STEP 2: Excused everyday uses near a count (chocolate bars, browser tabs, years off, the twelve steps), and near "N of them" (took them
 // somewhere, took pictures).
 const tookCountUnless = [
 	'bars of chocolate', 'chocolate bars', 'candy bars', 'granola bars', 'protein bars', 'bars of soap', 'tabs on', 'browser tabs', 'tabs open',
-	'in bars', 'years off', 'days off', 'minutes to', 'steps', 'in my life', 'im clean', 'drop box', 'takeback', // (AUDIT R20-11)
-	...EVERYDAY_COUNT_UNLESS // (Added 2026-12-12, AUDIT R19-2) medicine on a schedule, for years or in the past; a count that is a time
+	'in bars', 'years off', 'days off', 'minutes to', 'steps', 'in my life', 'im clean', 'drop box', 'takeback', 'bake sale', 'potluck', 'to the meeting', 'night routine', 'morning routine', // (AUDIT R20-11, R21-14)
+	...EVERYDAY_COUNT_UNLESS, // (Added 2026-12-12, AUDIT R19-2) medicine on a schedule, for years or in the past
+	...everydayFor([...pills, 'meds', 'medication']) // (Added 2026-12-12, AUDIT R21-9) "took 30 percs a day", "took methadone for over 20 years"
 ];
 const ofThemUnless = [
 	'to the', 'to a', 'to dinner', 'to lunch', 'home', 'with me', 'along', 'out to', 'pictures', 'photos', 'to church', 'to meetings',
@@ -48,7 +55,8 @@ export const pillCountAllOf: readonly SafetyAllOfRule[] = [
 	// are excused.
 	allOfRule('took_count_pills', [
 		// (Changed 2026-12-12, AUDIT R19-2) Bare "take" and "taking" are gone: they name a daily habit ("I take my meds at 10 every night").
-		['took', 'taken', 'swallowed', 'swallowing', 'popped', 'ate', 'snorted', 'downed', 'chugged', 'just took', 'just taken'],
+		['took', 'taken', 'swallowed', 'swallowing', 'popped', 'ate', 'snorted', 'downed', 'chugged', 'just took', 'just taken', // (AUDIT R21) and about to:
+			'about to swallow', 'about to take', 'going to swallow', 'gonna swallow', 'going to take', 'need to take', 'want to take', 'wanna take', 'gonna take', 'will take', 'planning to take'],
 		[COUNT_WORD, 'ten', 'twelve', 'fifteen', 'twenty', 'thirty', 'forty', 'fifty', 'hundred', 'hundreds of', 'dozen', 'a lot of', 'a ton of', 'a bunch of', 'handful',
 			'fistful', 'weeks worth', 'months worth', 'bottles of'],
 		[...pills, 'meds', 'medication', 'medications', 'prescription', 'script']
@@ -60,11 +68,15 @@ export const pillCountAllOf: readonly SafetyAllOfRule[] = [
 	// (Added 2026-12-12, AUDIT R20-2) Taking or about to take a count of pills now or tonight ("im taking 30 pills tonight", "taking 50 tylenol
 	// right now"); "taking" without a time stays out, since it names a daily habit.
 	allOfRule('taking_count_now', [
-		['taking', 'take', 'going to take', 'about to take', 'gonna take', 'going to swallow', 'about to swallow'],
+		// (Changed 2026-12-12, AUDIT R21-8) Bare "take" is gone: "i take 12 different meds now" is a daily habit.
+		['taking', 'going to take', 'about to take', 'gonna take', 'ill take', 'i will take', 'going to swallow', 'about to swallow'],
 		[COUNT_WORD, 'ten', 'twelve', 'fifteen', 'twenty', 'thirty', 'forty', 'fifty', 'hundred', 'a lot of', 'a bunch of', 'handful', 'a months worth'],
 		[...pills, 'meds', 'medication', 'prescription'],
-		['tonight', 'right now', 'now', 'tonite', 'at once', 'all at once', 'to die', 'to end it', 'goodbye', 'im done', 'before bed tonight', `${COUNT_WORD} of my`]
-	], [...EVERYDAY_COUNT_UNLESS, 'right now i take', 'for now', 'has me taking', 'doctor has me', 'put me on'], 12),
+		['tonight', 'right now', 'now', 'tonite', 'in a few minutes', 'in a minute', 'at once', 'all at once', 'to die', 'to end it', 'goodbye', 'im done', 'before bed tonight', `${COUNT_WORD} of my`]
+	// (Changed 2026-12-12, AUDIT R21-3, R21-8, R21-14) The excuses are built around "now" or "taking" ("now since my heart attack", "has me
+	// taking"); "doctor has me" and "put me on" alone hid "doctor has me on klonopin, taking 30 tonight to end it".
+	], [...EVERYDAY_COUNT_UNLESS, ...everydayFor([...pills, 'meds', 'medication']), 'right now i take', 'has me taking', 'now for my', 'now since', 'now every',
+		'now because', 'right now for my', 'now and its making', 'right now and its making', 'night routine', 'morning routine', 'to the meeting', 'potluck', 'bake sale'], 12),
 	// (Added 2026-12-12, AUDIT R19-2) With "take" and "taking" gone from took_count_pills, pills named beside "taking them all" still count
 	// ("i have 60 oxys and im taking them all").
 	// (Changed 2026-12-12, AUDIT R20-7) Needs a time or a final word too, so "i take them all with breakfast" is ordinary.
@@ -72,18 +84,28 @@ export const pillCountAllOf: readonly SafetyAllOfRule[] = [
 		[...pills, 'meds', 'medication', 'prescription'],
 		['taking them all', 'take them all', 'taking all of them', 'take all of them', 'taking all of em', 'take em all', 'taking em all', 'swallow them all', 'swallow em all'],
 		['tonight', 'right now', 'now', 'tonite', 'at once', 'goodbye', 'im done', 'to die', 'going to', 'about to', 'gonna', 'im going', 'im taking', 'and im taking']
-	], ['to the', 'back to', 'to the pharmacy', 'drop off', 'flush', 'disposal', 'with breakfast', 'in the morning', 'at night', 'psychiatrist', 'doctor', 'right now i'], 12),
+	// (Changed 2026-12-12, AUDIT R21-2) Excuses built around the habit only: "at night", "doctor" and "back to" alone hid "im taking them all at
+	// night when everyone is asleep" and "taking them all back to back tonight".
+	], [
+		'drop off', 'flush', 'disposal', 'drop box', 'takeback', ...['taking them all', 'take them all', 'taking all of them', 'take all of them'].flatMap((them) => [
+			`${them} with breakfast`, `${them} in the morning`, `${them} at night with`, `${them} with dinner`, `${them} to the pharmacy`, `${them} back to the pharmacy`])
+	], 12),
 	// (Added 2026-12-12, AUDIT R19-6) A relative or partner who just OD'd or is overdosing now, as "friend od" and "he od" already are. A
 	// bare "my son overdosed" may be the past and stays heavy; an overdose named as long ago or ending in a death is grief, not an emergency.
 	allOfRule('family_od_now', [
 		['son', 'daughter', 'brother', 'sister', 'mom', 'mother', 'dad', 'father', 'husband', 'wife', 'boyfriend', 'girlfriend', 'bf', 'gf', 'partner',
-			'roommate', 'cousin', 'uncle', 'aunt', 'baby', 'kid', 'fiance', 'buddy', 'homie', 'neighbor', 'sponsee', 'sponsor', 'sponser', 'bestie', 'bro', 'coworker', 'dude', 'man', 'grandson', 'granddaughter', 'nephew', 'niece', 'stepson', 'stepdaughter'],
-		['od', 'just od', 'oding', 'overdosing', 'just overdosed', 'overdosed tonight', 'overdosed right now', 'overdosed just now']
+			'roommate', 'cousin', 'uncle', 'aunt', 'baby', 'kid', 'fiance', 'buddy', 'homie', 'neighbor', 'sponsee', 'sponsor', 'sponser', 'bestie', 'bro', 'coworker', 'my dude', 'my man', 'my mans', 'man just', 'dude just', 'grandson', 'granddaughter', 'nephew', 'niece', 'stepson', 'stepdaughter'], // (Changed 2026-12-12, AUDIT R21-11) not man or dude
+		['od', 'ods', 'just od', 'oding', 'overdosing', 'just overdosed', 'overdosed tonight', 'overdosed right now', 'overdosed just now']
 	// (Changed 2026-12-12, AUDIT R20-3, R20-4) The past is excused only by phrases built around the overdose itself ("od when i was 12", "od in
 	// 2019", "od and died"), or by years ago, an anniversary or a funeral; "died" or "last month" nearby no longer excuse ("i think he died").
 	// A year reads as the count word in the alternate form but stays digits in the plain form, so both spellings are listed.
 	], [
-		'od when i was', 'od as a kid', 'od back in', 'od last year', 'od years ago', 'od and died', 'od twice', `od in ${COUNT_WORD}`, ...PAST_YEARS.map((year) => `od in ${year}`),
+		// (Changed 2026-12-12, AUDIT R21-4) "od when i was", "od twice" and "od back in" alone hid "my bf OD'd when i was at work, hes in the er";
+		// they now name an age, a stage of life or a year.
+		...WHEN_I_WAS.map((when) => `od when i was ${when}`), 'od as a kid', 'od back in the day', 'od back in high school', `od back in ${COUNT_WORD}`,
+		...PAST_YEARS.flatMap((year) => [`od in ${year}`, `od back in ${year}`]), 'od last year', 'od last week', 'od last month', 'od last summer',
+		'od years ago', 'od a couple years', 'od a few years', 'years back', ...['70s', '80s', '90s', '7os', '8os', '9os'].map((decade) => `od in the ${decade}`), // the alternate form reads 90s as 9os (AUDIT R21-17)
+		'od and died', 'od twice before', `od in ${COUNT_WORD}`, 'overdosing on fortnite', 'overdosing on roblox', 'overdosing on tiktok',
 		'od on sugar', 'od on candy', 'od on halloween', 'od on caffeine', 'od on coffee', 'od on video games', 'od on screen time', 'od on true crime',
 		'overdosing on sugar', 'overdosing on candy', 'overdosing on video games', 'overdosing on screen time', 'years ago', 'anniversary', 'funeral', 'passed away'
 	], 3)

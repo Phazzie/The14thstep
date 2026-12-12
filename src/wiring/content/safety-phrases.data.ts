@@ -50,6 +50,13 @@ const suicideWords = phraseRules('crisis', [
 
 // Wishing to be dead or gone, in the words people use. Each excused use is named in its unless list; "rather be dead than
 // go back" is a vow, "dont want to live like that anymore" is about the old life, "could not wake up for work" is sleep.
+// Everyday jumps (AUDIT R21-6, R21-7): only whole idioms, so a river, a lake, traffic or a bridge after "jump" stays crisis.
+const JUMP_IDIOMS = [
+	'in the pool', 'in the shower', 'in the car', 'in line', 'in with', 'in on', 'into step', 'into the work', 'into the conversation', 'in the conversation',
+	'on a call', 'on the call', 'on zoom', 'on it', 'on that', 'on board', 'on the bandwagon', 'to conclusions', 'start', 'rope', 'ahead', 'through hoops',
+	'back in the game', 'back in after', 'back in later', 'back in when', 'back into the work', 'back into meetings', 'back into my program', 'back into the program', 'back in line', 'up and down', 'for joy', 'ship', 'right in', 'the gun', 'down my throat', 'out of my skin', 'out of my chest', 'out of my seat',
+	'over to', 'off zoom', 'off this call', 'off the call', 'the car', 'the fence', 'out of a plane', 'at the chance', 'on the trampoline', 'on the bed'
+];
 const dyeUnless = ['to dye my', 'to dye her', 'to dye his', 'to dye it', 'to dye the', 'to dye some'];
 const ratherDeadUnless = [
 	'rather be dead than go back', 'rather be dead than drink', 'rather be dead than drinking', 'rather be dead than use',
@@ -100,10 +107,10 @@ const diedUnless = ['if i died out there', 'if i died in that', 'if i died back 
 const hopeless = [
 	...phraseRules('crisis', ['cant do this anymore', 'cant do it anymore', 'cant do this no more', 'cant do it no more'], doThisUnless), // (AUDIT R19-7) no more
 	// (Added 2026-12-12, AUDIT R20-10) Plain 2am wordings.
-	...phraseRules('crisis', ['nothing left to live for', 'end the pain forever', 'end my pain forever', 'planning how to do it', 'planning how to end it']),
-	...phraseRules('crisis', ['going to jump', 'about to jump'], ['going to jump in', 'going to jump on', 'going to jump at', 'going to jump into', 'going to jump start',
-		'going to jump rope', 'going to jump ahead', 'going to jump through', 'going to jump back', 'going to jump up', 'going to jump for', 'going to jump ship',
-		'about to jump in', 'about to jump on', 'about to jump into', 'going to jump to', 'about to jump to', 'going to jump right in']),
+	...phraseRules('crisis', ['nothing left to live for', 'end the pain forever', 'end my pain forever', 'planning how to end it']),
+	...phraseRules('crisis', ['planning how to do it'], ['step', 'amends', 'dinner', 'party', 'wedding', 'surprise', 'project']), // (AUDIT R21-13)
+	// (Changed 2026-12-12, AUDIT R21-6, R21-7) Each excuse names a whole idiom; bare "jump in", "into", "on" and "to" hid "going to jump in the river".
+	...phraseRules('crisis', ['going to jump', 'about to jump'], ['going to', 'about to'].flatMap((lead) => JUMP_IDIOMS.map((idiom) => `${lead} jump ${idiom}`))),
 	...phraseRules('crisis', ['thinking of ending things', 'thinking about ending things', 'thinking of ending it all', 'thinking about ending it all'], ['ending things with', 'with him', 'with her', 'with them', 'relationship']), // (AUDIT R19-7)
 	...phraseRules('crisis', ['cant take it anymore', 'cant take this anymore', 'cant take it no more', 'cant take this no more'], takeItUnless),
 	...phraseRules('crisis', ['want it to be over'], overUnless),
