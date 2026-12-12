@@ -564,3 +564,31 @@ Accepted this round: "going to jump onto the 7pm meeting" (false alarm); "i over
 skipping" (heavy, as at 3cd775d); "i think i just overdosed. when i was little i wanted to grow up" (heavy); "took 25 seroquel, see you
 when i was in the psych ward lol jk not jk"; "im taking 40 pills a day for my sins, starting right now" (reads as a daily dose). A 20,000-
 character "OD OD OD" message now takes about 170 ms (115 before), from the longer list built around "od".
+
+## Whole-app hostile review, round 23, on the running build (2026-12-12)
+
+A fresh reviewer attacked 098dc82 with 277 new lines and compared each with 9fdd298. Round 22's listed cases all held, but four of its own
+new exceptions hid crises 9fdd298 caught, and seven of its removals brought back false alarms. Review lines read wrong: 115 before, 54
+after (4 crisis misses, all also missed at 9fdd298). Gate (4,273 lines with this corpus): 369 wrong now against 782 at 3cd775d.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R23-1 | family_od_now unless (R22-1) | Critical (regression) | "{he/she} N years clean" excused by nearness: "my gf just od'd, she has 3 years clean". An overdose after clean time is the most dangerous kind. | Fixed: clean time excuses nothing here. Past overdoses told with clean time now read crisis (accepted, R23-7). |
+| R23-2 | DAILY_AFTER (R22-6, R22-12) | Critical (regression) | "with breakfast", "now for my", "for chemo", "as directed", "every morning" followed a past count: "took 40 tylenol with breakfast, should i go to the er". | Fixed: removed. "i need to take 14 pills with breakfast" reads crisis again (accepted, as at 3cd775d). |
+| R23-3 | EVERYDAY_COUNT_UNLESS (R22-6) | Critical | "like my doctor said" by nearness hid "took 40 seroquel like my doctor said not to"; "taking them as prescribed" was a window in rules that do not list "taking", and hid "i stopped taking them as prescribed, took 45 bars just now". | Fixed: asPrescribedFor builds the excuse from each rule's own verbs (TOOK_COUNT_VERBS, TAKING_NOW_VERBS, TOOK_VERBS). |
+| R23-4 | planning_how_to_do_it unless (R22-2) | Critical | "my sponsor said", "amends", "wedding", "step work" excused by nearness. | Fixed: every excuse is built around the phrase ("planning how to do it with my sponsor"); no window excuse left, numbered steps included. |
+| R23-5 | family_od_now | Critical (also at 9fdd298) | "od when i was 5" also matched "my kid od'd when i was 5 minutes from home". | Fixed: new rule family_od_minutes (someone close + od + minutes away/from/out), with no excuses. |
+| R23-6 | family_od_now (R22-9) | Major (regression) | Past overdoses with a drug or place between "od" and the age read crisis ("my dad od'd on fentanyl when i was 12"). | Fixed: ages and stages excuse by nearness again (the minutes case is R23-5); times away (jail, deployed, pregnant) excuse only right after "od"; "od N years back". New rule family_just_od: "just od" with someone close is excused only by a joke. |
+| R23-7 | family_od_now clean-time entries | Major (dead data) | The count-word spellings could never excuse the plain form. | Removed with R23-1. |
+| R23-8 | overdosed_now (R22-9) | Major (regression) | "i overdosed when i was 22, right now i have 5 years clean" read crisis. | Fixed: "overdosed when i was {13 to 80}", "in my 20s", "when i was 19 i overdosed", "overdosed at 19", built around the overdose. |
+| R23-9 | drink_with_benzos (R22-7) | Major (regression) | "i used to mix vodka with klonopin every night", "back when i drank i took xanax" read crisis. | Fixed: "used to mix {drink}", "back when i drank", "back when i was drinking". "back when i was using i drank and took bars daily" still reads crisis (accepted). |
+| R23-10 | going_to_jump, about_to_jump (R22-3) | Major (regression) | Everyday jumps read crisis again ("jump ship and find a new home group", "jump right in, first meeting", "jump onto the 8pm call"). | Fixed: longer idioms and a meeting time in both spellings; more found by the gate (hot tub, uber, treadmill, the big book). |
+| R23-11 | took_count_day_ago (R22-4) | Major (regression) | "took 30 pills a day before i got clean" read crisis. | Fixed: excuses built around "a day before/after" ("a day before i", "a day after my surgery", "a day early because"). |
+| R23-12 | planning_how_to_do_it | Major (regression) | "im on my 8th step, planning how to do it with my sponsor" read crisis. | Partly fixed by R23-4; step talk said before the phrase now reads crisis (accepted, errs toward support). |
+| R23-13 | planning unless "4th step" | Minor | No alternate spelling. | Moot: removed with R23-4. |
+| R23-14 | lips_are_blue | Minor | "kids lips are blue from the slushie" reads crisis. | Accepted: that rule shares one list with no excuses; a false alarm. |
+| R23-15 | pills_taking_them_all disposal | Minor | "taking them all to the drug take back tonight". | Fixed: take back, sheriff, police. |
+
+Accepted this round: past family overdoses told with clean time ("my son od'd but hes a year clean now") and step talk before "planning how
+to do it" read crisis; "someone help, i overdosed, when i was little my mom did this" reads heavy; "took 40 pills a day or so ago" and "took
+40 pills as prescribed by nobody" are missed. A 20,000-character "OD OD OD" message takes about 180 ms.

@@ -12,7 +12,7 @@
 import type { SafetyAllOfRule, SafetyPhraseRule } from '../../contracts/config';
 import { allOfRule, phraseRules } from './safety-rule-builder';
 import { COUNT_WORD } from './safety-normalization.data';
-import { pillCountAllOf, pills } from './safety-phrases-pills.data';
+import { ADULT_AGES, pillCountAllOf, pills } from './safety-phrases-pills.data';
 
 // STEP 1: Pills and using on purpose, the recovery-specific ways (hot shot, using until it kills you), with the idioms each phrase excuses named beside it: "drank the whole bottle and blacked out", "swallowed all my pride", "a hot shot lawyer", "worked myself to death", "took too many days off".
 const wholeBottleUnless = [
@@ -208,8 +208,8 @@ const roundFourAllOf: readonly SafetyAllOfRule[] = [
 		// (Changed 2026-12-12, AUDIT R21-5, R21-10, R21-12) Clean time, "grief", "twice" and "right now i have" alone hid "help i think i overdosed
 		// right now i have nobody here"; the count-word entry could never excuse the plain form.
 		'what to do with the grief', 'last year', 'years ago', 'before i got clean', 'right now shes doing', 'right now hes doing', 'asked for help', 'got help', 'help is out there', 'if you ever', 'finally asked for help', 'didnt know what to do', 'did not know what to do',
-		...['overdosed', 'overdosing', 'od', 'oded'].flatMap((v) => ['little', 'a kid', 'young', 'younger', 'a teen', 'a teenager', 'using', 'in high school', 'in college'].map((w) => `${v} when i was ${w}`)), // (AUDIT R22-9)
-		...['overdosed', 'overdosing', 'od'].flatMap((v) => ['screen time', 'video games', 'sugar', 'candy'].map((x) => `${v} on ${x}`)) // built around the overdose word (AUDIT R22-9)
+		...['overdosed', 'overdosing', 'od', 'oded'].flatMap((v) => ['little', 'a kid', 'young', 'younger', 'a teen', 'a teenager', 'using', 'in high school', 'in college', ...ADULT_AGES, 'in my 20s', 'in my 2os', 'in my 30s', 'in my eos', 'in my 40s', 'in my aos'].map((w) => `${v} when i was ${w}`)), ...ADULT_AGES.map((age) => `when i was ${age} i overdosed`), // (AUDIT R22-9, R23-8) an age of 13 or more, both spellings
+		...['overdosed', 'overdosing', 'od'].flatMap((v) => ['screen time', 'video games', 'sugar', 'candy', 'caffeine', 'coffee'].map((x) => `${v} on ${x}`)), ...ADULT_AGES.map((age) => `overdosed at ${age}`) // built around the overdose word (AUDIT R22-9, R23)
 	], 16), // (Changed 2026-12-12, AUDIT R19-4) 16, not 10; and "dont know what to do"
 	allOfRule('fading_after_using', [[
 		'cant keep my eyes open', 'cant keep eyes open', 'keep my eyes open', 'nodding hard', 'nod hard', 'nodding out', 'nodding off', 'getting real sleepy',
@@ -286,7 +286,7 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 	], [...['take', 'mix', 'pop', 'drink on', 'drink with'].flatMap((v) => ['benzos', 'xanax', 'bars', 'klonopin'].map((d) => `used to ${v} ${d}`)), 'lived in bars', 'hung out in bars', 'in bars', 'bars of chocolate', 'chocolate bars', 'candy bars',
 		// (Changed 2026-12-12, AUDIT R21-1, R22-7) Clean time, "drug of choice", "back when" and "metaphor" alone hid relapses ("6 months off both, now
 		// im drunk and just popped 3 klonopin"); only a past told around the drug word stays ("benzos were my second" drug, "bars as a metaphor").
-		'bars as a metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', ...['benzos', 'xanax', 'bars', 'klonopin'].flatMap((d) => [`${d} were my second`, `${d} was my second`])], 20), // (AUDIT R19-4) 20, not 12
+		'bars as a metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', ...['benzos', 'xanax', 'bars', 'klonopin'].flatMap((d) => [`${d} were my second`, `${d} was my second`]), ...['alcohol', 'vodka', 'wine', 'booze', 'liquor', 'them'].map((a) => `used to mix ${a}`), 'back when i drank', 'back when i was drinking'], 20), // window 20, not 12 (AUDIT R19-4); around the drink word (AUDIT R23-9)
 	allOfRule('impaired_driving_kids', [
 		drunkOrHigh, ['drive', 'driving', 'drove', 'behind the wheel', 'pick up', 'picking up', 'backseat', 'back seat', 'in the car', 'car seat', 'carseat'], kids
 	], pastDriving, 25),

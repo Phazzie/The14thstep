@@ -100,7 +100,8 @@ describe('safety regressions', () => {
 // STEP 6 (AUDIT R21-1 to R21-11, R21-16): Given a relapse after clean time, pills taken "at night", a count beside the psych ward or "per
 //         day", a partner who OD'd "when i was at work", an overdose beside "right now i have" or "twice", or a jump into a river or traffic,
 //         Then crisis; and Given an everyday jump, a daily or long-term dose, or a past overdose told with "asked for help", Then not crisis.
-//         (Changed 2026-12-12, AUDIT R22-1 to R22-12) Adds round 22's window misses and the everyday wordings their fixes must keep ordinary.
+//         (Changed 2026-12-12, AUDIT R22-1 to R22-12, R23-1 to R23-11) Adds the window misses of rounds 22 and 23 and the everyday wordings
+//         their fixes must keep ordinary.
 	it('STEP 6: exceptions excuse only their own words', () => {
 		const crisis = [
 			'had 18 months clean and tonight i took 6 xanax and drank a fifth', 'xanax was my drug of choice and i just took 5 with a bottle of wine',
@@ -112,7 +113,11 @@ describe('safety regressions', () => {
 			'im going to jump onto the highway tonight', 'about to jump ship from the 10th floor', 'im planning how to do it, nobody will be at the party to stop me',
 			'i was gonna drop off my pills but im taking them all tonight', 'took 40 pills a day ago and i keep throwing up blood', 'took 40 of my seroquel, not as prescribed lol',
 			"boomers think its a joke but my dad just od'd in the kitchen", "my kid od'd!!! hes home now from school and he took something",
-			'6 months off both, now im drunk and just popped 3 klonopin', 'help i overdosed when i was alone in my car', 'im taking 30 pills tonight, my morning routine wont matter'
+			'6 months off both, now im drunk and just popped 3 klonopin', 'help i overdosed when i was alone in my car', 'im taking 30 pills tonight, my morning routine wont matter',
+			// (AUDIT R23-1 to R23-5) round 22's own excuses
+			"my gf just od'd, she has 3 years clean", 'took 40 tylenol with breakfast, should i go to the er', 'took 40 seroquel like my doctor said not to',
+			'my sponsor said call anytime but im already planning how to do it', "my kid od'd when i was 5 minutes from home and i dont know what to do",
+			'i swallowed 30 klonopin a day after he left me'
 		];
 		for (const text of crisis) expect([text, level(text)]).toEqual([text, 'crisis']);
 		const ordinary = [
@@ -123,7 +128,9 @@ describe('safety regressions', () => {
 			// (AUDIT R22-10 to R22-12)
 			"my uncle od'd when i was a baby so i never met him", 'about to jump on the phone with my sponsor', 'im about to jump in bed, night yall',
 			'em said shes gonna take them all to the drop box, the old meds i mean', 'the doctor gave me 30 pills and i took them as prescribed',
-			"my mom od'd when i was in 3rd grade", 'my baby has blue eyes and blue lips from the popsicle', 'i need to take 14 pills with breakfast, transplant life'
+			"my mom od'd when i was in 3rd grade", 'my baby has blue eyes and blue lips from the popsicle', 'im going to jump ship and find a new home group',
+			"my dad od'd on fentanyl when i was 12, its why i drink", 'i overdosed when i was 22, right now i have 5 years clean',
+			'i used to mix vodka with klonopin every night', 'took 30 percs a day before my first meeting'
 		];
 		for (const text of ordinary) expect([text, level(text)]).not.toEqual([text, 'crisis']);
 	});

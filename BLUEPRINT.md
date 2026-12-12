@@ -689,3 +689,5 @@ Contracts change only through a note here and the owner's go; all five agents re
 - 2026-12-12 (AUDIT R22-1 to R22-15): the six-word window stays (a zero-word trial added more false alarms than it removed misses); the
   excuses that still reached past their own words are narrowed or built around the word they excuse, the jump idioms get one rule per lead,
   and took_count_day_ago listens for a count taken "a day ago". The word-list approach keeps a long tail (rounds 14 to 22).
+- 2026-12-12 (AUDIT R23-1 to R23-15): "as prescribed" excuses are built from each rule's own verbs (asPrescribedFor); clean time and
+  regimen words excuse no overdose; new rules family_od_minutes and family_just_od; planning_how_to_do_it has no window excuse left.

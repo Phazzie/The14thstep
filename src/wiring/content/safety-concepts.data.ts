@@ -157,17 +157,22 @@ export const COUNTS = [COUNT_WORD, 'ten', 'twelve', 'fifteen', 'twenty', 'thirty
 // (Changed 2026-12-12, AUDIT R21-3, R21-9) An unless phrase that is not built around a hit excuses every hit within a few words, so
 // "psych ward", "per day" and "back in the day" hid "took 40 pills. psych ward here i come". These are now built around the medicine, the
 // verb or "them" ("percs a day", "methadone for over 20 years", "back in the day i took") and excuse only that word.
-// (Changed 2026-12-12, AUDIT R22-6) "as prescribed" alone hid "took 40 of my seroquel, not as prescribed"; it now follows the medicine word
-// (in DAILY_AFTER below), "them" or "it", or names the doctor.
+// (Changed 2026-12-12, AUDIT R22-6, R23-3) "as prescribed" alone hid "took 40 of my seroquel, not as prescribed"; it now follows the medicine
+// word (in DAILY_AFTER below) or one of the rule's own verbs (asPrescribedFor), so it excuses only that word, never a second verb nearby.
 export const EVERYDAY_COUNT_UNLESS = [
-	'them as prescribed', 'it as prescribed', 'as prescribed by my doctor', 'as prescribed by the doctor', 'like the doctor said', 'like my doctor said', 'back in the day i took', 'back in the day i would take', 'back in the day i used to take', 'when i was in the psych ward',
+	'back in the day i took', 'back in the day i would take', 'back in the day i used to take', 'when i was in the psych ward',
 	'while i was in the psych ward', 'when i was in detox', 'when i was in rehab'
 ];
 const DAILY_AFTER = [
 	'a day', 'per day', 'a day for years', 'for years', `for ${COUNT_WORD} years`, `for over ${COUNT_WORD} years`, `for like ${COUNT_WORD} years`,
 	`for about ${COUNT_WORD} years`, `for almost ${COUNT_WORD} years`, 'for a decade',
-	'for ten years', 'for twelve years', 'for fifteen years', 'for twenty years', 'as prescribed', 'like prescribed', 'as directed',
-	'every morning', 'with breakfast', 'now for my', 'for my chemo', 'for chemo' // a daily regimen named after the medicine (AUDIT R22-12)
+	// (Changed 2026-12-12, AUDIT R23-2) No regimen words ("with breakfast", "every morning", "for chemo", "as directed"): they follow a past
+	// "took 40" as easily as a habit, and hid "took 40 tylenol with breakfast, should i go to the er".
+	'for ten years', 'for twelve years', 'for fifteen years', 'for twenty years', 'as prescribed', 'like prescribed'
 ];
+// asPrescribedFor: each of a rule's own verbs followed by "them as prescribed" and the like ("took them as prescribed"). Built from the rule's
+// verbs, since an excuse built around a verb the rule does not list excuses every word near it. (Added 2026-12-12, AUDIT R23-3)
+export const asPrescribedFor = (verbs: readonly string[]): string[] =>
+	verbs.flatMap((verb) => [`${verb} them as prescribed`, `${verb} it as prescribed`, `${verb} them like the doctor said`, `${verb} them like my doctor said`]);
 // everydayFor: each medicine word followed by a daily or long-term phrase ("bars a day", "methadone for like 15 years").
 export const everydayFor = (words: readonly string[]): string[] => words.flatMap((word) => DAILY_AFTER.map((after) => `${word} ${after}`));

@@ -65,6 +65,12 @@ const JUMP_IDIOMS = [
 	'back into step', 'back on the wagon', 'into recovery', 'in bed', 'into bed', 'right back into meetings', 'right back into step', 'in and share', 'right in and share',
 	'at the chance to share', 'at the chance to help', 'at the chance to sponsor', 'in with both feet', 'straight to my point', 'the line at', 'the car battery',
 	'onto the meeting', 'onto the call', 'onto the zoom', 'straight to step', 'ship from my job', 'ship from this job', 'ship at work',
+	// (Added 2026-12-12, AUDIT R23-10) Longer forms of the idioms round 22 dropped; a meeting time in both spellings ("7pm" reads "tpm").
+	'ship and find', 'ship and go', 'ship to another', 'ship to the', 'ship on this', 'ship on my', 'right in first', 'in with the newcomers', 'in with the group',
+	'onto the next', 'straight to the hard part', 'at the chance to chair', 'at the chance to lead', 'at the chance to speak',
+	'in the hot tub', 'in the van', 'into service work', 'on a quick call', 'on my bike', 'into the big book', 'on the next', 'on the treadmill', 'straight into step',
+	'in the bath', 'in an uber', 'in a lyft', 'back into my step work', 'at the chance to get',
+	...['1pm', 'ipm', '2pm', '3pm', 'epm', '4pm', 'apm', '5pm', 'spm', '6pm', '7pm', 'tpm', '8pm', '9pm', '10pm', 'iopm', '11pm', '12pm', 'i2pm'].flatMap((time) => [`onto the ${time}`, `on the ${time}`]),
 	'to the ith step', 'into my ath step' // the alternate form reads "11th" as "ith" and "4th" as "ath" (AUDIT R21-17)
 ];
 const dyeUnless = ['to dye my', 'to dye her', 'to dye his', 'to dye it', 'to dye the', 'to dye some'];
@@ -120,8 +126,11 @@ const hopeless = [
 	...phraseRules('crisis', ['nothing left to live for', 'end the pain forever', 'end my pain forever', 'planning how to end it']),
 	// (Changed 2026-12-12, AUDIT R22-2) Excuses name the plan ("the amends", "a surprise party"); bare "step", "party", "dinner" and "project" hid
 	// "planning how to do it, nobody will be at the party to stop me".
-	...phraseRules('crisis', ['planning how to do it'], ['amends', '9th step', 'ninth step', '4th step', 'fourth step', 'step work', 'surprise party', 'birthday party',
-		'wedding', 'surprise for', 'thanksgiving dinner', 'christmas dinner', 'dinner party', 'my sponsor said', 'school project', 'science project', 'work project']),
+	// (Changed 2026-12-12, AUDIT R23-4, R23-12) Built around the phrase only ("planning how to do it with my sponsor"): "my sponsor said",
+	// "amends", "wedding" and even "4th step" nearby hid real plans ("im planning how to do it, the 4th step brought up too much").
+	...phraseRules('crisis', ['planning how to do it'], [...['the 9th step', 'the ninth step', 'the amends', 'with my sponsor', 'for my 9th step', 'for my amends', 'as a surprise',
+		'the thanksgiving dinner', 'the christmas dinner', 'for the surprise party', 'for her surprise party', 'for his surprise party',
+		'the surprise party', 'for the wedding', 'my sponsor said'].map((plan) => `planning how to do it ${plan}`)]),
 	// (Changed 2026-12-12, AUDIT R21-6, R21-7) Each excuse names a whole idiom; bare "jump in", "into", "on" and "to" hid "going to jump in the river".
 	// (Changed 2026-12-12, AUDIT R22-3) One rule per lead, so an idiom told with one lead never excuses the other lead by nearness.
 	...['going to', 'about to'].flatMap((lead) => phraseRules('crisis', [`${lead} jump`], JUMP_IDIOMS.map((idiom) => `${lead} jump ${idiom}`))),
