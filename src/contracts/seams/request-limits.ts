@@ -28,7 +28,8 @@ export type RequesterAddress = string | null;
 
 export interface RequestLimits {
 	/** Counts one meeting start for this viewer AND this client address; refused when either limit is spent. A refused call counts nothing.
-	 *  (Changed 2026-12-12, AUDIT R7-1/R7-3) Called by start-meeting only for a valid, non-crisis form, just before the meeting is created. */
+	 *  (Changed 2026-12-12, AUDIT R7-1/R7-3) Called by start-meeting only for a valid, non-crisis form, just before the meeting is created.
+	 *  (Changed 2026-12-12, AUDIT R8-1) Also called by handle-intent when the person resumes a meeting that started in crisis support. */
 	allowMeetingStart(viewerId: ViewerId, address: RequesterAddress): Result<LimitDecision, LimiterErrorCode>;
 	/** Counts one intent for this viewer AND this client address.
 	 *  (Changed 2026-12-12, AUDIT R7-1) Called by handle-intent only for an owner's advance outside crisis support, or an expand_share: the

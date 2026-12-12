@@ -92,4 +92,14 @@ describe('in-memory request limits', () => {
 		for (const i of [1, 2]) expect(allowed(limits.allowIntent('v1', null))).toBe(true);
 		expect(allowed(limits.allowIntent('v1', null))).toBe(false);
 	});
+// STEP 9: (Added 2026-12-12, AUDIT R8-4) Every spelling of an IPv4-mapped address, and IPv4 with a port, share the plain IPv4 counter;
+//         the shared ::/64 and Teredo blocks count each full address on its own.
+	it('STEP 9: odd address spellings land on the right counter', () => {
+		const { limits } = setup();
+		const same = ['198.51.100.7:5678', '0:0:0:0:0:ffff:198.51.100.7', '::ffff:c633:6407'];
+		for (const [i, address] of same.entries()) expect(allowed(limits.allowMeetingStart(`x${i}`, address))).toBe(true);
+		expect(allowed(limits.allowMeetingStart('x9', '198.51.100.7'))).toBe(false);
+		for (const i of [1, 2, 3, 4]) expect(allowed(limits.allowMeetingStart(`t${i}`, `2001:0:abcd::${i}`))).toBe(true);
+		for (const i of [1, 2, 3, 4]) expect(allowed(limits.allowMeetingStart(`z${i}`, `::ffff:0:10.0.0.${i}`))).toBe(true);
+	});
 });

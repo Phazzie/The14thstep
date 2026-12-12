@@ -265,3 +265,17 @@ help, Stay and Resume making no AI calls. What broke was the new limit itself.
 | R7-4 | in-memory limiter | Minor | Dropping the cookie makes a new person each time; one IPv6 machine could cycle through its /64; no overall cap. | Partly fixed: IPv6 now counts by /64 (2 new tests). An overall hourly cap is open for the owner (it would let one person lock everyone out). |
 | R7-5 | in-memory limiter | Note | Junk posts could fill the 50,000-counter cap and push out real counters; fixed windows let through up to twice the limit at a window edge. | The first part is closed by R7-1 (strangers and missing meetings no longer create counters). The window edge is accepted. |
 
+## Whole-app hostile review, round 8, on the running build (2026-12-12)
+
+A fresh reviewer attacked commit 452f2f9 (the round 7 fixes). What held: no limit ever blocked or slowed crisis support; no crisis word
+reached any prompt (0 matches in the stand-in's prompt log); AI work starts only from a counted advance or expand_share; the page's
+advance loop recovers from a refused advance; a refused start stores nothing and keeps the typed words in the form.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R8-1 | start-meeting, handle-intent | Major | A crisis intake is never counted, and one Resume turns it into an ordinary AI-run meeting, so the start limits did nothing: 12 such meetings made 570 AI calls in 31 s from one address. | Fixed. Resume while the crisis began at intake now asks allowMeetingStart (the meeting start is counted when the person leaves the intake crisis). Refused -> BEAT_RETRYABLE: the support and the crisis choice stay, Stay still works, and the page shows its "didn't go through" line so Resume can be pressed again later. 1 new test. |
+| R8-2 | start-meeting | Minor | Setup posts are classified before any limit and invalid or crisis forms never count, so 60 posts of about 480 KB each in flight slowed a crisis intake from 26 ms to about 2.5 s. R6-1's note that this half was fixed no longer holds. | Open for the owner's deployment: put a request-rate limit at the proxy or host edge and consider a lower BODY_SIZE_LIMIT (adapter-node); a server limit here would have to run before the words are read, which could refuse a crisis intake. |
+| R8-3 | crisis cycle | Minor | Help, the crisis advance and Resume are never limited, so one person can loop them on their own meeting (100 cycles in 2 s), each adding a scripted entry and commits. | Open for the owner: a cap per meeting (for example a maximum supportCount) would bound it. Only the looping person's own meeting grows. |
+| R8-4 | in-memory limiter | Note | Unusual address spellings: other spellings of IPv4-mapped addresses all became one key; IPv4 with a :port made a new key per connection; Teredo clients shared one key. | Fixed: the address is fully parsed; every IPv4-mapped spelling and IPv4:port count as the plain IPv4; ::/64 and Teredo addresses count one by one; unparsable text counts as written. 1 new test. |
+| R8-5 | intent route | Note | Strangers' posts and replays cost a database read or two each, with no limit. | Accepted: generic load, no AI cost; edge rate limiting (R8-2) covers it. |
+

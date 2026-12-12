@@ -116,6 +116,29 @@ describe('request limits at meeting start (AUDIT R7-1, R7-3)', () => {
 	});
 });
 
+describe('request limits on leaving an intake crisis (AUDIT R8-1)', () => {
+// STEP 8: Given a meeting that started in crisis support and a limiter that refuses starts, When the person presses Resume, Then
+//         BEAT_RETRYABLE comes back and the meeting stays in crisis; Stay still works. With room to start, Resume goes on and counts once.
+	it('STEP 8: Resume after a crisis intake counts as the meeting start; Stay never does', async () => {
+		const { deps, control } = limitedDeps(REFUSED);
+		const id = await startMeeting(deps, TEST_VIEWER_ID, { ...FORM, mindText: MIND }, ADDRESS).then((r) => (r.ok && 'meetingId' in r.value ? r.value.meetingId : ''));
+		expect((await sendDeps(deps, id, advanceOf(deps, id))).ok).toBe(true);
+		const choice = storedDeps(deps, id).state.activeBeat?.id as string;
+		const resume = await handleIntent(deps, TEST_VIEWER_ID, id, { type: 'resume_meeting', expectedBeatId: choice }, quiet, ADDRESS);
+		expect(resume.ok ? null : resume.error.code).toBe('BEAT_RETRYABLE');
+		expect(storedDeps(deps, id).state.crisis.active).toBe(true);
+		expect(control.seen).toEqual([`start ${TEST_VIEWER_ID} ${ADDRESS}`]);
+		control.answer = ALLOWED;
+		expect((await handleIntent(deps, TEST_VIEWER_ID, id, { type: 'resume_meeting', expectedBeatId: choice }, quiet, ADDRESS)).ok).toBe(true);
+		expect(storedDeps(deps, id).state.crisis.active).toBe(false);
+		const stay = limitedDeps(REFUSED);
+		const other = await startDeps(stay.deps, { mindText: MIND });
+		await sendDeps(stay.deps, other, advanceOf(stay.deps, other));
+		const stayed = await sendDeps(stay.deps, other, { type: 'stay_with_support', expectedBeatId: storedDeps(stay.deps, other).state.activeBeat?.id as string });
+		expect([stayed.ok, stay.control.seen]).toEqual([true, []]);
+	});
+});
+
 describe('request limits at the routes (AUDIT R7-2, R7-3)', () => {
 	async function submitSetup(value: unknown, getClientAddress: () => string) {
 		const requesters: unknown[] = [];

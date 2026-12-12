@@ -32,7 +32,15 @@ const ADDRESS = 'a';
 const SEPARATOR = '|';
 const IPV6_GROUPS = 8;
 const IPV6_PREFIX_GROUPS = 4; // A /64: the block one household or machine usually holds (AUDIT R7-4).
-const MAPPED_V4 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
+const MAPPED_MARK = 0xffff; // ::ffff:a.b.c.d (AUDIT R8-4)
+const TEREDO_HIGH = 0x2001; // Teredo is 2001:0::/32
+const BYTE_SPAN = 256;
+const BYTE_MAX = 255;
+const HEX_RADIX = 16;
+const IPV4 = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+const IPV4_WITH_PORT = /^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?::\d{1,5})?$/;
+const BRACKETED = /^\[([^\]]+)\](?::\d{1,5})?$/;
+const HEX_GROUP = /^[0-9a-f]{1,4}$/i;
 
 export class InMemoryRequestLimits implements RequestLimits {
 	private readonly counters = new Map<string, Counter>();
@@ -101,16 +109,56 @@ export class InMemoryRequestLimits implements RequestLimits {
 	}
 }
 
-/** STEPs 2-3: IPv4 as written; IPv4-mapped IPv6 as its IPv4; other IPv6 as its first four groups (its /64), lower case. */
+/**
+ * STEPs 2-3: the address counter's key. (Changed 2026-12-12, AUDIT R8-4) IPv4 as written (a trailing :port dropped); IPv6 (brackets, a
+ * :port after them and a %zone dropped; an embedded dotted IPv4 read as two groups) fully expanded, then: an IPv4-mapped address
+ * (::ffff:a.b.c.d in any spelling) -> that IPv4; an address in ::/64 (mapped and translated forms) or in Teredo 2001:0::/32 -> the whole
+ * expanded address, since those blocks are shared by unrelated people; any other -> its /64. Text that does not parse is used as written.
+ */
 function addressKey(address: string): string {
-	const mapped = MAPPED_V4.exec(address);
-	if (mapped?.[1] !== undefined) return mapped[1];
-	if (!address.includes(':')) return address;
-	const [head = '', tail] = address.toLowerCase().split('%')[0]!.split('::');
-	const front = head === '' ? [] : head.split(':');
-	const back = tail === undefined || tail === '' ? [] : tail.split(':');
-	const fill = tail === undefined ? [] : Array<string>(Math.max(0, IPV6_GROUPS - front.length - back.length)).fill('0');
-	return [...front, ...fill, ...back].slice(0, IPV6_PREFIX_GROUPS).map((group) => group.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+	const v4 = IPV4_WITH_PORT.exec(address);
+	if (v4?.[1] !== undefined) return v4[1];
+	const groups = expandIpv6(address);
+	if (groups === null) return address;
+	const zeroPrefix = groups.slice(0, IPV6_PREFIX_GROUPS).every((group) => group === 0);
+	if (zeroPrefix && groups[4] === 0 && groups[5] === MAPPED_MARK) return dotted(groups[6] ?? 0, groups[7] ?? 0);
+	if (zeroPrefix || (groups[0] === TEREDO_HIGH && groups[1] === 0)) return groups.map(hex).join(':');
+	return groups.slice(0, IPV6_PREFIX_GROUPS).map(hex).join(':') + '::/64';
+}
+
+/** Eight 16-bit groups, or null when the text is not an IPv6 address. */
+function expandIpv6(address: string): number[] | null {
+	const bracketed = BRACKETED.exec(address);
+	const bare = (bracketed?.[1] ?? address).split('%')[0] ?? '';
+	if (!bare.includes(':')) return null;
+	const halves = bare.split('::');
+	if (halves.length > 2) return null;
+	const parts = halves.map((half) => (half === '' ? [] : half.split(':')));
+	const groups = parts.map((list) => list.flatMap(groupsOf));
+	if (groups.some((list) => list.includes(Number.NaN))) return null;
+	const [front = [], back = []] = groups;
+	const missing = IPV6_GROUPS - front.length - back.length;
+	if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+	return [...front, ...Array<number>(halves.length === 1 ? 0 : missing).fill(0), ...back];
+}
+
+/** One textual group as numbers: a hex group, or a dotted IPv4 as two groups; NaN marks a bad group. */
+function groupsOf(part: string): number[] {
+	const v4 = IPV4.exec(part);
+	if (v4 !== null) {
+		const bytes = part.split('.').map(Number);
+		if (bytes.some((b) => b > BYTE_MAX)) return [Number.NaN];
+		return [(bytes[0] ?? 0) * BYTE_SPAN + (bytes[1] ?? 0), (bytes[2] ?? 0) * BYTE_SPAN + (bytes[3] ?? 0)];
+	}
+	return HEX_GROUP.test(part) ? [Number.parseInt(part, HEX_RADIX)] : [Number.NaN];
+}
+
+function dotted(high: number, low: number): string {
+	return [Math.floor(high / BYTE_SPAN), high % BYTE_SPAN, Math.floor(low / BYTE_SPAN), low % BYTE_SPAN].join('.');
+}
+
+function hex(group: number): string {
+	return group.toString(HEX_RADIX);
 }
 
 function key(kind: string, who: string, id: string): string {

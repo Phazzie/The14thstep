@@ -66,6 +66,14 @@ export async function handleIntent(
 		const decision = deps.requestLimits.allowIntent(viewerId, requester);
 		if (decision.ok && !decision.value.allowed) return fail('BEAT_RETRYABLE', decision.value.retryAfterMs);
 	}
+//         (Added 2026-12-12, AUDIT R8-1) A crisis intake is never limited at setup, so the meeting start is counted when the person leaves
+//         that intake crisis: resume_meeting while crisis.trigger is { source: 'intake' } asks deps.requestLimits.allowMeetingStart(viewerId,
+//         requester). Refused -> BEAT_RETRYABLE: the support and the crisis choice stay on screen (Stay is never limited), and only the
+//         return to the AI-run room waits. A later crisis (help or a share) has another trigger and is never counted this way.
+	if (intent.type === 'resume_meeting' && record.state.crisis.trigger?.source === 'intake') {
+		const decision = deps.requestLimits.allowMeetingStart(viewerId, requester);
+		if (decision.ok && !decision.value.allowed) return fail('BEAT_RETRYABLE', decision.value.retryAfterMs);
+	}
 // STEP 5: Route by intent.type: advance -> advanceRoom; introduce -> submitIntroduction; share -> submitUserShare; pass -> passUserGate with mode 'passed'; choose_topic -> chooseTopic; ask_for_help -> enterCrisis with trigger { source: 'help_request' } (it carries no key; enter-crisis replays while crisis is already active); resume_meeting | stay_with_support -> resolveCrisisChoice; expand_share -> expandShare. Hand each the already-loaded record so it does not reload.
 	const routed = await route(deps, record, intent, broadcast);
 // STEP 6: On any error from the routed workflow, publish nothing here. commit-then-broadcast owns publishing; the route surfaces a failure as a workflow_failed event built from the returned Failure (code, retryAfterMs, beatId) with no text.

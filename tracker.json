@@ -1,10 +1,10 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-12T04:03:07Z",
+ "generatedAt": "2026-12-12T04:14:10Z",
  "totals": {
   "application": {
    "files": 21,
-   "executableLines": 1454,
+   "executableLines": 1457,
    "typeLines": 254
   },
   "contracts": {
@@ -29,17 +29,17 @@
   },
   "real": {
    "files": 19,
-   "executableLines": 1321,
+   "executableLines": 1353,
    "typeLines": 92
   },
   "tests-offline": {
    "files": 18,
-   "executableLines": 2276,
+   "executableLines": 2294,
    "typeLines": 66
   },
   "tests-parity": {
    "files": 8,
-   "executableLines": 936,
+   "executableLines": 943,
    "typeLines": 44
   },
   "tools": {
@@ -149,7 +149,7 @@
    "path": "src/application/handle-intent.ts",
    "layer": "application",
    "status": "translated",
-   "executableLines": 59,
+   "executableLines": 62,
    "typeLines": 9,
    "stepComments": 7,
    "purpose": "Route one owner-checked intent to its workflow."
@@ -1029,7 +1029,7 @@
    "path": "src/infrastructure/real/in-memory-request-limits.ts",
    "layer": "real",
    "status": "skeleton",
-   "executableLines": 53,
+   "executableLines": 85,
    "typeLines": 10,
    "stepComments": 7,
    "purpose": "Count each viewer's and each address's recent requests in this process's memory and refuse those over the limit."
@@ -1939,9 +1939,9 @@
    "path": "tests/offline/request-limits-route.test.ts",
    "layer": "tests-offline",
    "status": "skeleton",
-   "executableLines": 105,
+   "executableLines": 123,
    "typeLines": 4,
-   "stepComments": 7,
+   "stepComments": 8,
    "purpose": "Prove the setup action and the intent route stop work when the request limits refuse, and never slow a request for help."
   },
   {
@@ -2049,9 +2049,9 @@
    "path": "tests/parity/request-limits.test.ts",
    "layer": "tests-parity",
    "status": "skeleton",
-   "executableLines": 61,
+   "executableLines": 68,
    "typeLines": 1,
-   "stepComments": 8,
+   "stepComments": 9,
    "purpose": "Prove the in-memory request limiter counts per viewer and per address, refuses over the limit and forgets old windows."
   },
   {

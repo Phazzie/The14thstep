@@ -448,6 +448,9 @@ Contracts change only through a note here and the owner's go; all five agents re
     never limited; a stranger's or a refused request never counts. IPv6 addresses count by /64 block. When adapter-node cannot
     read the address the viewer's limit alone applies. A production boot logs a warning when ADDRESS_HEADER is unset. Still
     open for the owner: an overall cap on meetings per hour (it would let one person lock everyone out), and a shared store.
+    (Changed 2026-12-12, AUDIT R8-1) A crisis intake's start is counted when the person presses Resume; a refused Resume keeps
+    the support and the choice on screen. Still open for the owner (AUDIT R8-2, R8-3): an edge rate limit at the proxy for raw
+    request volume, and a per-meeting cap on repeated help and Resume.
 
 ### 7.4 Contract change log
 
