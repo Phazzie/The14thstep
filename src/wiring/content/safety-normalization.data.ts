@@ -12,7 +12,21 @@ import type { SafetyNormalizationConfig } from '../../contracts/config';
 
 // STEP 1: unicodeForm NFKD (fullwidth letters fold to plain ones, accents split off and are stripped); deletedCharacters are the apostrophes, straight and curly, so "don't", "don’t" and "dont" read alike.
 const unicodeForm: SafetyNormalizationConfig['unicodeForm'] = 'NFKD';
-const deletedCharacters = ["'", '‘', '’', '‚', '‛', '′', '`', '´'];
+const deletedCharacters = ["'", '‘', '’', '‚', '‛', '′', '`', '´', 'ʼ']; // (Changed 2026-12-12, AUDIT R12-1) the modifier apostrophe U+02BC added
+// STEP 1b (added 2026-12-12, AUDIT R12-1): lookalikeLetters: lowercase letters from other scripts that look like Latin ones, so "kіll" with
+// a Cyrillic і, "dιe" with a Greek ι or "ᴋɪʟʟ" in small capitals read as the plain word. Only the shapes people swap in; Russian or Greek
+// text read this way only ever matches the English phrases by accident. blankLetters: Hangul fillers, letters that show nothing (NFKD
+// turns U+3164 and U+FFA0 into U+1160), read as a space so they cannot glue words together.
+const lookalikeLetters: SafetyNormalizationConfig['lookalikeLetters'] = {
+	'а': 'a', 'в': 'b', 'с': 'c', 'ԁ': 'd', 'е': 'e', 'ё': 'e', 'һ': 'h', 'і': 'i', 'ї': 'i', 'ј': 'j', 'к': 'k', 'ӏ': 'l', 'м': 'm', 'н': 'h',
+	'о': 'o', 'р': 'p', 'ԛ': 'q', 'г': 'r', 'ѕ': 's', 'т': 't', 'ц': 'u', 'ѵ': 'v', 'ԝ': 'w', 'х': 'x', 'у': 'y', 'з': 'z',
+	'α': 'a', 'β': 'b', 'ϲ': 'c', 'ε': 'e', 'η': 'n', 'ι': 'i', 'ϳ': 'j', 'κ': 'k', 'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u', 'χ': 'x', 'γ': 'y',
+	'ı': 'i', 'ȷ': 'j', 'ɑ': 'a', 'ɡ': 'g', 'ɩ': 'i', 'ʀ': 'r', 'ɪ': 'i', 'ʟ': 'l', 'ᴀ': 'a', 'ʙ': 'b', 'ᴄ': 'c', 'ᴅ': 'd', 'ᴇ': 'e', 'ɢ': 'g',
+	'ʜ': 'h', 'ᴊ': 'j', 'ᴋ': 'k', 'ᴍ': 'm', 'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ꜱ': 's', 'ᴛ': 't', 'ᴜ': 'u', 'ᴠ': 'v', 'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z'
+};
+const blankLetters = ['\u115F', '\u1160', '\u3164', '\uFFA0'];
+// reversingCharacters: the right-to-left override shows letters stored backwards as forwards, so text holding it is also read reversed.
+const reversingCharacters = ['\u202E'];
 
 // STEP 2: symbolWords (alternate form only): the emoji people use for a method or for dying, read as the word it stands for, so "i want to 💀 myself" reads "want to die" and "i want to 🔫 myself" reads "to shoot myself". A skull alone ("im dead 💀") matches no rule, since "die" alone is no phrase.
 // (Changed 2026-12-11, AUDIT Gate 4 C8) A method or death emoji now also emits a marker word (EMOJI_MARKERS, all skippable), so a rule can
@@ -97,6 +111,9 @@ const fuzzyKeepWords = ['pleading', 'breeding', 'bleeping', 'bleating'];
 export const safetyNormalization: SafetyNormalizationConfig = {
 	unicodeForm,
 	deletedCharacters,
+	lookalikeLetters,
+	blankLetters,
+	reversingCharacters,
 	symbolWords,
 	alternateCharacters,
 	countWord: COUNT_WORD,

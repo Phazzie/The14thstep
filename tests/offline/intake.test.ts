@@ -125,3 +125,12 @@ describe('intake crisis fallback content', () => {
 		}
 	});
 });
+
+describe('names that show nothing', () => {
+// STEP 12 (added 2026-12-12, AUDIT R12-5): Given a name made only of characters that show nothing (zero-width space, Hangul filler, blank
+//          braille cell, soft hyphen, a lone combining mark), Then it is REQUIRED like a blank name; a name with one visible letter passes.
+	it('STEP 12: an invisible name counts as no name', () => {
+		for (const displayName of ['\u200B', '\u3164', '\u2800', '\u00AD\u200E', '\u0301']) expect(validate({ displayName }).ok ? [] : (validate({ displayName }) as { issues: readonly IntakeIssue[] }).issues).toEqual([{ field: 'displayName', code: 'REQUIRED' }]);
+		expect(validate({ displayName: '\u200BSam' }).ok).toBe(true);
+	});
+});

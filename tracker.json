@@ -1,20 +1,20 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-12T05:26:07Z",
+ "generatedAt": "2026-12-12T05:45:15Z",
  "totals": {
   "application": {
    "files": 21,
-   "executableLines": 1474,
+   "executableLines": 1484,
    "typeLines": 254
   },
   "contracts": {
    "files": 29,
    "executableLines": 0,
-   "typeLines": 865
+   "typeLines": 868
   },
   "domain": {
    "files": 30,
-   "executableLines": 1199,
+   "executableLines": 1220,
    "typeLines": 130
   },
   "fakes": {
@@ -34,7 +34,7 @@
   },
   "tests-offline": {
    "files": 19,
-   "executableLines": 2418,
+   "executableLines": 2437,
    "typeLines": 71
   },
   "tests-parity": {
@@ -49,7 +49,7 @@
   },
   "wiring": {
    "files": 31,
-   "executableLines": 2630,
+   "executableLines": 2643,
    "typeLines": 129
   }
  },
@@ -249,7 +249,7 @@
    "path": "src/application/start-meeting.ts",
    "layer": "application",
    "status": "translated",
-   "executableLines": 78,
+   "executableLines": 88,
    "typeLines": 14,
    "stepComments": 11,
    "purpose": "Create a meeting from a validated setup form."
@@ -310,7 +310,7 @@
    "layer": "contracts",
    "status": "audited",
    "executableLines": 0,
-   "typeLines": 183,
+   "typeLines": 186,
    "stepComments": 0,
    "purpose": "Define the scoped configuration slices that carry every number, phrase or copy line into core logic."
   },
@@ -649,7 +649,7 @@
    "path": "src/domain/intake-validator.ts",
    "layer": "domain",
    "status": "translated",
-   "executableLines": 48,
+   "executableLines": 49,
    "typeLines": 2,
    "stepComments": 10,
    "purpose": "Turn an untrusted setup form into a stored UserIntake or a list of field issues."
@@ -769,7 +769,7 @@
    "path": "src/domain/safety-classifier.ts",
    "layer": "domain",
    "status": "translated",
-   "executableLines": 136,
+   "executableLines": 142,
    "typeLines": 14,
    "stepComments": 7,
    "purpose": "Classify user text as normal, heavy or crisis by configured phrase rules."
@@ -779,7 +779,7 @@
    "path": "src/domain/safety-normalizer.ts",
    "layer": "domain",
    "status": "translated",
-   "executableLines": 110,
+   "executableLines": 124,
    "typeLines": 10,
    "stepComments": 11,
    "purpose": "Turn user text or a safety phrase into the word forms the safety classifier matches against."
@@ -1519,7 +1519,7 @@
    "path": "src/wiring/content-validator.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 222,
+   "executableLines": 224,
    "typeLines": 9,
    "stepComments": 9,
    "purpose": "Check the text content in the built config against its contract rules."
@@ -1669,7 +1669,7 @@
    "path": "src/wiring/content/safety-normalization.data.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 64,
+   "executableLines": 75,
    "typeLines": 1,
    "stepComments": 7,
    "purpose": "Hold the maps the safety classifier uses to normalize user text before matching."
@@ -1839,9 +1839,9 @@
    "path": "tests/offline/intake.test.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 75,
+   "executableLines": 79,
    "typeLines": 2,
-   "stepComments": 11,
+   "stepComments": 12,
    "purpose": "Prove the setup form validator's verdicts."
   },
   {
@@ -1889,7 +1889,7 @@
    "path": "tests/offline/oversized-safety.test.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 139,
+   "executableLines": 144,
    "typeLines": 1,
    "stepComments": 11,
    "purpose": "Prove crisis words are heard in text the room refuses, and that work stays bounded at any length (added 2026-12-11, AUDIT X1, X3, X4)."
@@ -1949,9 +1949,9 @@
    "path": "tests/offline/safety.test.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 186,
+   "executableLines": 196,
    "typeLines": 1,
-   "stepComments": 12,
+   "stepComments": 13,
    "purpose": "Prove the safety classifier catches every configured crisis or heavy phrase."
   },
   {

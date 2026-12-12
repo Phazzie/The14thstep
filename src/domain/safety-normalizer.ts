@@ -28,10 +28,29 @@ interface Compiled {
 }
 
 // STEP 1: Base fold, for text and phrases alike: Unicode normalize with norm.unicodeForm (v1 NFKD folds fullwidth letters to plain ones and splits accents off), strip every combining mark (so "suícide" and "KİLL" read "suicide" and "kill"), lowercase, then delete every character in norm.deletedCharacters (apostrophes straight and curly, so "don't" and "dont" match alike).
+//         (Changed 2026-12-12, AUDIT R12-1) After lowercasing, each norm.lookalikeLetters character becomes its Latin letter and each
+//         norm.blankLetters character a space, in the same pass as the deletion, through one character map built once per config.
 function baseFold(value: string, norm: SafetyNormalizationConfig): string {
 	const folded = value.normalize(norm.unicodeForm).replace(/\p{M}/gu, String()).toLowerCase();
-	return [...folded].filter((ch) => !norm.deletedCharacters.includes(ch)).join(String());
+	const map = characterMap(norm);
+	let out = String();
+	for (const ch of folded) out += map.get(ch) ?? ch;
+	return out;
 }
+
+const characterMapByConfig = new Map<SafetyNormalizationConfig, ReadonlyMap<string, string>>();
+function characterMap(norm: SafetyNormalizationConfig): ReadonlyMap<string, string> {
+	const known = characterMapByConfig.get(norm);
+	if (known !== undefined) return known;
+	const map = new Map<string, string>(Object.entries(norm.lookalikeLetters));
+	for (const ch of norm.blankLetters) map.set(ch, ' ');
+	for (const ch of norm.deletedCharacters) map.set(ch, String());
+	characterMapByConfig.set(norm, map);
+	return map;
+}
+
+/** (Added 2026-12-12, AUDIT R12-1) Invisible format characters (zero-width space, soft hyphen, word joiner, direction marks, tags). */
+const INVISIBLE = /\p{Cf}/gu;
 
 // STEP 2: Plain form: every character that is not a letter or digit becomes a space (so "kill-myself", "i.want.to.die" and an emoji between words all split into words); split on whitespace into tokens. Digits stay intact, so "took 100 of my" keeps its 100.
 function plainTokens(folded: string): string[] {
@@ -128,7 +147,10 @@ export function textForms(text: string, norm: SafetyNormalizationConfig): readon
 	const compiled = compile(norm);
 	const folded = baseFold(text, norm);
 	const finish = (tokens: readonly string[]): string[] => applyRewrites(collapseLetters(joinLetterRuns(tokens, norm)), compiled);
-	return [finish(plainTokens(folded)).join(' '), fixTypos(foldSuffixes(finish(alternateTokens(folded, norm, compiled)), compiled), compiled).join(' ')];
+	// (Changed 2026-12-12, AUDIT R12-1) The plain form reads an invisible format character as a word break (STEP 2); the alternate form
+	// deletes it first, so "ki\u200Bll" reads "kill" there and "want\u200Bto\u200Bdie" still reads as words in the plain form.
+	const visible = folded.replace(INVISIBLE, String());
+	return [finish(plainTokens(folded)).join(' '), fixTypos(foldSuffixes(finish(alternateTokens(visible, norm, compiled)), compiled), compiled).join(' ')];
 }
 
 // STEP 9: phraseForm returns a phrase's plain form (STEPs 1, 2, 4, 5, 6), memoized per config. Phrases are compared against both text forms. phraseForms returns [plain, alternate]: the alternate phrase form is the plain one run through STEP 10, and each phrase form is compared with the text form of the same index, so a fold applies to text and phrase alike and never costs a match the plain phrase had (a phrase holds no emoji or leetspeak, so STEP 3 changes nothing in it). phraseForm stays the plain form. (Changed 2026-12-10, AUDIT Gate 4 C7) The alternate phrase form runs STEP 11 after STEP 10, as the alternate text form does, so a typo and its key word read alike on both sides. (Changed 2026-12-11, AUDIT Gate 4 C8)

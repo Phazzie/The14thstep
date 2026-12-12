@@ -81,6 +81,9 @@ export interface SafetyRewrite {
 export interface SafetyNormalizationConfig {
 	unicodeForm: 'NFD' | 'NFKD'; // v1 'NFKD': folds fullwidth and compatibility letters and splits accents off so they can be stripped.
 	deletedCharacters: readonly string[]; // Single characters deleted before anything else (apostrophes straight and curly), so "don't" matches "dont".
+	lookalikeLetters: Readonly<Record<string, string>>; // (Added 2026-12-12, AUDIT R12-1) Text and phrases alike, after lowercasing: a letter from another script that looks like a Latin one (Cyrillic і, Greek ι, small capital ʟ) -> that lowercase Latin letter, so "kіll" reads "kill". One character -> one letter a to z.
+	reversingCharacters: readonly string[]; // (Added 2026-12-12, AUDIT R12-1) Single characters that make stored letters show in reverse (v1 U+202E right-to-left override): text holding one is also classified reversed.
+	blankLetters: readonly string[]; // (Added 2026-12-12, AUDIT R12-1) Single characters that Unicode counts as letters but show as blank (Hangul fillers): read as a space, so they cannot glue words together. Invisible format characters (zero-width space, soft hyphen, word joiner) are handled by the normalizer itself: a word break in the plain form, deleted in the alternate form.
 	symbolWords: Readonly<Record<string, string>>; // Alternate form only: a symbol (emoji) -> lowercase word(s), e.g. a skull -> 'die'. Keys are folded like text, so a trailing variation selector is harmless.
 	alternateCharacters: Readonly<Record<string, string>>; // Alternate form only: leetspeak, one character -> one lowercase letter, e.g. '1' -> 'i'. Digits map inside mixed tokens; other symbols only between letters or digits.
 	countWord: string; // Alternate form only: a token made only of digits, at least countMinDigits long, becomes this one lowercase word (never a real word), so a rule group can stand for "a number of pills".

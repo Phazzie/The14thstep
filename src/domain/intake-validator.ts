@@ -55,7 +55,8 @@ export function validateIntake(
 function readDisplayName(raw: unknown, limits: LimitsConfig, roomCopy: RoomCopyConfig, issues: IntakeIssue[]): string | null {
 	if (typeof raw !== 'string') return addIssue(issues, 'displayName', 'REQUIRED');
 	const name = collapseName(raw);
-	if (name.length === 0) return addIssue(issues, 'displayName', 'REQUIRED');
+	// (Changed 2026-12-12, AUDIT R12-5) A name made only of characters that show nothing (zero-width, fillers, lone marks) is missing too.
+	if (name.length === 0 || !VISIBLE.test(name)) return addIssue(issues, 'displayName', 'REQUIRED');
 	if (name.length > limits.maxNameChars) return addIssue(issues, 'displayName', 'TOO_LONG');
 	if (hasTokenDelimiter(name, roomCopy) || UNSTORABLE.test(name)) return addIssue(issues, 'displayName', 'INVALID_CHARACTERS');
 	return name;
@@ -63,6 +64,9 @@ function readDisplayName(raw: unknown, limits: LimitsConfig, roomCopy: RoomCopyC
 
 /** (Added 2026-12-12, AUDIT R11-1) The name as it is measured and stored: trimmed, every whitespace run one space. start-meeting
  *  classifies this same form, so padding can never push crisis words past the scanned window. */
+/** At least one character that shows: not whitespace, a format character, a combining mark, a Hangul filler or the blank braille cell. */
+const VISIBLE = /[^\s\p{Cf}\p{M}\p{Z}\u115F\u1160\u3164\uFFA0\u2800]/u;
+
 export function collapseName(raw: string): string {
 	return raw.trim().replace(/\s+/gu, ' ');
 }

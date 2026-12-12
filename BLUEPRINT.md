@@ -643,3 +643,8 @@ Contracts change only through a note here and the owner's go; all five agents re
 - 2026-12-12 (AUDIT R11-1, R11-2): intake-validator exports `collapseName(raw)`; start-meeting classifies the collapsed name.
   submit-user-share's settleLostShare takes the share's trimmed text and replays only when the stored crisis answer holds the same words.
   Deploy note (AUDIT R11-3): rows with mood prefer_not_to_say cannot be read by builds before bfad34b, so this release is roll-forward only.
+- 2026-12-12 (AUDIT R12-1, R12-2, R12-3, R12-5): `SafetyNormalizationConfig` gains `lookalikeLetters` (one character -> one Latin letter),
+  `blankLetters` (read as a space) and `reversingCharacters` (text holding one is also classified reversed); the modifier apostrophe joins
+  `deletedCharacters`. safety-normalizer reads invisible format characters (\p{Cf}) as a word break in the plain form and deletes them in
+  the alternate form. start-meeting classifies the name alone, inside the composed introduction line, and beside the mind text (the last
+  only when it is louder than the mind text alone). intake-validator refuses a name with no visible character as REQUIRED.

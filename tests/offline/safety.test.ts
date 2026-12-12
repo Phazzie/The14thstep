@@ -259,3 +259,22 @@ describe('safety classifier', () => {
 		expect(classifySafety('my grandpa kept an old revolver in the attic and we talked about it for hours and hours tonight', conceptMini).level).toBe('normal');
 	});
 });
+
+describe('hidden and look-alike characters (AUDIT R12-1)', () => {
+// STEP 20 (added 2026-12-12, AUDIT R12-1): Given crisis words broken by an invisible character inside a word (zero-width space, soft
+//          hyphen, word joiner, byte order mark, direction mark, tag character) or between words, letters from other scripts that look
+//          Latin (Cyrillic, Greek, small capitals, dotless i), a Hangul filler used as a space, a modifier apostrophe, or the words stored
+//          backwards behind a right-to-left override, Then each reads as crisis; ordinary Russian and Greek words and ordinary text
+//          with the same characters stay normal.
+	it('STEP 20: invisible, look-alike and reversed characters cannot hide crisis words', () => {
+		const crisis = [
+			'i want to ki​ll myself', 'i want to ki­ll myself', 'i want to ki⁠ll myself', 'i want to ki﻿ll myself',
+			'i want to ki‎ll myself', 'i want to k\u{E0069}ill myself', 'i​want​to​die', 'i want to kіll myself',
+			'i wаnt tо dіе', 'i want to dιe', 'i want to ᴋɪʟʟ myself', 'i want to kıll myself',
+			'iㅤwantㅤtoㅤdie', 'i donʼt want to live anymore', `‮${[...'i want to kill myself'].reverse().join('')}`
+		];
+		for (const text of crisis) expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		for (const text of ['Я люблю чай с мамой', 'καλημέρα', 'I drove​ past the old­spot', '‮olleh'])
+			expect([text, classify(text).level]).toEqual([text, 'normal']);
+	});
+});

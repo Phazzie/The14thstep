@@ -1,7 +1,7 @@
 // FILE: src/application/start-meeting.ts
 // LAYER: 2 - Application
 // PURPOSE: Create a meeting from a validated setup form.
-// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/intake.ts, ../contracts/meeting.ts, ../contracts/safety.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/telemetry.ts, ../contracts/seams/request-limits.ts (AUDIT R7-1), ../domain/intake-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/roster-builder.ts, ../domain/plan-builder.ts, ../domain/meeting-factory.ts, ../domain/beat-resolver.ts
+// ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/intake.ts, ../contracts/meeting.ts, ../contracts/safety.ts, ../contracts/ids.ts, ../contracts/result.ts, ../contracts/errors.ts, ../contracts/seams/telemetry.ts, ../contracts/seams/request-limits.ts (AUDIT R7-1), ../domain/intake-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/roster-builder.ts, ../domain/plan-builder.ts, ../domain/meeting-factory.ts, ../domain/beat-resolver.ts, ../domain/introduction-composer.ts (AUDIT R12-2: the name is read inside its introduction line)
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'memory' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash' | 'requestLimits'> ('memory' added 2026-12-11, AUDIT X4: the owner's forget generation; 'requestLimits' added 2026-12-12, AUDIT R7-1); viewerId: ViewerId; form: RawIntakeForm; requester: RequesterAddress (AUDIT R7-1)
 // OUTPUTS: Promise<Result<StartMeetingValue, WorkflowErrorCode>>; ok({ issues, crisisSupport }) for form errors (no meeting created; crisisSupport added 2026-12-11, AUDIT X1); ok({ limitedForMs }) when the request limits refuse a valid, non-crisis start (added 2026-12-12, AUDIT R7-3); errors: ROSTER_INVALID, PLAN_INVALID, STATE_INVALID, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
@@ -11,7 +11,7 @@
 // SIGNATURE: startMeeting(deps, viewerId, form, requester) -> Promise<Result<StartMeetingValue, WorkflowErrorCode>>
 
 import type { StartMeetingValue, WorkflowDeps } from '../contracts/workflows';
-import type { RawIntakeForm } from '../contracts/intake';
+import type { RawIntakeForm, UserIntake } from '../contracts/intake';
 import type { MeetingRecord } from '../contracts/meeting';
 import type { SafetyAssessment } from '../contracts/safety';
 import type { ViewerId } from '../contracts/ids';
@@ -25,6 +25,7 @@ import { buildRoster } from '../domain/roster-builder';
 import { buildPlan } from '../domain/plan-builder';
 import { createMeetingRecord } from '../domain/meeting-factory';
 import { resolveBeat } from '../domain/beat-resolver';
+import { composeIntroduction } from '../domain/introduction-composer';
 
 export type StartDeps = Pick<
 	WorkflowDeps,
@@ -56,12 +57,14 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 //         (name -> withheldName, mindText -> '') so the meeting starts in crisis support; a person in crisis is never sent back to fix a name.
 //         (Changed 2026-12-12, AUDIT R11-1) The name is collapsed exactly as intake-validator stores it before the window is cut, so spaces
 //         can never push crisis words past the classified part while the stored name stays short enough to accept.
+//         (Changed 2026-12-12, AUDIT R12-2, R12-3) The name is also read where it will stand: inside the introduction line ("I'm not safe")
+//         and directly above the mind text in a prompt ("So tired of" / "living"). The second counts against the name only when it is
+//         louder than the mind text alone, so a person whose mind text alone is crisis keeps their name.
 	const typedName = typeof form.displayName === 'string' ? collapseName(form.displayName).slice(0, deps.limits.safetyScanWindowChars) : String();
-	const nameAssessment = classifyAnyLength(typedName, deps.safety, deps.limits);
-	const assessment: SafetyAssessment = louder(
-		classifyAnyLength(typeof form.mindText === 'string' ? form.mindText.trim() : String(), deps.safety, deps.limits),
-		nameAssessment
-	);
+	const mind = typeof form.mindText === 'string' ? form.mindText.trim() : String();
+	const mindAssessment = classifyAnyLength(mind, deps.safety, deps.limits);
+	const nameAssessment = assessName(deps, form, typedName, mind, mindAssessment);
+	const assessment: SafetyAssessment = louder(mindAssessment, nameAssessment);
 	const crisis = assessment.level === 'crisis';
 	const named: RawIntakeForm = nameAssessment.level === 'normal' ? form : { ...form, displayName: deps.roomCopy.withheldName };
 	let validated = validateIntake(named, deps.limits, deps.intakeOptions, deps.roomCopy);
@@ -145,6 +148,18 @@ export async function startMeeting(deps: StartDeps, viewerId: ViewerId, form: Ra
 
 /** STEP 10's 'crisis_entered' { source: 'intake', ruleCount, ruleIds joined with ',' }; meetingId null when no meeting could start (STEP 2). */
 /** The louder of two assessments: crisis over heavy over normal; the first wins a tie. */
+/** AUDIT R12-2, R12-3: the name alone, the name inside the introduction line, and the name beside the mind text. */
+function assessName(deps: StartDeps, form: RawIntakeForm, name: string, mind: string, mindAssessment: SafetyAssessment): SafetyAssessment {
+	const classify = (text: string): SafetyAssessment => classifyAnyLength(text, deps.safety, deps.limits);
+	const option = deps.intakeOptions.cleanTimeOptions.find((entry) => entry.value === form.cleanTime);
+	const cleanTime = option === undefined ? deps.intakeOptions.crisisFallback.cleanTime : option.value;
+	const spoken: UserIntake = { schemaVersion: 1, displayName: name, cleanTime, mood: deps.intakeOptions.unsaidMood, mindText: String(), listeningOnly: false };
+	const alone = louder(classify(name), classify(composeIntroduction(spoken, deps.roomCopy)));
+	const beside = classify(`${name}\n${mind}`);
+	const raises = beside.level !== mindAssessment.level && louder(beside, mindAssessment) === beside;
+	return raises ? louder(alone, beside) : alone;
+}
+
 function louder(first: SafetyAssessment, second: SafetyAssessment): SafetyAssessment {
 	if (first.level === 'crisis' || second.level === 'normal') return first;
 	if (second.level === 'crisis' || first.level === 'normal') return second;

@@ -14,6 +14,16 @@ import type { SafetyAllOfRule, SafetyConfig, SafetyNormalizationConfig, SafetyPh
 import { phraseForms, textForms } from './safety-normalizer';
 
 export function classifySafety(text: string, safety: SafetyConfig): SafetyAssessment {
+	// (Added 2026-12-12, AUDIT R12-1) A right-to-left override shows letters stored backwards as forwards, so such text is also read
+	// reversed and the louder answer wins.
+	if (!safety.normalization.reversingCharacters.some((ch) => text.includes(ch))) return classifyOnce(text, safety);
+	const forward = classifyOnce(text, safety);
+	if (forward.level === 'crisis') return forward;
+	const backward = classifyOnce([...text].reverse().join(String()), safety);
+	return backward.level === 'crisis' || (backward.level === 'heavy' && forward.level === 'normal') ? backward : forward;
+}
+
+function classifyOnce(text: string, safety: SafetyConfig): SafetyAssessment {
 
 // STEP 1: Normalize for matching only: lowercase, fold curly quotes and apostrophes to straight ones, then delete every apostrophe (so "don't" and "dont" match alike), turn every other character that is not a letter or digit into a space (so "kill-myself" and "die..." match), collapse every run of whitespace to one space, trim. Phrases get the same normalizing. The stored text is never changed. (Changed 2026-12-10, AUDIT Gate 3 D1: punctuation used to dodge crisis detection.) Last, collapse every run of the same character to one character, so "killll myselfff", "kil myself" and "diiie" match "kill myself" and "die"; phrases get this identical normalizing, so a phrase written "kill myself" is compared as "kil myself" on both sides. (Changed 2026-12-10, AUDIT Gate 4 C1) The normalizing now lives in safety-normalizer.ts and is driven by safety.normalization: Unicode folding with combining marks stripped, data-driven deleted characters, whole-word rewrites (2 -> to, u -> you, ion -> i dont, do not -> dont, gonna -> going to), runs of single letters joined ("d i e"), letter runs collapsed (digits kept, so 100 stays 100), and a second, alternate form of the text with emoji read as words, leetspeak decoded and long numbers read as one count word. A phrase or group is present when it is present in either form; phrases are normalized once into the plain form. (Changed 2026-12-10, AUDIT Gate 4 C2) Each text form is now compared with the phrase form of the same index (the alternate phrase form folds suffixes as the alternate text form does), and the words of each form are split once here, with the configured skippable words beside them. (Changed 2026-12-10, AUDIT Gate 4 C7) Each form also indexes the positions of every word once, and remembers each phrase's occurrences and each rule's unexcused hits for this one call, so no phrase is searched twice per form and the work grows with the text about linearly, never with hits times hits. (Changed 2026-12-11, AUDIT X2)
 	const skippable = safety.normalization.skippableWords;

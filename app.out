@@ -1,0 +1,12 @@
+boot failed: ENV_MISSING: environment rejected: DATABASE_URL ENV_MISSING, XAI_API_KEY ENV_MISSING, XAI_BASE_URL ENV_MISSING, XAI_MODEL ENV_MISSING, IDENTITY_SIGNING_SECRET ENV_MISSING
+file:///home/user/work/build/server/chunks/entries/hooks.server.js-D0FFitCe.js:10671
+    throw new Error(`boot failed: ${booted.error.code}`);
+          ^
+
+Error: boot failed: ENV_MISSING
+    at Object.init (file:///home/user/work/build/server/chunks/entries/hooks.server.js-D0FFitCe.js:10671:11)
+    at async file:///home/user/work/build/server/chunks/index.js-DNU4EAQu.js:4220:11
+    at async Server.init (file:///home/user/work/build/server/chunks/index.js-DNU4EAQu.js:4194:5)
+    at async file:///home/user/work/build/server/chunks/handler-DReb41rt.js:1263:1
+
+Node.js v22.23.5

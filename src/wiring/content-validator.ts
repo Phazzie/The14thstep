@@ -305,6 +305,9 @@ function checkSafetyAndStyle(core: Core, need: Need): void {
 function checkNormalization(norm: SafetyNormalizationConfig, need: Need): void {
 	const oneChar = (text: string): boolean => [...text].length === 1;
 	need(norm.deletedCharacters.every(oneChar), 'safety.normalization.deleted_characters');
+//         (Added 2026-12-12, AUDIT R12-1) lookalikeLetters map one character to one lowercase letter; blankLetters are single characters.
+	need(Object.entries(norm.lookalikeLetters).every(([from, to]) => oneChar(from) && LOWER_LETTER.test(to)), 'safety.normalization.lookalike_letters');
+	need(norm.blankLetters.every(oneChar) && norm.reversingCharacters.every(oneChar), 'safety.normalization.blank_letters');
 	need(Object.entries(norm.alternateCharacters).every(([from, to]) => oneChar(from) && LOWER_LETTER.test(to)), 'safety.normalization.alternate_characters');
 	need(Object.entries(norm.symbolWords).every(([symbol, word]) => filled(symbol) && LOWER_WORDS.test(word)), 'safety.normalization.symbol_words');
 	need(LOWER_LETTERS.test(norm.countWord), 'safety.normalization.count_word');

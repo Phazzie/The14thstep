@@ -187,6 +187,14 @@ describe('stale work after crisis (AUDIT X3) and forget generations (AUDIT X4)',
 		// (Added 2026-12-12, AUDIT R11-1) Spaces that collapse away can never push the words past the classified window.
 		const padded = storedDeps(deps, await startDeps(deps, { displayName: `I${' '.repeat(limits.safetyScanWindowChars + 100)}${PHRASE}` }));
 		expect([padded.state.status, padded.intake.displayName]).toEqual(['in_crisis', config.core.roomCopy.withheldName]);
+		// (Added 2026-12-12, AUDIT R12-1, R12-2, R12-3) A name with a hidden or look-alike character, a name that is crisis only inside
+		// "I'm ...", and a name that is crisis only above the mind text are all heard and withheld; a crisis mind text keeps a plain name.
+		for (const form of [{ displayName: 'ki\u200Bll myself' }, { displayName: 'k\u0456ll myself' }, { displayName: 'not safe' }, { displayName: 'So tired of', mindText: 'living' }]) {
+			const heard = storedDeps(deps, await startDeps(deps, form));
+			expect([form.displayName, heard.state.status, heard.intake.displayName]).toEqual([form.displayName, 'in_crisis', config.core.roomCopy.withheldName]);
+		}
+		const kept = storedDeps(deps, await startDeps(deps, { displayName: 'Sam', mindText: CRISIS_LINE }));
+		expect([kept.state.status, kept.intake.displayName]).toEqual(['in_crisis', 'Sam']);
 	});
 // STEP 11 (V1): Given crisis words in mindText and a name the room refuses (blank, the likeliest case), Then the meeting starts in crisis
 //          support under roomCopy.withheldName; nobody in crisis is sent back to fix a name.
