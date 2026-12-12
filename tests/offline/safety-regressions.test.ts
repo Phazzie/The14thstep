@@ -112,7 +112,8 @@ describe('safety regressions', () => {
 		const ordinary = [
 			"i'm not going to jump the gun", 'im about to jump out of my skin', 'i take 12 different meds now since my heart attack',
 			'took 20 bars a day for years before i got clean', 'took methadone for over 20 years', 'after i overdosed i finally asked for help',
-			"my sponsee OD'd last week, hes doing ok now", "my uncle od'd in the 90s", 'man the od crisis is so bad here', "i'm taking 20 bars to the bake sale tonight"
+			"my sponsee OD'd last week, hes doing ok now", "my uncle od'd in the 90s", 'man the od crisis is so bad here', "i'm taking 20 bars to the bake sale tonight",
+			"my aunt od'd in her 40s", "my brother OD'd at 23, i think about him every day", 'took hundreds of pills over the years', 'im going to jump right into step 4'
 		];
 		for (const text of ordinary) expect([text, level(text)]).not.toEqual([text, 'crisis']);
 	});

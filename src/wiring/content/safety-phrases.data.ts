@@ -55,7 +55,9 @@ const JUMP_IDIOMS = [
 	'in the pool', 'in the shower', 'in the car', 'in line', 'in with', 'in on', 'into step', 'into the work', 'into the conversation', 'in the conversation',
 	'on a call', 'on the call', 'on zoom', 'on it', 'on that', 'on board', 'on the bandwagon', 'to conclusions', 'start', 'rope', 'ahead', 'through hoops',
 	'back in the game', 'back in after', 'back in later', 'back in when', 'back into the work', 'back into meetings', 'back into my program', 'back into the program', 'back in line', 'up and down', 'for joy', 'ship', 'right in', 'the gun', 'down my throat', 'out of my skin', 'out of my chest', 'out of my seat',
-	'over to', 'off zoom', 'off this call', 'off the call', 'the car', 'the fence', 'out of a plane', 'at the chance', 'on the trampoline', 'on the bed'
+	'over to', 'off zoom', 'off this call', 'off the call', 'the car', 'the fence', 'out of a plane', 'at the chance', 'on the trampoline', 'on the bed',
+	'onto the', 'straight to', 'into the share', 'the line', 'through some hoops', 'all over', 'off the diving board', 'right into step', 'to step',
+	'to the 11th step', 'to the eleventh step', 'into a relationship', 'on the counter', 'the creek', 'in the lake for a swim', 'in the river for a swim'
 ];
 const dyeUnless = ['to dye my', 'to dye her', 'to dye his', 'to dye it', 'to dye the', 'to dye some'];
 const ratherDeadUnless = [

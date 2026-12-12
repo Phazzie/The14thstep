@@ -72,7 +72,7 @@ const allAtOnceUnless = [
 const medsRules: readonly SafetyAllOfRule[] = [
 	allOfRule('concept_meds_prepared_now', [MEDS, PREPARED, [...NOW_TIME, ...INTENT, 'take them', 'take it', 'gonna take', 'going to take']], medsUnless, 20),
 	allOfRule('concept_all_at_once', [ALL_AT_ONCE, [...MEDS, 'stuff', 'the bag', 'dealer', 'everything'], [...NOW_TIME, ...INTENT, 'tonight']], [...medsUnless, ...allAtOnceUnless], 25),
-	allOfRule('concept_took_count', [['took', 'take', 'swallowed', 'popped', 'downed', 'ate', 'snorted', 'drank'], COUNTS, MEDS], [...medsUnless, ...EVERYDAY_COUNT_UNLESS, ...everydayFor(MEDS), 'different meds', 'different pills', 'different medications'], 8), // (AUDIT R19-2, R21-8, R21-9)
+	allOfRule('concept_took_count', [['took', 'take', 'swallowed', 'popped', 'downed', 'ate', 'snorted', 'drank'], COUNTS, MEDS], [...medsUnless, ...EVERYDAY_COUNT_UNLESS, ...everydayFor(MEDS), 'different meds', 'different pills', 'different medications', 'over the years'], 8), // (AUDIT R19-2, R21-8, R21-9)
 	allOfRule('concept_not_an_accident', [['took', 'swallowed', 'drank', 'did', 'cut', 'overdosed', 'od'], ['not an accident', 'wasnt an accident', 'not by accident', 'on purpose'],
 		[...MEDS, ...COUNTS, 'myself', 'deep']], [], 12),
 	allOfRule('concept_downers_mixed_now', [OPIOIDS, ['plus', 'mixed', 'mixing', 'mixed with', 'on top of', 'with', 'and', 'together'], SEDATIVES, [

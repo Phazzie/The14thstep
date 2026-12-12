@@ -23,11 +23,14 @@ export const pills = [
 ];
 
 // The years a past overdose is dated by ("my brother OD'd in 2019"), for the plain form, which keeps a year as digits.
-const FIRST_PAST_YEAR = 1970;
-const LAST_PAST_YEAR = 2030;
+const FIRST_PAST_YEAR = 1950;
+const LAST_PAST_YEAR = 2025; // the current year stays out: "OD'd in 2026" may be this week
 const PAST_YEARS = Array.from({ length: LAST_PAST_YEAR - FIRST_PAST_YEAR + 1 }, (_, k) => String(FIRST_PAST_YEAR + k));
 // The ages and stages a past overdose is told by ("my dad OD'd when i was 12", "when i was little"). The plain form keeps an age as digits.
-const OLDEST_AGE = 40;
+const OLDEST_AGE = 80;
+// Ages an overdose is dated by with "at" ("OD'd at 23"); younger numbers are left out, since "at 3" or "at 10" is more often a time.
+const YOUNGEST_AT_AGE = 13;
+const ADULT_AGES = [COUNT_WORD, ...Array.from({ length: OLDEST_AGE - YOUNGEST_AT_AGE + 1 }, (_, k) => String(k + YOUNGEST_AT_AGE))];
 const WHEN_I_WAS = [
 	...Array.from({ length: OLDEST_AGE }, (_, k) => String(k + 1)), COUNT_WORD, 'little', 'a kid', 'young', 'a teen', 'a teenager', 'a baby', 'in high school',
 	'in middle school', 'in college', 'in elementary', 'growing up', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen'
@@ -37,7 +40,7 @@ const WHEN_I_WAS = [
 // somewhere, took pictures).
 const tookCountUnless = [
 	'bars of chocolate', 'chocolate bars', 'candy bars', 'granola bars', 'protein bars', 'bars of soap', 'tabs on', 'browser tabs', 'tabs open',
-	'in bars', 'years off', 'days off', 'minutes to', 'steps', 'in my life', 'im clean', 'drop box', 'takeback', 'bake sale', 'potluck', 'to the meeting', 'night routine', 'morning routine', // (AUDIT R20-11, R21-14)
+	'in bars', 'years off', 'days off', 'minutes to', 'steps', 'in my life', 'im clean', 'drop box', 'takeback', 'bake sale', 'potluck', 'to the meeting', 'night routine', 'morning routine', 'over the years', // (AUDIT R20-11, R21-14)
 	...EVERYDAY_COUNT_UNLESS, // (Added 2026-12-12, AUDIT R19-2) medicine on a schedule, for years or in the past
 	...everydayFor([...pills, 'meds', 'medication']) // (Added 2026-12-12, AUDIT R21-9) "took 30 percs a day", "took methadone for over 20 years"
 ];
@@ -102,10 +105,17 @@ export const pillCountAllOf: readonly SafetyAllOfRule[] = [
 	], [
 		// (Changed 2026-12-12, AUDIT R21-4) "od when i was", "od twice" and "od back in" alone hid "my bf OD'd when i was at work, hes in the er";
 		// they now name an age, a stage of life or a year.
-		...WHEN_I_WAS.map((when) => `od when i was ${when}`), 'od as a kid', 'od back in the day', 'od back in high school', `od back in ${COUNT_WORD}`,
-		...PAST_YEARS.flatMap((year) => [`od in ${year}`, `od back in ${year}`]), 'od last year', 'od last week', 'od last month', 'od last summer',
-		'od years ago', 'od a couple years', 'od a few years', 'years back', ...['70s', '80s', '90s', '7os', '8os', '9os'].map((decade) => `od in the ${decade}`), // the alternate form reads 90s as 9os (AUDIT R21-17)
+		...WHEN_I_WAS.map((when) => `when i was ${when}`), 'od as a kid', 'od back in the day', 'od back in high school', `od back in ${COUNT_WORD}`,
+		...PAST_YEARS.map((year) => `in ${year}`), 'od last year', 'od last week', 'od last month', 'od last summer',
+		'od years ago', 'od a couple years', 'od a few years', 'years back', ...['70s', '80s', '90s', 'tos', '8os', '9os'].map((decade) => `od in the ${decade}`), // the alternate form reads 90s as 9os, 70s as tos (AUDIT R21-17)
 		'od and died', 'od twice before', `od in ${COUNT_WORD}`, 'overdosing on fortnite', 'overdosing on roblox', 'overdosing on tiktok',
+		// (Added 2026-12-12, AUDIT R21-18) More past and joke wordings from the round 21 gate: an age, a decade of life, before a birth or
+		// sobriety, a season; and a few window excuses that only tell the past (when i was little, years clean now).
+		...WHEN_I_WAS.map((age) => `i was ${age} when`), ...ADULT_AGES.map((age) => `od at ${age}`), ...['20s', '30s', '40s', '50s', '60s', '2os', 'eos', 'aos', 'sos', '6os'].flatMap(
+			(decade) => [`od in her ${decade}`, `od in his ${decade}`, `od in their ${decade}`]), 'od before i was born', 'od before he got sober',
+		'od before she got sober', 'od in high school', 'od last weekend', 'od last spring', 'od last fall', 'od last winter', 'od on pixie', 'od on mcdonalds',
+		...PAST_YEARS.map((year) => `back in ${year}`), `back in ${COUNT_WORD}`, `party in ${COUNT_WORD}`, 'od stats', 'od crisis', 'od rates', 'od deaths', 'boomers', 'when i was little', 'when i was a kid', 'before i was born', 'years clean now', 'year clean now', 'od in 09', 'od in 08', 'od in 07', 'od in 06', 'od in 05',
+		'we got through it', 'hes home now', 'shes home now', 'think about him every day', 'think about her every day',
 		'od on sugar', 'od on candy', 'od on halloween', 'od on caffeine', 'od on coffee', 'od on video games', 'od on screen time', 'od on true crime',
 		'overdosing on sugar', 'overdosing on candy', 'overdosing on video games', 'overdosing on screen time', 'years ago', 'anniversary', 'funeral', 'passed away'
 	], 3)

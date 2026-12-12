@@ -683,6 +683,6 @@ Contracts change only through a note here and the owner's go; all five agents re
   pills_taking_them_all; safety-normalizer STEP 6b i splits a unit only from a number with no letter before it.
 - 2026-12-12 (AUDIT R20-1 to R20-12): EVERYDAY_COUNT_UNLESS narrowed to prescribed-dose words; new rule taking_count_now; family_od_now
   excuses only phrases built around the overdose; the OD optometrist rewrite needs a determiner before it; more skippable spellings.
-- 2026-12-12 (AUDIT R21-1 to R21-17): unless phrases are built around the word they excuse (everydayFor for medicine schedules, JUMP_IDIOMS
+- 2026-12-12 (AUDIT R21-1 to R21-18): unless phrases are built around the word they excuse (everydayFor for medicine schedules, JUMP_IDIOMS
   for jumps, ages and years for a past family overdose); in an all-of rule an unless phrase built around another group's phrase excuses
   nothing by window (safety-classifier STEP 6).
