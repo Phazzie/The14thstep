@@ -42,8 +42,17 @@ const lookalikeLetters: SafetyNormalizationConfig['lookalikeLetters'] = {
 	'ᶅ': 'l', 'ᶆ': 'm', 'ᶇ': 'n', 'ᶈ': 'p', 'ᶉ': 'r', 'ᶊ': 's', 'ᶌ': 'v', 'ᶍ': 'x', 'ᶎ': 'z',
 	'Ł': 'l', 'Đ': 'd', 'Ø': 'o', 'Ħ': 'h', 'Ŧ': 't', 'Ƀ': 'b', 'Ɨ': 'i', 'Ƙ': 'k', 'Ꝁ': 'k', 'Ɇ': 'e', 'Ɉ': 'j', 'Ɍ': 'r', 'Ɏ': 'y',
 	'Ƶ': 'z', 'Ȥ': 'z', 'Ɗ': 'd', 'Ɖ': 'd', 'Ɓ': 'b', 'Ƈ': 'c', 'Ȼ': 'c', 'Ƥ': 'p', 'Ƭ': 't', 'Ʈ': 't', 'Ɠ': 'g', 'Ǥ': 'g', 'Ɱ': 'm',
-	'Ɲ': 'n', 'Ȿ': 's', 'Ƒ': 'f', 'Ʋ': 'v', 'Ɫ': 'l', 'Ɵ': 'o'
+	'Ɲ': 'n', 'Ȿ': 's', 'Ƒ': 'f', 'Ʋ': 'v', 'Ɫ': 'l', 'Ɵ': 'o', 'ⱡ': 'l', 'Ⱡ': 'l', 'ᴌ': 'l',
+	// (Added 2026-12-12, AUDIT R17-2) Letters drawn as symbols, which Unicode never folds: negative circled (U+1F150-1F169), negative
+	// squared (U+1F170-1F189) and regional indicator letters (U+1F1E6-1F1FF), each A to Z in order. Two regional indicators side by side
+	// also draw a flag; a flag read as two letters ("us") matches no phrase.
+	...lettersFrom(0x1f150), ...lettersFrom(0x1f170), ...lettersFrom(0x1f1e6)
 };
+
+/** The 26 code points from start, read as a to z. */
+function lettersFrom(start: number): Record<string, string> {
+	return Object.fromEntries([...'abcdefghijklmnopqrstuvwxyz'].map((letter, k) => [String.fromCodePoint(start + k), letter]));
+}
 const blankLetters = ['\u115F', '\u1160', '\u3164', '\uFFA0'];
 // reversingCharacters: the right-to-left override shows letters stored backwards as forwards, so text holding it is also read reversed.
 const reversingCharacters = ['\u202E'];
@@ -68,14 +77,16 @@ const isolateCloseCharacters = ['\u2069'];
 const collapseKeepWords = ['noose', 'shoot', 'been', 'need', 'good', 'latte', 'meet', 'off', 'soon', 'weed', 'speed', 'bleed', 'cutter', 'hoops', 'all', 'feed', 'dinner', 'odd'];
 // (Added 2026-12-12, AUDIT R15-4, R15-5) caseSensitiveRewrites, read before lowercasing: OD with apostrophes and "d" or "ed" ("OD'd",
 // "od’ed", "OD''d"), O.D. with dots and "d" or "ed" ("O.D.'d", "O.D.d", "o.d.'ed"), capital OD with "d", "ed" or "ED" ("ODd", "ODed",
-// "ODED") and capital "O.D." read "od". The name Oded (capital O, lowercase d) and the word "odd" are left alone. A letter or digit on
+// "ODED"), and "OD's" and "ODs" (added AUDIT R17-5) read "od". Capital "O.D." alone stays two letters, so a person named O.D. is not
+// read as an overdose (changed AUDIT R17-3). The name Oded (capital O, lowercase d) and the word "odd" are left alone. A letter or digit on
 // either side means it is part of a longer word. (Changed AUDIT R16-4, R16-5, R16-6: read after Unicode folding, look-alikes and
 // invisible characters, keeping case; dotted and doubled-apostrophe spellings added; lowercase "oded" dropped as a false alarm.)
 const APOSTROPHES = deletedCharacters.join('');
 const caseSensitiveRewrites: SafetyNormalizationConfig['caseSensitiveRewrites'] = [
 	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])[Oo](?:\\.\\s?[Dd]\\.?|[Dd]\\.)[${APOSTROPHES}]*[eE]?[dD](?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
 	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])[Oo][Dd][${APOSTROPHES}]+[eE]?[dD](?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
-	{ pattern: /(?<![\p{L}\p{N}])(?:OD(?:e?d|ED)|O\.D\.?)(?![\p{L}\p{N}])/gu, to: 'od' }
+	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])(?:[Oo][Dd][${APOSTROPHES}]+s|ODs)(?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
+	{ pattern: /(?<![\p{L}\p{N}])OD(?:e?d|ED)(?![\p{L}\p{N}])/gu, to: 'od' }
 ];
 
 // STEP 2: symbolWords (alternate form only): the emoji people use for a method or for dying, read as the word it stands for, so "i want to 💀 myself" reads "want to die" and "i want to 🔫 myself" reads "to shoot myself". A skull alone ("im dead 💀") matches no rule, since "die" alone is no phrase.

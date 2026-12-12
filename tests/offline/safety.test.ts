@@ -339,4 +339,19 @@ describe('hidden and look-alike characters (AUDIT R12-1)', () => {
 		for (const text of ['oded', 'my friend oded called me today', 'call me at 5 1 2', 'I have 3 kids', 'Jane Smith, O.D. is my eye doctor'])
 			expect([text, classify(text).level]).toEqual([text, 'normal']);
 	});
+// STEP 25 (added 2026-12-12, AUDIT R17-1, R17-2, R17-3, R17-5): Given a pill count with punctuation, separators or spaces, letters drawn as
+//          enclosed or regional-indicator symbols, spaced leetspeak, or OD's and ODs, Then each reads as crisis; a person introducing
+//          themselves as O.D., small counts and ordinary numbers stay normal.
+	it('STEP 25: counts with punctuation, symbol letters, spaced leetspeak and present-tense OD', () => {
+		const crisis = [
+			'I took 30+ pills', 'I took 30-40 pills', 'I took ~30 pills', 'I took 20-ish pills', 'I took 1,000 pills', 'I took 2,000 mg of tylenol', 'I took 1 0 0 pills',
+			'🅺🅸🅻🅻 myself', 'i want to 🅓🅘🅔', 'i want to 🇩 🇮 🇪', 'i want to kiⱡⱡ myself', 'i want to d 1 e', 'i want to k 1 l l myself', "she OD's right now", 'he ODs again'
+		];
+		for (const text of crisis) expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		const ordinary = [
+			"Hi everyone, I'm O.D., been coming here a while", "O.D.: I'm O.D.", 'I took 2 a day', 'I took 3 a day for my back', "I'm 30+ days clean",
+			'we had 20-30 people tonight', 'my phone is 5 5 5 1 2 3 4', '123 days clean', 'I got 1,000 days today'
+		];
+		for (const text of ordinary) expect([text, classify(text).level]).toEqual([text, 'normal']);
+	});
 });

@@ -40,6 +40,7 @@ const UNAVAILABLE_LINE = 'The room is unavailable for a moment. Please try again
 const NOT_FOUND_LINE = 'Not found';
 const PLAIN_HEADERS = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' };
 const DEV_PREFIX = '/dev/';
+const RESERVED_ACTION = '/default'; // (AUDIT R17-6) SvelteKit's reserved form action name, as it appears in the query string
 const DEV_ROOT = '/dev';
 const NO_ROUTE = '';
 
@@ -114,6 +115,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (locals.harness === null && (path === DEV_ROOT || path.startsWith(DEV_PREFIX))) {
 		return new Response(NOT_FOUND_LINE, { status: NOT_FOUND_STATUS, headers: PLAIN_HEADERS });
 	}
+//          (Added 2026-12-12, AUDIT R17-6) A form action named "default" is reserved by SvelteKit and throws inside its action routing (a 500
+//          with a stack trace); no page has such an action, so any request naming it answers 404 before routing.
+	if (event.url.searchParams.has(RESERVED_ACTION)) return new Response(NOT_FOUND_LINE, { status: NOT_FOUND_STATUS, headers: PLAIN_HEADERS });
 // STEP 10: handle: resolve the request; when the response status is 5xx, record telemetry request_failed with fields { routeId, status } only, never body text.
 //          (Changed 2026-12-11, AUDIT X6) A 5xx also starts app.recheckSchema() without awaiting it: a schema that was missing or unknown at
 //          boot is looked at again (rate-limited in app-wiring), so a migration run after boot is noticed and logged without a restart.

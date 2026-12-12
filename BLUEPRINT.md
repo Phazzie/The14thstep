@@ -670,3 +670,7 @@ Contracts change only through a note here and the owner's go; all five agents re
   safety-scan exports `directionReading` (the text as typed, read only when it held direction characters). The normalizer joins runs of
   one-digit words, deletes invisible characters between digits in the plain form, and applies `caseSensitiveRewrites` to a case-kept
   fold; v1 patterns accept dotted and doubled-apostrophe OD spellings and no longer read lowercase "oded".
+- 2026-12-12 (AUDIT R17-1 to R17-7): the alternate form counts numbers touching no letter (separators allowed) and joined single-digit
+  runs as `countWord`, treats only letter-touching digits and a lone digit between one-letter words as leetspeak; `lookalikeLetters`
+  gains enclosed and regional-indicator letters; v1 `caseSensitiveRewrites` add OD's/ODs and drop bare "O.D.". hooks.server answers 404
+  to SvelteKit's reserved form action "default".

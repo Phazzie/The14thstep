@@ -49,12 +49,15 @@ export function classifyAnyLength(text: string, safety: SafetyConfig, limits: Li
  * reversed or reordered spelling is heard too; otherwise this extra reading is normal and costs nothing.
  */
 export function directionReading(typed: unknown, safety: SafetyConfig, limits: LimitsConfig): SafetyAssessment {
+// STEP 5 (added 2026-12-12, AUDIT R16-1, R17-7): directionReading: text that is not a string, or holds no Unicode Bidi_Control character,
+//         reads normal with no work; any other text as typed is classified by classifyAnyLength (whose classifier reads it in display order).
 	if (typeof typed !== 'string' || !/\p{Bidi_Control}/u.test(typed)) return { level: 'normal', matchedRuleIds: [] };
 	return classifyAnyLength(typed, safety, limits);
 }
 
 /** The louder of two assessments (crisis over heavy over normal); the first wins a tie. Shared by start-meeting and submit-user-share. */
 export function louder(first: SafetyAssessment, second: SafetyAssessment): SafetyAssessment {
+// STEP 6 (AUDIT R13-2, R17-7): louder: crisis beats heavy beats normal; on a tie the first assessment is returned unchanged.
 	if (first.level === 'crisis' || second.level === 'normal') return first;
 	if (second.level === 'crisis' || first.level === 'normal') return second;
 	return first;

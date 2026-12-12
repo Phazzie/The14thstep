@@ -95,7 +95,7 @@ function plainTokens(folded: string): string[] {
 	return splitWords(folded.replace(/[^\p{L}\p{N}]+/gu, ' '));
 }
 
-// STEP 3: Alternate form, for text only: replace each norm.symbolWords key with its word(s) between spaces (a skull reads "die"); then, chunk by chunk on whitespace, a chunk made only of digits at least norm.countMinDigits long becomes norm.countWord (a shorter all-digit chunk stays as it is); in any other chunk every digit in norm.alternateCharacters is mapped (leetspeak: "k1ll", "su1cide"), and a non-digit in the map ("!" in "k!ll") is mapped only when a letter or digit stands both before and after it in the chunk, so "help!" is not read as "helpi". Then split into tokens as STEP 2 does.
+// STEP 3: Alternate form, for text only (changed 2026-12-12, AUDIT R17-1, R17-5: see the notes in alternateChunk, mapLoneDigits and countJoined): replace each norm.symbolWords key with its word(s) between spaces (a skull reads "die"); then, chunk by chunk on whitespace, a chunk made only of digits at least norm.countMinDigits long becomes norm.countWord (a shorter all-digit chunk stays as it is); in any other chunk every digit in norm.alternateCharacters is mapped (leetspeak: "k1ll", "su1cide"), and a non-digit in the map ("!" in "k!ll") is mapped only when a letter or digit stands both before and after it in the chunk, so "help!" is not read as "helpi". Then split into tokens as STEP 2 does.
 function alternateTokens(folded: string, norm: SafetyNormalizationConfig, compiled: Compiled): string[] {
 	let withWords = folded;
 	for (const [symbol, word] of compiled.symbols) withWords = withWords.split(symbol).join(' ' + word + ' ');
@@ -105,17 +105,37 @@ function alternateTokens(folded: string, norm: SafetyNormalizationConfig, compil
 
 function alternateChunk(chunk: string, norm: SafetyNormalizationConfig): string {
 	if (/^\p{N}+$/u.test(chunk)) return [...chunk].length >= norm.countMinDigits ? norm.countWord : chunk;
-	const chars = [...chunk];
+	// (Changed 2026-12-12, AUDIT R17-1) A number touching no letter becomes norm.countWord when it has at least norm.countMinDigits digits,
+	// thousands separators allowed ("30+", "~30", "30-40", "1,000"), and a shorter one stays a number; only a digit run touching a letter is
+	// leetspeak ("k1ll", "d13").
+	const counted = chunk.replace(/(?<![\p{L}\p{N}])\p{N}+(?:[.,]\p{N}+)*(?![\p{L}\p{N}])/gu, (run) =>
+		[...run.replace(/[^\p{N}]/gu, String())].length >= norm.countMinDigits ? ' ' + norm.countWord + ' ' : run
+	);
+	const leet = counted.replace(/\p{N}+/gu, (run: string, at: number, whole: string) =>
+		/\p{L}$/u.test(whole.slice(0, at)) || /^\p{L}/u.test(whole.slice(at + run.length)) ? [...run].map((d) => norm.alternateCharacters[d] ?? d).join(String()) : run
+	);
+	const chars = [...leet];
 	const wordChar = (ch: string): boolean => /[\p{L}\p{N}]/u.test(ch);
 	const first = chars.findIndex(wordChar);
 	const last = chars.length - 1 - [...chars].reverse().findIndex(wordChar);
 	return chars
 		.map((ch, i) => {
 			const mapped = norm.alternateCharacters[ch];
-			if (mapped === undefined) return ch;
-			return /\p{N}/u.test(ch) || (first >= 0 && i > first && i < last) ? mapped : ch;
+			if (mapped === undefined || /\p{N}/u.test(ch)) return ch;
+			return first >= 0 && i > first && i < last ? mapped : ch;
 		})
 		.join(String());
+}
+
+/** (Added 2026-12-12, AUDIT R17-5) Alternate form only: a one-digit word between two one-letter words is leetspeak ("d 1 e", "k 1 l l"). */
+function mapLoneDigits(tokens: readonly string[], norm: SafetyNormalizationConfig): string[] {
+	const single = (token: string | undefined): boolean => token !== undefined && /^\p{L}$/u.test(token);
+	return tokens.map((token, k) => (/^\p{N}$/u.test(token) && single(tokens[k - 1]) && single(tokens[k + 1]) ? (norm.alternateCharacters[token] ?? token) : token));
+}
+
+/** (Added 2026-12-12, AUDIT R17-1) Alternate form only, after STEP 4: a joined number ("1 0 0" -> "100") long enough is norm.countWord. */
+function countJoined(tokens: readonly string[], norm: SafetyNormalizationConfig): string[] {
+	return tokens.map((token) => (/^\p{N}+$/u.test(token) && [...token].length >= norm.countMinDigits ? norm.countWord : token));
 }
 
 // STEP 4: Join every run of at least norm.letterRunJoinMin one-letter tokens into one word ("d i e" -> "die", "k m s" and "k.m.s" -> "kms", "s u i c i d e" -> "suicide"). A digit token breaks a run. (Changed 2026-12-12, AUDIT R16-3) A run of one-digit tokens joins the same way.
@@ -242,7 +262,8 @@ export function textForms(text: string, norm: SafetyNormalizationConfig): readon
 	// (Changed 2026-12-12, AUDIT R16-3) Between two digits the plain form deletes it too, so "9\u200B11" reads "911" as it shows.
 	const folded = baseFold(rewrite(kept), norm).replace(INVISIBLE_IN_NUMBER, String());
 	const visible = baseFold(rewrite(kept.replace(INVISIBLE, String())), norm);
-	return [finish(plainTokens(folded)).join(' '), fixTypos(foldSuffixes(finish(alternateTokens(visible, norm, compiled)), compiled), compiled).join(' ')];
+	const alternate = applyRewrites(collapseLetters(countJoined(joinLetterRuns(mapLoneDigits(alternateTokens(visible, norm, compiled), norm), norm), norm), compiled.collapseKeep), compiled);
+	return [finish(plainTokens(folded)).join(' '), fixTypos(foldSuffixes(alternate, compiled), compiled).join(' ')];
 }
 
 // STEP 9: phraseForm returns a phrase's plain form (STEPs 1, 2, 4, 5, 6), memoized per config. Phrases are compared against both text forms. phraseForms returns [plain, alternate]: the alternate phrase form is the plain one run through STEP 10, and each phrase form is compared with the text form of the same index, so a fold applies to text and phrase alike and never costs a match the plain phrase had (a phrase holds no emoji or leetspeak, so STEP 3 changes nothing in it). phraseForm stays the plain form. (Changed 2026-12-10, AUDIT Gate 4 C7) The alternate phrase form runs STEP 11 after STEP 10, as the alternate text form does, so a typo and its key word read alike on both sides. (Changed 2026-12-11, AUDIT Gate 4 C8)
