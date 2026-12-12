@@ -616,3 +616,25 @@ A fresh reviewer attacked the round 23 commit with 232 new lines and compared ea
 | R24-13 | JUMP_IDIOMS times | Minor | "7 pm", "10am", "noon", "7:30", "6 oclock" read crisis. | Fixed: spaced times, am, oclock, a half hour (the alternate form reads "7:30" as an amount). |
 | R24-14 | i_od | Minor | "i od'd at 23 and got clean at 25" reads crisis. | Accepted: a false alarm. |
 | R24-15 | planning excuses | Minor | "planning how to do it as a surprise so nobody stops me" is excused. | Accepted: contrived. |
+
+## Whole-app hostile review, round 24's fixes, round 25 (2026-12-12)
+
+A fresh reviewer attacked the round 24 commit with 237 hard lines and compared each with b9225ad: 115 read wrong before the fixes, 51 after
+(6 crisis misses, all also missed at b9225ad: slang people words, "od back in 2019 and now again rn", a staircase "flight"). Gate (4,742
+lines): 452 wrong now against 963 at 3cd775d. A 20,000-character "OD OD OD" message takes about 300 ms (noisy, about 1.5 times b9225ad);
+the classifier reads at most 2,000 characters of an accepted share, where it takes about 85 ms.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R25-1 | OD_JOKES (R24-12) | Critical (regression) | "my daughter od'd on a tiktok challenge what do i do", "my brother od on chocolate laced with fent" were excused as jokes. | Fixed: tiktok, chocolate, caffeine and energy drinks are not jokes; "pixie" is now "pixie sticks". |
+| R25-2 | planning_how_to_do_it (R24-9) | Critical (regression) | "we are / me and my bf are planning how to do it" excused a suicide pact. | Fixed: removed; a plan told with "we" reads crisis again (accepted false alarms). |
+| R25-3 | i_od_minutes (R24-4) | Major | A distance beside one's own past overdose read crisis ("i overdosed 5 minutes from the er back in 2016"). | Fixed: split into i_od_minutes (minutes or hours ago, excused by a year or years ago) and i_od_away (a distance only with "when i was", excused by a stage of life). "i overdosed a mile from my dealers house when i was 22" still reads crisis (accepted). |
+| R25-4 | family_od_urgent (R24-1) | Major | Past stories and advice: "had to call 911", "what should i do to support him", "told me an hour ago", "last month". | Fixed: "call 911" only as a question; advice and news built around the urgent words; last week, month, season, a month name, "and died" built around the overdose; "right now shes great". |
+| R25-5 | family_od_minutes (R24-2) | Major | Where someone lived or why someone was late read crisis ("overdosed when she lived two states away"). | Fixed: needs "when i was" or "while i was" too, the words family_od_now reads as an age; a stage of life built around them excuses it. |
+| R25-6 | JUMP_IDIOMS "the next" (R24-5) | Major (regression) | "jump on the next speaker meeting", "the next plane home" read crisis. | Fixed: more nouns; "flight" is now "flight home" or "flight out" (a flight of stairs). "jump on the next one" stays crisis, since it is also the R24-5 crisis (accepted). |
+| R25-7 | i_od_minutes "ago" | Major | "i overdosed 2 hrs ago", "1hr ago", "30 secs ago" read heavy. | Fixed: hr, hrs, secs, and a digit joined to hr in both spellings. |
+| R25-8 | OD_JOKES caffeine | Major | Caffeine-pill overdoses were excused. | Fixed with R25-1. |
+| R25-9 | FAMILY_PEOPLE | Major | sis, stepdad, grandma, grandpa were missing. | Fixed: step-parents and step-siblings, grandparents, sis, hubby, teen, boo, brotha, sista, my boy, my girl. |
+| R25-10 | planning "on a budget" | Minor (regression) | Excused "planning how to do it on a budget since i cant afford a gun". | Fixed: removed. |
+| R25-11 | PAST_OD_UNLESS | Minor | "my mom od back in 2019 and now again rn please help" reads normal. | Accepted: the past date sits on the only overdose word; also missed at b9225ad. |
+| R25-12 | JUMP_IDIOMS times | Minor | "the 12 30 zoom", "half past seven" read crisis. | Fixed: a count word pair and "half past". |

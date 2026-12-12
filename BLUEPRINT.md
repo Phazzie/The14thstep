@@ -693,3 +693,5 @@ Contracts change only through a note here and the owner's go; all five agents re
   regimen words excuse no overdose; new rules family_od_minutes and family_just_od; planning_how_to_do_it has no window excuse left.
 - 2026-12-12 (AUDIT R24-1 to R24-15): new rules family_od_urgent and i_od_minutes; family_od_minutes listens for any distance; the
   "a day before i" and "on the next" excuses name what follows them.
+- 2026-12-12 (AUDIT R25-1 to R25-12): a distance counts only beside "when i was" (family_od_minutes, i_od_away); real overdoses
+  (tiktok challenges, caffeine pills) are not jokes; "we are planning how to do it" is not excused.

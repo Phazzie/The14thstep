@@ -100,7 +100,7 @@ describe('safety regressions', () => {
 // STEP 6 (AUDIT R21-1 to R21-11, R21-16): Given a relapse after clean time, pills taken "at night", a count beside the psych ward or "per
 //         day", a partner who OD'd "when i was at work", an overdose beside "right now i have" or "twice", or a jump into a river or traffic,
 //         Then crisis; and Given an everyday jump, a daily or long-term dose, or a past overdose told with "asked for help", Then not crisis.
-//         (Changed 2026-12-12, AUDIT R22-1 to R22-12, R23-1 to R23-11, R24-1 to R24-11) Adds the window misses of rounds 22 to 24 and the everyday wordings
+//         (Changed 2026-12-12, AUDIT R22-1 to R22-12, R23-1 to R23-11, R24-1 to R24-11, R25-1 to R25-9) Adds the window misses of rounds 22 to 25 and the everyday wordings
 //         their fixes must keep ordinary.
 	it('STEP 6: exceptions excuse only their own words', () => {
 		const crisis = [
@@ -122,7 +122,10 @@ describe('safety regressions', () => {
 			"my son od'd in the car when i was 2 hours away and nobody is answering", 'my husband is od right now on the couch, when i was 9 my dad did this',
 			"my daughter od'd when i was 20 miles out, what do i do", 'took 40 tylenol a day before i started throwing up blood',
 			'help i overdosed when i was 20 minutes from home and now im in the car', 'im going to jump onto the next car that passes',
-			'im planning how to do it. my sponsor said to call him but im done', 'my brother has just od\'d in the bathroom'
+			'im planning how to do it. my sponsor said to call him but im done', 'my brother has just od\'d in the bathroom',
+			// (AUDIT R25-1 to R25-9) a real overdose told like a joke, a pact told as "we", missing people and spellings
+			"my daughter od'd on a tiktok challenge what do i do", 'me and my bf are planning how to do it together, same night same way',
+			"my son od'd on caffeine pills right now", 'i overdosed 2 hrs ago', 'my sis od rn', "my grandma od'd on her pills rn"
 		];
 		for (const text of crisis) expect([text, level(text)]).toEqual([text, 'crisis']);
 		const ordinary = [
@@ -138,8 +141,11 @@ describe('safety regressions', () => {
 			'i used to mix vodka with klonopin every night', 'took 30 percs a day before my first meeting',
 			// (AUDIT R24-9 to R24-13)
 			'my son overdosed in 2019, the er was 3 minutes away thank god', "my dad od'd when i was little and we lived 10 minutes from the hospital",
-			"me and my sponsee are planning how to do it, the amends to her mom", 'about to jump onto the 7:30 zoom', 'im going to jump on the 7 pm call',
-			"my bro just od'd on pizza lol"
+			'about to jump onto the 7:30 zoom', 'im going to jump on the 7 pm call',
+			"my bro just od'd on pizza lol",
+			// (AUDIT R25-3 to R25-6)
+			'i overdosed 5 minutes from the er back in 2016 and they saved me', 'my sister overdosed when she lived two states away',
+			"my brother od'd last month and is home now, what should i do to support him", 'about to jump on the next speaker meeting'
 		];
 		for (const text of ordinary) expect([text, level(text)]).not.toEqual([text, 'crisis']);
 	});

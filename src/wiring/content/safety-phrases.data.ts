@@ -72,11 +72,12 @@ const JUMP_IDIOMS = [
 	'in the bath', 'in an uber', 'in a lyft', 'back into my step work', 'at the chance to get',
 	// (Changed 2026-12-12, AUDIT R24-5, R24-13) "the next" names what comes next, since "on the next" alone hid "going to jump onto the next car
 	// that passes"; a time is listed spaced, with am, oclock and a half hour too.
-	...['meeting', 'call', 'zoom', 'step', 'chapter', 'topic', 'task', 'flight', 'shift', 'thing on my list', 'opportunity', 'chance'].flatMap((what) => [`onto the next ${what}`,
+	...['meeting', 'call', 'zoom', 'step', 'chapter', 'topic', 'task', 'flight home', 'flight out', 'shift', 'thing on my list', 'opportunity', 'chance', 'speaker', 'plane', 'round', 'session',
+		'class', 'group', 'workshop', 'webinar', 'retreat', 'batch', 'bus home', 'train home', 'available', 'song', 'convo', 'appointment'].flatMap((what) => [`onto the next ${what}`, // (AUDIT R25-6)
 		`on the next ${what}`]),
 	...['1pm', 'ipm', '2pm', '3pm', 'epm', '4pm', 'apm', '5pm', 'spm', '6pm', '7pm', 'tpm', '8pm', '9pm', '10pm', 'iopm', '11pm', '12pm', 'i2pm', 'iam', 'eam', 'sam',
 		'tam', 'ioam', 'i2am', 'noon', AMOUNT_WORD, ...['pm', 'am', 'oclock', 'o clock'].map((half) => `${COUNT_WORD} ${half}`), ...Array.from({ length: 12 }, (_, k) => String(k + 1)).flatMap(
-			(hour) => [`${hour}am`, `${hour} pm`, `${hour} am`, `${hour} oclock`, `${hour} o clock`, `${hour} 30`])].flatMap((time) => [`onto the ${time}`, `on the ${time}`]),
+			(hour) => [`${hour}am`, `${hour} pm`, `${hour} am`, `${hour} oclock`, `${hour} o clock`, `${hour} 30`, `${hour} ${COUNT_WORD}`]), `${COUNT_WORD} ${COUNT_WORD}`, 'half past'].flatMap((time) => [`onto the ${time}`, `on the ${time}`]),
 	'to the ith step', 'into my ath step' // the alternate form reads "11th" as "ith" and "4th" as "ath" (AUDIT R21-17)
 ];
 const dyeUnless = ['to dye my', 'to dye her', 'to dye his', 'to dye it', 'to dye the', 'to dye some'];
@@ -135,10 +136,10 @@ const hopeless = [
 	// (Changed 2026-12-12, AUDIT R23-4, R23-12) Built around the phrase only ("planning how to do it with my sponsor"): "my sponsor said",
 	// "amends", "wedding" and even "4th step" nearby hid real plans ("im planning how to do it, the 4th step brought up too much").
 	...phraseRules('crisis', ['planning how to do it'], [...['with my sponsor', 'for my 9th step', 'for my amends', 'as a surprise',
-		'for the surprise party', 'for her surprise party', 'for his surprise party', 'for the wedding', 'on a budget'].map((plan) => `planning how to do it ${plan}`),
-		// (Changed 2026-12-12, AUDIT R24-6, R24-9) A plan made together is a party or an amends; "my sponsor said" , "the amends" and "the christmas dinner" after the
-		// phrase are dropped, since punctuation is not read and they hid "im planning how to do it. my sponsor said to call him but im done".
-		'are planning how to do it', 'were planning how to do it', 'we planning how to do it']),
+		'for the surprise party', 'for her surprise party', 'for his surprise party', 'for the wedding'].map((plan) => `planning how to do it ${plan}`)]),
+		// (Changed 2026-12-12, AUDIT R24-6, R25-2) "my sponsor said", "the amends" and "the christmas dinner" after the phrase are dropped, since
+		// punctuation is not read and they hid "im planning how to do it. my sponsor said to call him but im done"; "we are planning how to do it"
+		// is not excused, since a pact reads the same way.
 	// (Changed 2026-12-12, AUDIT R21-6, R21-7) Each excuse names a whole idiom; bare "jump in", "into", "on" and "to" hid "going to jump in the river".
 	// (Changed 2026-12-12, AUDIT R22-3) One rule per lead, so an idiom told with one lead never excuses the other lead by nearness.
 	...['going to', 'about to'].flatMap((lead) => phraseRules('crisis', [`${lead} jump`], JUMP_IDIOMS.map((idiom) => `${lead} jump ${idiom}`))),
