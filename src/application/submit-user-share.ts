@@ -3,13 +3,13 @@
 // PURPOSE: Record the person's spoken share at a share gate.
 // ALLOWED IMPORTS: ../contracts/workflows.ts, ../contracts/meeting.ts, ../contracts/intents.ts, ../contracts/transcript.ts, ../contracts/safety.ts, ../contracts/result.ts, ../contracts/errors.ts, ../domain/user-text-validator.ts, ../domain/safety-classifier.ts (no longer used directly; AUDIT X1), ../domain/safety-scan.ts (AUDIT X1: classify before validating), ../domain/beat-completion.ts, ../domain/crisis-transition.ts, ../domain/beat-resolver.ts, ../domain/beat-id.ts, ./commit-then-broadcast.ts, ./enter-crisis.ts (AUDIT W9: a crisis share that lost its gate still enters crisis)
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
-// INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'roomCopy' | 'crisis' | 'limits' | 'lease'>; record: MeetingRecord; intent: share intent; broadcast: BroadcastSeam; scanWindows: number (added 2026-12-12, AUDIT R9-1: how many scan windows of an over-long share are read, chosen by handle-intent)
+// INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'roomCopy' | 'crisis' | 'limits' | 'lease'>; record: MeetingRecord; intent: share intent; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: SHARE_TEXT_INVALID, WRONG_BEAT_KIND, STALE_BEAT, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
 // STATUS: TRANSLATED
 // NOTE: Heavy routing (pendingHeavyAck) lives only in beat-completion (D21); this file passes the safety level and applies crisis entry only.
 
-// SIGNATURE: submitUserShare(deps, record, intent, broadcast, scanWindows) -> Promise<Result<IntentValue, WorkflowErrorCode>>
-// SIGNATURE: replayShare(deps, record, intent, broadcast, scanWindows) -> Promise<Result<IntentValue, WorkflowErrorCode>> (AUDIT W9)
+// SIGNATURE: submitUserShare(deps, record, intent, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>>
+// SIGNATURE: replayShare(deps, record, intent, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>> (AUDIT W9)
 
 import type { IntentValue, WorkflowDeps } from '../contracts/workflows';
 import type { ClaimKey, MeetingRecord, MeetingState } from '../contracts/meeting';
@@ -46,8 +46,7 @@ export async function submitUserShare(
 	deps: ShareDeps,
 	record: MeetingRecord,
 	intent: ShareIntent,
-	broadcast: BroadcastSeam,
-	scanWindows: number
+	broadcast: BroadcastSeam
 ): Promise<Result<IntentValue, WorkflowErrorCode>> {
 	const first = record.state.activeBeat;
 // STEP 1: Confirm activeBeat is a user_gate with gate 'share' and autoPass false; otherwise WRONG_BEAT_KIND (a listening-only person never opens the composer). beat.id is the expected beat for the retry rule; a double submit carries the same id and replays in handle-intent.
@@ -59,7 +58,7 @@ export async function submitUserShare(
 //         trimShareText(intent.text) through safety-scan.classifyAnyLength (bounded work at any length; '' when intent.text is not a string).
 //         Text refused as SHARE_TEXT_INVALID (too long, U+0000, lone surrogate) that classified 'crisis' still enters crisis through
 //         rejectedCrisisShare: nothing is stored, no id is drawn, and the gate stays open for after Resume.
-	const assessment = assess(deps, intent.text, scanWindows);
+	const assessment = assess(deps, intent.text);
 	const validated = validateShareText(intent.text, deps.limits);
 	if (!validated.ok) return assessment.level === 'crisis' ? rejectedCrisisShare(deps, record, assessment, broadcast) : fail(validated.error.code, null);
 	const text = validated.value;
@@ -156,8 +155,7 @@ export async function replayShare(
 	deps: ShareDeps,
 	record: MeetingRecord,
 	intent: ShareIntent,
-	broadcast: BroadcastSeam,
-	scanWindows: number
+	broadcast: BroadcastSeam
 ): Promise<Result<IntentValue, WorkflowErrorCode>> {
 	// (Changed 2026-12-12, AUDIT R9-1) The words are read only where their answer can change anything: the meeting is not finished, crisis
 	// is not already active (enter-crisis would replay), and the expected beat names a share gate of this meeting that was answered (a
@@ -166,15 +164,15 @@ export async function replayShare(
 	const lostShareGate = state.gateOutcomes.some((fact) => formatBeatId(fact.cursor, 'user_gate', SHARE_GATE) === intent.expectedBeatId);
 	if (state.status === 'finished' || state.crisis.active || !lostShareGate) return ok(state.version, true);
 	// (Changed 2026-12-11, AUDIT X1) Classified whatever its length or characters: invalid text that classifies 'crisis' enters crisis too.
-	return settleLostShare(deps, record, { meetingId: record.id, beatId: intent.expectedBeatId }, assess(deps, intent.text, scanWindows), broadcast);
+	return settleLostShare(deps, record, { meetingId: record.id, beatId: intent.expectedBeatId }, assess(deps, intent.text), broadcast);
 }
 
 /** The gate subject of a share gate's beat id (contracts/ids.ts: user_gate -> gate). */
 const SHARE_GATE = 'share';
 
 /** AUDIT X1: the safety assessment of a share's raw text, before (and whatever) validation says; '' (normal) when it is not a string. */
-function assess(deps: ShareDeps, raw: unknown, scanWindows: number): SafetyAssessment {
-	return classifyAnyLength(typeof raw === 'string' ? trimShareText(raw) : String(), deps.safety, deps.limits, scanWindows);
+function assess(deps: ShareDeps, raw: unknown): SafetyAssessment {
+	return classifyAnyLength(typeof raw === 'string' ? trimShareText(raw) : String(), deps.safety, deps.limits);
 }
 
 /**

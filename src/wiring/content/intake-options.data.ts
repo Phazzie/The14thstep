@@ -24,6 +24,8 @@ const cleanTimeOptions: IntakeOptionsConfig['cleanTimeOptions'] = [
 ];
 // STEP 2: moodOptions: every MoodChoice exactly once (anxious, hopeful, angry, numb, grateful, burned_out, restless, ashamed) with its label.
 // Labels carried verbatim from the old app/src/lib/components/SetupFlow.svelte moodOptions.
+//         (Changed 2026-12-12, AUDIT R10-3) prefer_not_to_say added last with the clean time's own label, so a person can decline to name a
+//         mood and the crisis fallback never invents one. Not in the old app; provisional, owner to confirm.
 const moodOptions: IntakeOptionsConfig['moodOptions'] = [
 	{ value: 'anxious', label: 'Anxious' },
 	{ value: 'hopeful', label: 'Hopeful' },
@@ -32,10 +34,14 @@ const moodOptions: IntakeOptionsConfig['moodOptions'] = [
 	{ value: 'grateful', label: 'Grateful' },
 	{ value: 'burned_out', label: 'Burned Out' },
 	{ value: 'restless', label: 'Restless' },
-	{ value: 'ashamed', label: 'Ashamed' }
+	{ value: 'ashamed', label: 'Ashamed' },
+	{ value: 'prefer_not_to_say', label: "I'd rather not say" }
 ];
 // STEP 3: Labels are plain words; no clinical terms.
 // STEP 4: crisisFallback (added 2026-12-12, AUDIT R9-2): the answers used in place of a blank or invalid clean time or mood when the intake
-//         holds crisis words, so a person in crisis is never sent back to pick a radio. Provisional; the owner may choose others.
-const crisisFallback: IntakeOptionsConfig['crisisFallback'] = { cleanTime: 'prefer_not_to_say', mood: 'anxious' };
-export const intakeOptions: IntakeOptionsConfig = { cleanTimeOptions, moodOptions, crisisFallback };
+//         holds crisis words, so a person in crisis is never sent back to pick a radio. (Changed 2026-12-12, AUDIT R10-3) Both are the
+//         "I'd rather not say" answers, so no mood or clean time is made up for the person (the mood was 'anxious' before).
+const crisisFallback: IntakeOptionsConfig['crisisFallback'] = { cleanTime: 'prefer_not_to_say', mood: 'prefer_not_to_say' };
+// STEP 5 (added 2026-12-12, AUDIT R10-3): unsaidMood: the mood answer that is never named in a prompt or a memory hint.
+const unsaidMood: IntakeOptionsConfig['unsaidMood'] = 'prefer_not_to_say';
+export const intakeOptions: IntakeOptionsConfig = { cleanTimeOptions, moodOptions, unsaidMood, crisisFallback };

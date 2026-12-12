@@ -35,7 +35,7 @@ const CLEAN_TIMES: Readonly<Record<CleanTimeChoice, true>> = {
 	one_to_five_years: true, over_five_years: true, prefer_not_to_say: true
 };
 const MOODS: Readonly<Record<MoodChoice, true>> = {
-	anxious: true, hopeful: true, angry: true, numb: true, grateful: true, burned_out: true, restless: true, ashamed: true
+	anxious: true, hopeful: true, angry: true, numb: true, grateful: true, burned_out: true, restless: true, ashamed: true, prefer_not_to_say: true
 };
 const INTERACTIONS: Readonly<Record<Interaction, true>> = {
 	opening: true, reading: true, introduction: true, topic_ask: true, topic_ack: true, respond_to: true, crosstalk: true,
@@ -326,8 +326,12 @@ function checkIntakeOptions(core: Core, need: Need): void {
 	need(exactlyOnce(moodOptions.map((o) => o.value), keysOf(MOODS)), 'intake.mood_options');
 	need([...cleanTimeOptions, ...moodOptions].every((option) => filled(option.label)), 'intake.labels');
 //         (Added 2026-12-12, AUDIT R9-2) crisisFallback names one listed clean time and one listed mood.
-	const fallback = core.intakeOptions.crisisFallback;
+//         (Changed 2026-12-12, AUDIT R10-3) unsaidMood is listed, and the fallback is the "rather not say" pair: mood === unsaidMood and a
+//         clean time whose spoken phrase is '', so nothing made up reaches a prompt.
+	const { crisisFallback: fallback, unsaidMood } = core.intakeOptions;
+	need(moodOptions.some((o) => o.value === unsaidMood), 'intake.unsaid_mood');
 	need(cleanTimeOptions.some((o) => o.value === fallback.cleanTime) && moodOptions.some((o) => o.value === fallback.mood), 'intake.crisis_fallback');
+	need(fallback.mood === unsaidMood && core.roomCopy.cleanTimePhrases[fallback.cleanTime] === '', 'intake.crisis_fallback_unsaid');
 }
 
 // (Added 2026-12-11, AUDIT X1) Input limit copy: usedToken and maxToken are distinct, non-empty and each appears exactly once in counterTemplate;

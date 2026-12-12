@@ -451,11 +451,14 @@ Contracts change only through a note here and the owner's go; all five agents re
     (Changed 2026-12-12, AUDIT R8-1) A crisis intake's start is counted when the person presses Resume; a refused Resume keeps
     the support and the choice on screen. Still open for the owner (AUDIT R8-2, R8-3): an edge rate limit at the proxy for raw
     request volume, and a per-meeting cap on repeated help and Resume.
-    (Changed 2026-12-12, AUDIT R9-1) A share is now counted too, but still never refused: past the intent limit, an over-long
-    share is read in its first scan window only (limits.safetyScanLimitedWindows, v1 1), which holds more than any accepted share.
+    ~~(Changed 2026-12-12, AUDIT R9-1) A share is now counted too, but still never refused: past the intent limit, an over-long
+    share is read in its first scan window only (limits.safetyScanLimitedWindows, v1 1), which holds more than any accepted share.~~
+    (Changed 2026-12-12, AUDIT R10-1, R10-2) Withdrawn: a share is never counted, never refused and always read whole.
 13. Crisis intake with a blank or refused clean time or mood (added 2026-12-12, AUDIT R9-2). Default chosen: the meeting still
-    starts in crisis support, using intakeOptions.crisisFallback (v1 "I'd rather not say" and "Anxious") for the missing answers.
-    The owner may pick other fallbacks; they only matter if the person later presses Resume.
+    starts in crisis support, using intakeOptions.crisisFallback for the missing answers. (Changed 2026-12-12, AUDIT R10-3) The
+    fallback is "I'd rather not say" for both, so nothing is made up about the person: the mood form gains an "I'd rather not say"
+    option (not in the old app; owner to confirm), and that answer (intakeOptions.unsaidMood) is never named in a prompt or memory
+    hint, just as the "rather not say" clean time has an empty spoken phrase.
 
 ### 7.4 Contract change log
 
@@ -625,10 +628,15 @@ Contracts change only through a note here and the owner's go; all five agents re
   `handleIntent` take an optional last `requester` (omitted = null); `StartMeetingValue` gains `{ limitedForMs }`. handle-intent asks
   the limit after the owner check, replay and guard, for advance outside crisis and expand_share only; start-meeting asks after
   validation, never for a crisis intake. environment.ts adds `readAddressNotice`/`addressNotice`, logged at boot by hooks.server.ts.
-- 2026-12-12 (AUDIT R9-1, R9-2, R9-4): `LimitsConfig.safetyScanLimitedWindows` (v1 1, boot-checked in [1, safetyScanMaxWindows]);
+- 2026-12-12 (AUDIT R9-1, R9-2, R9-4): ~~`LimitsConfig.safetyScanLimitedWindows` (v1 1, boot-checked in [1, safetyScanMaxWindows]);~~
   `IntakeOptionsConfig.crisisFallback { cleanTime, mood }` (content-checked to name listed options); safety-scan.classifyAnyLength
-  takes an optional `maxWindows`; submit-user-share.submitUserShare and replayShare take `scanWindows`, chosen by handle-intent
-  (allowIntent counted for every share after the owner check; refused -> safetyScanLimitedWindows). replayShare reads the words only
+  ~~takes an optional `maxWindows`; submit-user-share.submitUserShare and replayShare take `scanWindows`, chosen by handle-intent
+  (allowIntent counted for every share after the owner check; refused -> safetyScanLimitedWindows).~~ replayShare reads the words only
   for an answered share gate of a meeting that is neither finished nor in crisis. The intent route refuses a beat id holding U+0000
   or a lone surrogate (400). The classifier and normalizer do the same work faster (first-word index, smallest group first, typo
   check by length); answers are unchanged.
+- 2026-12-12 (AUDIT R10-1, R10-2, R10-3): the struck parts of the entry above are reverted: no `safetyScanLimitedWindows`, no
+  `maxWindows`, no `scanWindows`; handle-intent never counts a share. `MoodChoice` gains `prefer_not_to_say`;
+  `IntakeOptionsConfig.unsaidMood` (v1 prefer_not_to_say) is omitted from the character share prompt's user_context and from
+  save-meeting-memory's theme hints; content-validator requires `crisisFallback.mood === unsaidMood` and a fallback clean time
+  whose cleanTimePhrase is ''. The postgres row codec and the fake record check accept the new mood.

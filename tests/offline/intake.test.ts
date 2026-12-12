@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import type { IntakeIssue, RawIntakeForm } from '../../src/contracts/intake';
 import { buildTestConfig, createTestServices, TEST_VIEWER_ID } from '../../src/wiring/test-wiring';
 import { validateIntake } from '../../src/domain/intake-validator';
+import type { IntakeOptionsConfig } from '../../src/contracts/config';
 
 const { limits, intakeOptions, roomCopy } = buildTestConfig().core;
 const FORM: RawIntakeForm = { displayName: 'Sam', cleanTime: 'under_year', mood: 'numb', mindText: '', listeningOnly: undefined };
@@ -106,3 +107,21 @@ describe('intake line breaks', () => {
 	});
 });
 
+
+describe('intake crisis fallback content', () => {
+// STEP 11 (added 2026-12-12, AUDIT R10-3): Given a crisis fallback that names a real mood (or a clean time with a spoken phrase), or an
+//          unsaidMood the form does not list, Then content validation refuses to boot naming the rule; the shipped config passes.
+	it('STEP 11: the crisis fallback must be the "rather not say" answers', () => {
+		const options = buildTestConfig().core.intakeOptions;
+		expect(createTestServices().ok).toBe(true);
+		const cases: [IntakeOptionsConfig, string][] = [
+			[{ ...options, crisisFallback: { ...options.crisisFallback, mood: 'anxious' } }, 'intake.crisis_fallback_unsaid'],
+			[{ ...options, crisisFallback: { ...options.crisisFallback, cleanTime: 'under_year' } }, 'intake.crisis_fallback_unsaid'],
+			[{ ...options, moodOptions: options.moodOptions.filter((o) => o.value !== options.unsaidMood) }, 'intake.unsaid_mood']
+		];
+		for (const [intakeOptions, rule] of cases) {
+			const result = createTestServices({ config: { core: { intakeOptions } } });
+			expect(result.ok ? '' : result.error.message).toContain(rule);
+		}
+	});
+});

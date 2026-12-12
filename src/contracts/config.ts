@@ -168,7 +168,6 @@ export interface LimitsConfig {
 	// share or intake answer that is then refused as too long still starts crisis support. These bound the work: src/domain/safety-scan.ts.
 	safetyScanWindowChars: number; // Integer >= max(maxShareInputChars, maxMindChars), so every accepted text is classified whole. Longer text is read in windows of this many characters. v1 2000.
 	safetyScanOverlapChars: number; // Integer >= 0 and < safetyScanWindowChars. Neighbouring windows share this many characters, so a phrase or word window shorter than this is whole in one window. v1 200.
-	safetyScanLimitedWindows: number; // Integer in [1, safetyScanMaxWindows]. Windows read of an over-long share sent while its sender is over the request limit (handle-intent). v1 1 (Added 2026-12-12, AUDIT R9-1).
 	safetyScanMaxWindows: number; // Integer >= 2. More windows needed -> only the first max - floor(max / 2) and the last floor(max / 2) are read (head and tail). v1 10 (Changed 2026-12-11, AUDIT X2, then Y8: raised from 6 to 10 so a whole 16,384-byte intent body is read; the Y2 fix keeps 10 windows of worst-case text near 150 ms).
 }
 
@@ -202,7 +201,8 @@ export interface AiCallConfig {
 export interface IntakeOptionsConfig {
 	cleanTimeOptions: readonly { value: CleanTimeChoice; label: string }[]; // Every CleanTimeChoice exactly once, in display order.
 	moodOptions: readonly { value: MoodChoice; label: string }[]; // Every MoodChoice exactly once, in display order.
-	crisisFallback: { cleanTime: CleanTimeChoice; mood: MoodChoice }; // (Added 2026-12-12, AUDIT R9-2) Used only when a crisis intake left a choice blank or invalid, so the meeting still starts in crisis support. v1 prefer_not_to_say and anxious (provisional, owner to confirm).
+	unsaidMood: MoodChoice; // (Added 2026-12-12, AUDIT R10-3) The mood that means "I'd rather not say": never named in a prompt or a memory hint. v1 prefer_not_to_say.
+	crisisFallback: { cleanTime: CleanTimeChoice; mood: MoodChoice }; // (Added 2026-12-12, AUDIT R9-2) Used only when a crisis intake left a choice blank or invalid, so the meeting still starts in crisis support. (Changed 2026-12-12, AUDIT R10-3) Both must be the "rather not say" answers (unsaidMood, a clean time whose spoken phrase is ''), so nothing is invented about the person.
 }
 
 /** Constants for the pure FNV-1a 32-bit hash behind seeded choices, kept here so domain code holds no magic numbers. */

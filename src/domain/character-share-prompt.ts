@@ -49,10 +49,10 @@ export function buildCharacterSharePrompt(
 	const voiceExamples: readonly string[] = profile.voiceExamples;
 // STEP 3: Section 'room_so_far': contextLines (empty list -> section omitted).
 	const roomSoFar = input.contextLines;
-// STEP 4: Section 'user_context': the person's displayName; the spoken clean-time phrase roomCopy.cleanTimePhrases[intake.cleanTime] (line omitted when ''); the mood label = the label of the intakeOptions.moodOptions entry whose value is intake.mood; intake.mindText only when it is non-empty AND intakeSafetyLevel === 'normal' (heavy or crisis intake text never enters a prompt); answeredShareText when interaction is 'reflect_back', 'hard_question' or 'question' and the text is non-null.
+// STEP 4: Section 'user_context': the person's displayName; the spoken clean-time phrase roomCopy.cleanTimePhrases[intake.cleanTime] (line omitted when ''); the mood label = the label of the intakeOptions.moodOptions entry whose value is intake.mood; (Changed 2026-12-12, AUDIT R10-3) the mood line is omitted when intake.mood is intakeOptions.unsaidMood; intake.mindText only when it is non-empty AND intakeSafetyLevel === 'normal' (heavy or crisis intake text never enters a prompt); answeredShareText when interaction is 'reflect_back', 'hard_question' or 'question' and the text is non-null.
 	const userContext: string[] = [intake.displayName, roomCopy.cleanTimePhrases[intake.cleanTime]];
 	const mood = intakeOptions.moodOptions.find((option) => option.value === intake.mood);
-	if (mood !== undefined) userContext.push(mood.label);
+	if (mood !== undefined && intake.mood !== intakeOptions.unsaidMood) userContext.push(mood.label);
 	if (intake.mindText.length > 0 && input.intakeSafetyLevel === 'normal') userContext.push(intake.mindText);
 	if (ANSWERING_INTERACTIONS.includes(interaction) && input.answeredShareText !== null) userContext.push(input.answeredShareText);
 // STEP 5: Section 'heavy_share': heavyAckEntryText, only when interaction is 'heavy_ack', so the chair answers that share directly. Any other interaction, or null text -> omitted.

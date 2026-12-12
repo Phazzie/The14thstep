@@ -95,8 +95,7 @@ export const limitsTuning: LimitsConfig = {
 	maxNotesPerMeeting: 5, // notes (provisional)
 	safetyScanWindowChars: 2000, // characters per classified window (AUDIT X1)
 	safetyScanOverlapChars: 200, // characters shared by neighbouring windows (AUDIT X1)
-	safetyScanMaxWindows: 10, // windows classified at most per text (AUDIT X1); 10 x 1800 + 200 covers every intent body up to maxIntentBodyBytes (16384) whole (Changed 2026-12-11)
-	safetyScanLimitedWindows: 1 // windows read of a share sent while its sender is over the request limit (AUDIT R9-1, added 2026-12-12); the first window holds more than any accepted share
+	safetyScanMaxWindows: 10 // windows classified at most per text (AUDIT X1); 10 x 1800 + 200 covers every intent body up to maxIntentBodyBytes (16384) whole (Changed 2026-12-11)
 };
 // STEP 5: LeaseConfig:
 //   - leaseMs 100000 (BLUEPRINT 7.3 item 9); aiCallsPerCandidate 2 (generate + score); leaseMarginMs 10000; so 2 x 2 x 20000 + 10000 = 90000 < leaseMs

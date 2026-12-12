@@ -42,7 +42,7 @@ const CLEAN_TIMES: Members<CleanTimeChoice> = {
 	first_meeting: true, under_week: true, not_clean_now: true, under_month: true, under_year: true, one_to_five_years: true,
 	over_five_years: true, prefer_not_to_say: true,
 };
-const MOODS: Members<MoodChoice> = { anxious: true, hopeful: true, angry: true, numb: true, grateful: true, burned_out: true, restless: true, ashamed: true };
+const MOODS: Members<MoodChoice> = { anxious: true, hopeful: true, angry: true, numb: true, grateful: true, burned_out: true, restless: true, ashamed: true, prefer_not_to_say: true };
 const SEAT_ROLES: Members<SeatRole> = { chair: true, reader: true, member: true, visitor: true };
 const ENTRY_KINDS: Members<EntryKind> = {
 	character_share: true, user_share: true, room_line: true, action: true, crisis_script: true, expansion: true, closing_summary: true,

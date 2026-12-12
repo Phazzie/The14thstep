@@ -57,11 +57,11 @@ export async function prepareMeetingNotes(
 	const characterLines = formatContext(
 		entries, record.roster, deps.catalog, record.intake.displayName, { maxEntries: null, includeUserLines: false }, deps.promptCopy.roomSpeakerLabel
 	);
-// STEP 3: Theme hints (not the person's words): the chosen topic when state.topic is set, plus the label of intake.mood from deps.intakeOptions.moodOptions. seatedSlugs = the slug of every seat in record.roster.seats, in seat order. mindText is never read here.
+// STEP 3: Theme hints (not the person's words): the chosen topic when state.topic is set, plus the label of intake.mood from deps.intakeOptions.moodOptions (Changed 2026-12-12, AUDIT R10-3: never the unsaidMood). seatedSlugs = the slug of every seat in record.roster.seats, in seat order. mindText is never read here.
 	const userThemeHints: string[] = [];
 	if (record.state.topic !== null) userThemeHints.push(record.state.topic);
 	const mood = deps.intakeOptions.moodOptions.find((option) => option.value === record.intake.mood);
-	if (mood !== undefined) userThemeHints.push(mood.label);
+	if (mood !== undefined && record.intake.mood !== deps.intakeOptions.unsaidMood) userThemeHints.push(mood.label);
 	const seatedSlugs = [...record.roster.seats].sort((a, b) => a.seatOrder - b.seatOrder).map((seat) => seat.slug);
 // STEP 4: Build with memory-extraction-prompt.buildMemoryExtractionPrompt({ characterLines, userThemeHints, seatedSlugs }, deps.promptCopy, deps.aiCalls, deps.limits). The prompt asks for the JSON shape {"notes":[...]} that the AI adapter's parser requires; both sides use that one shape.
 	const request = buildMemoryExtractionPrompt({ characterLines, userThemeHints, seatedSlugs }, deps.promptCopy, deps.aiCalls, deps.limits);

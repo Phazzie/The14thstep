@@ -56,7 +56,7 @@ const SEAT_ROLES = ['chair', 'reader', 'member', 'visitor'] as const satisfies r
 const CLEAN_TIMES = [
 	'first_meeting', 'under_week', 'not_clean_now', 'under_month', 'under_year', 'one_to_five_years', 'over_five_years', 'prefer_not_to_say',
 ] as const satisfies readonly CleanTimeChoice[];
-const MOODS = ['anxious', 'hopeful', 'angry', 'numb', 'grateful', 'burned_out', 'restless', 'ashamed'] as const satisfies readonly MoodChoice[];
+const MOODS = ['anxious', 'hopeful', 'angry', 'numb', 'grateful', 'burned_out', 'restless', 'ashamed', 'prefer_not_to_say'] as const satisfies readonly MoodChoice[];
 const SKIP_REASONS = ['QUALITY_REJECTED', 'AI_REFUSED', 'AI_EMPTY', 'AI_MALFORMED'] as const satisfies readonly SkipReason[];
 const OUTCOME_KINDS = [
 	'entries_added', 'character_skipped', 'user_passed', 'topic_chosen', 'condition_skipped', 'crisis_resumed', 'stayed_with_support', 'meeting_closed',

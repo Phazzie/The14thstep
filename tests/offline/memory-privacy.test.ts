@@ -7,7 +7,7 @@
 // OUTPUTS: pass/fail per case
 // STATUS: TRANSLATED
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { DraftNote, MemoryNote } from '../../src/contracts/memory';
 import type { UserIntake } from '../../src/contracts/intake';
 import type { CharacterSlug } from '../../src/contracts/character';
@@ -164,5 +164,22 @@ describe('memory privacy', () => {
 		deps.clock.advanceBy(1000);
 		await finishMeeting(deps);
 		expect(texts(deps)).toEqual([note]);
+	});
+// STEP 13: (Added 2026-12-12, AUDIT R10-3) Given a person whose mood is intakeOptions.unsaidMood ("I'd rather not say"), When the whole
+//          meeting runs and closes, Then no character, summary or memory prompt names a mood; given a named mood, Then its label does reach them.
+	it('STEP 13: a mood the person did not name never reaches a prompt', async () => {
+		const { moodOptions, unsaidMood } = config.core.intakeOptions;
+		const label = (value: string): string => moodOptions.find((o) => o.value === value)?.label ?? '';
+		for (const [mood, reaches] of [[unsaidMood, false], ['numb', true]] as const) {
+			const deps = fakeDeps({});
+			const generate = vi.spyOn(deps.ai, 'generateText');
+			const extract = vi.spyOn(deps.ai, 'extractNotes');
+			const id = await startDeps(deps, { mood });
+			await driveDeps(deps, id, finished);
+			const sent = [...generate.mock.calls, ...extract.mock.calls].map(([request]) => `${request.system}\n${request.user}`);
+			expect(extract.mock.calls.length).toBe(1);
+			expect([mood, sent.some((text) => text.includes(label(mood)))]).toEqual([mood, reaches]);
+			expect(sent.some((text) => text.includes(label(unsaidMood)))).toBe(false);
+		}
 	});
 });

@@ -52,8 +52,8 @@ const advanceOf = (deps: FakeDeps, id: string) => ({ type: 'advance' as const, e
 
 describe('request limits in the workflows (AUDIT R7-1)', () => {
 // STEP 1: Given a limiter that refuses everything, When the person shares crisis words at a share gate, Then the share is read and crisis
-//         support begins. The scripted support then shows on the next advance, also never limited. (Changed 2026-12-12, AUDIT R9-1) The
-//         share itself is counted once (it only shortens how far an over-long share is read); the advance in crisis is never asked.
+//         support begins, and the limiter is never asked. The scripted support then shows on the next advance, also never limited.
+//         (AUDIT R9-1 counted shares for a while; AUDIT R10-1 and R10-2 took that back out.)
 	it('STEP 1: a crisis share and the crisis support after it are never limited', async () => {
 		const { deps, control } = limitedDeps(ALLOWED);
 		const id = await startDeps(deps);
@@ -66,7 +66,7 @@ describe('request limits in the workflows (AUDIT R7-1)', () => {
 		expect((await handleIntent(deps, TEST_VIEWER_ID, id, advanceOf(deps, id), quiet, ADDRESS)).ok).toBe(true);
 		const transcript = await deps.meetings.loadTranscript(id);
 		expect(transcript.ok && transcript.value.some((e) => e.kind === 'crisis_script')).toBe(true);
-		expect(control.seen).toEqual([`intent ${TEST_VIEWER_ID} ${ADDRESS}`]);
+		expect(control.seen).toEqual([]);
 	});
 // STEP 2: Given a refusing limiter, When the owner advances outside crisis, Then BEAT_RETRYABLE with the limiter's wait comes back and
 //         nothing is committed. The limiter saw this viewer and this address.

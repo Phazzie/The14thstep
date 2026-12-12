@@ -1,10 +1,10 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-12T04:46:29Z",
+ "generatedAt": "2026-12-12T05:09:36Z",
  "totals": {
   "application": {
    "files": 21,
-   "executableLines": 1478,
+   "executableLines": 1472,
    "typeLines": 254
   },
   "contracts": {
@@ -34,8 +34,8 @@
   },
   "tests-offline": {
    "files": 19,
-   "executableLines": 2377,
-   "typeLines": 70
+   "executableLines": 2405,
+   "typeLines": 71
   },
   "tests-parity": {
    "files": 8,
@@ -49,7 +49,7 @@
   },
   "wiring": {
    "files": 31,
-   "executableLines": 2628,
+   "executableLines": 2630,
    "typeLines": 129
   }
  },
@@ -149,7 +149,7 @@
    "path": "src/application/handle-intent.ts",
    "layer": "application",
    "status": "translated",
-   "executableLines": 66,
+   "executableLines": 62,
    "typeLines": 9,
    "stepComments": 7,
    "purpose": "Route one owner-checked intent to its workflow."
@@ -269,7 +269,7 @@
    "path": "src/application/submit-user-share.ts",
    "layer": "application",
    "status": "translated",
-   "executableLines": 149,
+   "executableLines": 147,
    "typeLines": 20,
    "stepComments": 11,
    "purpose": "Record the person's spoken share at a share gate."
@@ -1519,7 +1519,7 @@
    "path": "src/wiring/content-validator.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 220,
+   "executableLines": 222,
    "typeLines": 9,
    "stepComments": 9,
    "purpose": "Check the text content in the built config against its contract rules."
@@ -1549,7 +1549,7 @@
    "path": "src/wiring/content/flow-tuning.data.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 103,
+   "executableLines": 102,
    "typeLines": 14,
    "stepComments": 13,
    "purpose": "Hold every tuning value the app runs with."
@@ -1569,9 +1569,9 @@
    "path": "src/wiring/content/intake-options.data.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 20,
+   "executableLines": 22,
    "typeLines": 1,
-   "stepComments": 4,
+   "stepComments": 5,
    "purpose": "Hold the setup form's option labels."
   },
   {
@@ -1789,7 +1789,7 @@
    "path": "src/wiring/tuning-validator.ts",
    "layer": "wiring",
    "status": "translated",
-   "executableLines": 108,
+   "executableLines": 107,
    "typeLines": 7,
    "stepComments": 11,
    "purpose": "Check every numeric config value in the built config against its contract range."
@@ -1839,9 +1839,9 @@
    "path": "tests/offline/intake.test.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 64,
-   "typeLines": 1,
-   "stepComments": 10,
+   "executableLines": 77,
+   "typeLines": 2,
+   "stepComments": 11,
    "purpose": "Prove the setup form validator's verdicts."
   },
   {
@@ -1879,9 +1879,9 @@
    "path": "tests/offline/memory-privacy.test.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 125,
+   "executableLines": 138,
    "typeLines": 3,
-   "stepComments": 12,
+   "stepComments": 13,
    "purpose": "Prove the memory notes respect the person's privacy."
   },
   {
@@ -1889,7 +1889,7 @@
    "path": "tests/offline/oversized-safety.test.ts",
    "layer": "tests-offline",
    "status": "translated",
-   "executableLines": 135,
+   "executableLines": 137,
    "typeLines": 1,
    "stepComments": 11,
    "purpose": "Prove crisis words are heard in text the room refuses, and that work stays bounded at any length (added 2026-12-11, AUDIT X1, X3, X4)."

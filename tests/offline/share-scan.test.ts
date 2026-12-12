@@ -42,32 +42,32 @@ const share = (deps: FakeDeps, id: string, expectedBeatId: string, text: string)
 	handleIntent(deps, TEST_VIEWER_ID, id, { type: 'share', expectedBeatId, text }, quiet, ADDRESS);
 
 describe('share scan depth and replays (AUDIT R9-1)', () => {
-// STEP 1: Given over-long text, Then classifyAnyLength with maxWindows 1 reads the first window only: crisis words there are heard, crisis
-//         words only past it are not; with the default every window is read, so the same text is crisis.
-	it('STEP 1: a limited scan reads the first window; the default reads them all', () => {
-		const early = `${CRISIS_LINE} ${pad(BIG)}`;
-		const late = `${pad(BIG)} ${CRISIS_LINE}`;
-		expect(classifyAnyLength(early, safety, limits, limits.safetyScanLimitedWindows).level).toBe('crisis');
-		expect(classifyAnyLength(late, safety, limits, limits.safetyScanLimitedWindows).level).toBe('normal');
-		expect(classifyAnyLength(late, safety, limits).level).toBe('crisis');
+// STEP 1: Given over-long text with crisis words only at its far end, Then every window is read and it is crisis.
+//         (Changed 2026-12-12, AUDIT R10-1) The round 9 shortcut that read one window past the request limit is gone: words are always read whole.
+	it('STEP 1: every window of an over-long text is read', () => {
+		expect(classifyAnyLength(`${CRISIS_LINE} ${pad(BIG)}`, safety, limits).level).toBe('crisis');
+		expect(classifyAnyLength(`${pad(BIG)} ${CRISIS_LINE}`, safety, limits).level).toBe('crisis');
 	});
-// STEP 2: Given a sender over the request limit, When they share crisis words (an accepted share, and an over-long one with the words
-//         first), Then each is still read and crisis begins; an ordinary share is never refused either.
-	it('STEP 2: a share is never refused over the limit, and crisis words in it are still heard', async () => {
-		for (const text of [CRISIS_LINE, `${CRISIS_LINE} ${pad(BIG)}`]) {
+// STEP 2: Given a limiter that refuses everything, When a person shares (crisis words late in an over-long share, or an ordinary share),
+//         Then nothing is refused or shortened, crisis begins for the first, and the limiter is never asked about a share (AUDIT R10-1, R10-2).
+	it('STEP 2: shares are never counted, refused or read short', async () => {
+		for (const text of [CRISIS_LINE, `${pad(BIG)} ${CRISIS_LINE}`]) {
 			const { deps, control } = limited(ALLOWED);
 			const id = await startDeps(deps);
 			const gate = (await driveDeps(deps, id, (r) => isShareGate(r.state.activeBeat))).state.activeBeat?.id as string;
 			control.answer = REFUSED;
+			control.seen = 0;
 			expect((await share(deps, id, gate, text)).ok).toBe(true);
 			expect(storedDeps(deps, id).state.crisis.active).toBe(true);
+			expect(control.seen).toBe(0);
 		}
 		const { deps, control } = limited(ALLOWED);
 		const id = await startDeps(deps);
 		const gate = (await driveDeps(deps, id, (r) => isShareGate(r.state.activeBeat))).state.activeBeat?.id as string;
 		control.answer = REFUSED;
+		control.seen = 0;
 		expect(await share(deps, id, gate, 'I made it to work every day this week.')).toMatchObject({ ok: true, value: { replayed: false } });
-		expect(control.seen).toBeGreaterThan(0);
+		expect(control.seen).toBe(0);
 	});
 // STEP 3: Given an answered beat that is not a share gate (the opening line), When a share with crisis words names it, Then it replays
 //         and nothing changes: no share could have lost that beat, so its words are not read. A finished meeting replays the same way.

@@ -81,6 +81,9 @@ describe('crisis in refused intake answers', () => {
 			expect(record.state.status).toBe('in_crisis');
 			expect(record.intake.mindText === '' || record.intake.mindText === CRISIS_LINE).toBe(true);
 			expect(record.intake.mood).toBe(fallback.mood);
+			// (Added 2026-12-12, AUDIT R10-3) The fallback is "I'd rather not say", so no mood or clean time is made up for the person.
+			expect(record.intake.mood).toBe(config.core.intakeOptions.unsaidMood);
+			if (form.cleanTime === undefined) expect(config.core.roomCopy.cleanTimePhrases[record.intake.cleanTime]).toBe('');
 			expect(entered(deps).map((e) => e.fields.source)).toEqual(['intake']);
 		}
 		const deps = fakeDeps({});

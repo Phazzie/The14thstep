@@ -18,7 +18,7 @@ export type CleanTimeChoice =
 	| 'over_five_years'
 	| 'prefer_not_to_say';
 
-export type MoodChoice = 'anxious' | 'hopeful' | 'angry' | 'numb' | 'grateful' | 'burned_out' | 'restless' | 'ashamed';
+export type MoodChoice = 'anxious' | 'hopeful' | 'angry' | 'numb' | 'grateful' | 'burned_out' | 'restless' | 'ashamed' | 'prefer_not_to_say'; // (Changed 2026-12-12, AUDIT R10-3) prefer_not_to_say added: a mood the person chose not to name.
 
 /** Exactly what the setup form posts. Every field is untrusted until src/domain/intake-validator.ts accepts it. */
 export interface RawIntakeForm {
