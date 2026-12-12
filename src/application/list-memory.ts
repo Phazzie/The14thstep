@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'memory' | 'catalog' | 'limits'>; viewerId: ViewerId (from the server hook, never the request)
 // OUTPUTS: Promise<Result<ListMemoryValue, WorkflowErrorCode>>; errors: SERVICE_UNAVAILABLE (CORRUPT_RECORD and any other storage code), BEAT_RETRYABLE (STORAGE_TIMEOUT / STORAGE_UNAVAILABLE, retryAfterMs passed through)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: listMemory(deps, viewerId) -> Promise<Result<ListMemoryValue, WorkflowErrorCode>>
 

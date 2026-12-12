@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: text: string (raw user text, trimmed but NOT yet length-checked: an over-long share or intake mindText is classified too); safety: SafetyConfig; limits: LimitsConfig (safetyScanWindowChars, safetyScanOverlapChars, safetyScanMaxWindows)
 // OUTPUTS: SafetyAssessment { level, matchedRuleIds }
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-11 (AUDIT X1). Callers classify BEFORE length validation, so a crisis line in text that is then refused as too long
 //       or invalid still starts crisis support. The rejected text itself is never stored.
 

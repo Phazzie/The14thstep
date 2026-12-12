@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every src/ file as a module (it reads them as text and syntax trees only)
 // INPUTS: the file tree under src/, tests/ and tools/
 // OUTPUTS: exit code 0 when clean; 1 with one line per violation (file:line rule-id message)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // Usage: node tools/check-boundaries.ts [root] [--skeleton-repo <dir>]
 //   root defaults to the current directory; --skeleton-repo names the git checkout that holds the `skeleton` tag (default: root).

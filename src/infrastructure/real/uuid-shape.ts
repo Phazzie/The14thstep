@@ -7,7 +7,7 @@
 // FORBIDDEN IMPORTS: src/*, every package
 // INPUTS: value: unknown
 // OUTPUTS: isLowercaseUuidV4(value): boolean
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: The Postgres adapters call this before any id reaches a uuid cast, so a malformed id never becomes a driver error (finding 35).
 //       The fakes keep their own copy of the same pattern because fakes may import nothing outside contracts; parity tests compare both.
 

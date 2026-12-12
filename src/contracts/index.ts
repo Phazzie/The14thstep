@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other layer
 // INPUTS: none
 // OUTPUTS: every exported type in src/contracts
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 
 export type * from './result';
 export type * from './ids';

@@ -6,7 +6,7 @@
 // INPUTS: none (reads the environment through environment.ts)
 // OUTPUTS: bootApp(): Promise<Result<{ services: AppServices; telemetry: TelemetrySeam }, BootErrorCode>>, memoized per process. services is the contract AppServices (src/contracts/boot.ts) with harness null; telemetry is returned beside it for hooks.server.ts to record request_failed.
 //          (Changed 2026-12-11, AUDIT X6) BootedApp also carries recheckSchema(), which hooks.server.ts calls after a 5xx response.
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: bootApp(): Promise<Result<BootedApp, BootErrorCode>>   (BootedApp = { services: AppServices; telemetry: TelemetrySeam })
 // Resolved ambiguity: STEP 2 names no failure for adapter construction. The Postgres driver parses the connection string when a pool is

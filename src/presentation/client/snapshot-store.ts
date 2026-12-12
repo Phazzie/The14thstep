@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 // INPUTS: initial RoomSnapshot; RoomEvent values from intent-client; loadFresh () => Promise<Result<RoomSnapshot, WorkflowErrorCode>> (client/snapshot-fetch.ts: a GET of the meeting's snapshot endpoint; changed 2026-12-10, AUDIT Gate 4 P3, from SvelteKit invalidate, so a failed reload never swaps the room for the error page)
 // OUTPUTS: a readable store of RoomSnapshot; apply(event); resync(); lastFailure (readable: the code of the latest workflow_failed event, or null)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // RULE: One commit emits several events that share one version (contracts/snapshot.ts). The store applies every event with version >= its current version and skips only an exact (type, version) pair it already applied (for entry_updated: (type, version, entry id); changed 2026-12-11, AUDIT W1).
 
 // Resolved ambiguity: events that arrive while a resync is in flight are held and replayed against the fresh snapshot

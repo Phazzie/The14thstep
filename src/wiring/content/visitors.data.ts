@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: readonly CharacterProfile[] with tier visitor, slugs visitor-<key>, length >= MeetingFlowConfig.visitorSeatCount (v1 1), checked by tuning-validator.ts
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import type { CharacterProfile } from '../../contracts/character';
 

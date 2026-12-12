@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: drafts: readonly DraftNote[] (untrusted model output); userTexts: readonly string[] (every user_share text from this meeting, crisis-flagged ones included); intake: UserIntake; seatedSlugs: readonly CharacterSlug[] (every roster seat); limits: LimitsConfig (maxNoteChars, verbatimRunWords, maxNotesPerMeeting)
 // OUTPUTS: readonly DraftNote[] (accepted notes, in draft order, at most limits.maxNotesPerMeeting)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Word-run matching over all user texts is O(words); expected ~70 executable lines.
 
 // SIGNATURE: filterNotes(drafts: readonly DraftNote[], userTexts: readonly string[], intake: UserIntake, seatedSlugs: readonly CharacterSlug[], limits: LimitsConfig): readonly DraftNote[]

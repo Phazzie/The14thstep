@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: text: string (raw generated text, trimmed by the AI adapter); style: StyleConfig (therapyPhrases, lessonEndingPhrases, namedEmotionWords, promptEchoPhrases, maxShareChars, emptyRuleId, overLengthRuleId)
 // OUTPUTS: readonly StyleViolation[] ([] = clean)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: checkStyle(text: string, style: StyleConfig): readonly StyleViolation[]
 

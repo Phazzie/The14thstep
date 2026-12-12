@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: text: string (already validated user text or intake mindText); safety: SafetyConfig (crisisRules, crisisAllOfRules, heavyRules, normalization)
 // OUTPUTS: SafetyAssessment { level, matchedRuleIds }
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Reset to this skeleton 2026-12-12 (AUDIT R18-10) under AGENTS.md section 6, after rounds 9 and 12 to 15 patched it. Fault
 //       attribution: specification fault. The STEP comments had become one paragraph of appended change notes, and the direction-order rules
 //       lived only in code notes, so each round patched the newest case. The STEPs below are the whole rule set, written once; the code is

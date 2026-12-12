@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: characterLines: readonly string[] (transcript-context.formatContext with window { maxEntries: null, includeUserLines: false }: character and room entries only, crisis-flagged entries dropped); userThemeHints: readonly string[] (NOT user words: the topic and the mood label only); seatedSlugs: readonly CharacterSlug[]; promptCopy: PromptCopyConfig (memoryInstruction, maxNotesToken, maxNoteCharsToken, sectionHeadings); aiCalls: AiCallConfig; limits: LimitsConfig (maxNotesPerMeeting, maxNoteChars)
 // OUTPUTS: PromptRequest { purpose: 'memory_extraction', ... }
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: buildMemoryExtractionPrompt(input: { characterLines: readonly string[]; userThemeHints: readonly string[]; seatedSlugs: readonly CharacterSlug[] }, promptCopy: PromptCopyConfig, aiCalls: AiCallConfig, limits: LimitsConfig): PromptRequest
 

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 // INPUTS: store (snapshot-store), client (intent-client), tuning (ClientTuningConfig from the meeting page load: maxPauseMs, reducedMotionMaxPauseMs, maxRetryAfterMs, defaultRetryAfterMs, maxAutoRetries), matchMedia('(prefers-reduced-motion: reduce)'), document.visibilityState; timers live here only (client side)
 // OUTPUTS: start(), stop(); a readable status ('running' | 'waiting_for_person' | 'quiet' | 'stopped_error'); sends only { type: 'advance' } intents, never a user intent
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // Resolved ambiguity (STEP 3 vs STEP 7): an auto-pass beat is never re-sent blindly. Once sent, its id is remembered and any
 // later send for it waits behind a resync, so a lost reply or a retry re-reads the server first; server idempotency covers the rest.

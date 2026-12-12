@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package (no xAI, OpenAI or Anthropic types); every non-contract layer
 // INPUTS: none (interface definitions only)
 // OUTPUTS: AiSeam, GeneratedText
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // IMPLEMENTATIONS: src/infrastructure/fakes/fixture-ai.ts, src/infrastructure/real/xai-ai.ts (Grok in v1; provisional)
 // RULES: Never returns '...' or placeholder text as success. Never invents fallback text on failure. The caller decides what a failure means.
 

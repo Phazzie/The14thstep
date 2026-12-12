@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'memory' | 'random' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'limits' | 'intakeOptions' | 'roomCopy' | 'seedHash' | 'requestLimits'> ('memory' added 2026-12-11, AUDIT X4: the owner's forget generation; 'requestLimits' added 2026-12-12, AUDIT R7-1); viewerId: ViewerId; form: RawIntakeForm; requester: RequesterAddress (AUDIT R7-1)
 // OUTPUTS: Promise<Result<StartMeetingValue, WorkflowErrorCode>>; ok({ issues, crisisSupport }) for form errors (no meeting created; crisisSupport added 2026-12-11, AUDIT X1); ok({ limitedForMs }) when the request limits refuse a valid, non-crisis start (added 2026-12-12, AUDIT R7-3); errors: ROSTER_INVALID, PLAN_INVALID, STATE_INVALID, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Intake crisis (D4) is built by meeting-factory at version 0; this file never calls crisis-transition and never changes the version.
 
 // SIGNATURE: startMeeting(deps, viewerId, form, requester) -> Promise<Result<StartMeetingValue, WorkflowErrorCode>>

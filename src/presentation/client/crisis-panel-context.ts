@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 // INPUTS: none
 // OUTPUTS: provideCrisisPanel(): Writable<CrisisPanelView | null> (called once by +layout.svelte); useCrisisPanel(): Writable<CrisisPanelView | null> (called by a page that holds a live panel)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Svelte context flows from parent to child, so the layout creates the store and a child page writes into it.
 
 import { getContext, setContext } from 'svelte';

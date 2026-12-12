@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: intake: UserIntake (displayName, cleanTime); roomCopy: RoomCopyConfig (introductionTemplate, cleanTimePhrases, introductionPartSeparator, nameToken, cleanTimeToken)
 // OUTPUTS: string (non-empty)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: composeIntroduction(intake: UserIntake, roomCopy: RoomCopyConfig): string
 

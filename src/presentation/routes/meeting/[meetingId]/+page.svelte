@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: data from ./+page.server.ts: snapshot (RoomSnapshot), clientTuning (ClientTuningConfig), inputLimits (InputLimitsCopyConfig, passed to Composer; added 2026-12-11, AUDIT X1)
 OUTPUTS: The room view: MeetingCircle, Transcript, one composer control, the "I need help" control; the live crisis panel written to the layout's store
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Create one snapshot store from the server snapshot (client/snapshot-store.ts). All rendering reads the store; nothing reads a client timer to decide who speaks.
 STEP 2: Create one intent client for this meeting id (client/intent-client.ts) and one advance loop (client/advance-loop.ts) bound to the store, the client and data.clientTuning.

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: WorkflowDeps (passed on to the routed workflow, each of which narrows it with its own Pick); viewerId: ViewerId; meetingId: MeetingId; intent: UserIntent; broadcast: BroadcastSeam (per request); requester: RequesterAddress (added 2026-12-12, AUDIT R7-1: the client address for deps.requestLimits)
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: MEETING_NOT_FOUND, STALE_BEAT, WRONG_BEAT_KIND, PASS_NOT_ALLOWED, MEETING_FINISHED, NOT_IN_CRISIS, EXPANSION_NOT_ALLOWED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE, plus whatever the routed workflow returns
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Every routed workflow receives the record loaded in STEP 1; each re-loads only after a VERSION_CONFLICT.
 
 // SIGNATURE: handleIntent(deps, viewerId, meetingId, intent, broadcast, requester) -> Promise<Result<IntentValue, WorkflowErrorCode>>

@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*, every package
 // INPUTS: RequestLimitsConfig (the four rules and maxTrackedKeys), a ClockSeam (wiring passes the system clock; tests a fixed clock)
 // OUTPUTS: a RequestLimits object
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-12 (AUDIT R6-1). Counters live in one process. Several app processes behind a load balancer would each count on
 //       their own, so the real limits would be that many times higher; a shared store is BLUEPRINT 7.3 #12.
 

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/application/*; src/presentation/*; src/wiring/app-wiring.ts
 // INPUTS: TEST_DATABASE_URL (real side, via the test runner's env), a fresh schema per run; FakeStoreControls (failNext, corruptMeeting, snapshot) on the fake side
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Each case runs twice: once against the fake, once against the real adapter, with identical expectations; real runs skip with a named reason when their env variables are absent.
 // The Postgres side loads its adapter lazily and only when TEST_DATABASE_URL is set; each run gets a fresh schema (postgres-schema.ts).
 

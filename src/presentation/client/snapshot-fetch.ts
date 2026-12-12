@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, $app/*, any *.server.ts file
 // INPUTS: meetingId (MeetingId); fetchImpl (the browser fetch by default; tests pass their own)
 // OUTPUTS: createSnapshotFetcher(meetingId, fetchImpl?): () => Promise<Result<RoomSnapshot, WorkflowErrorCode>>; never throws, never navigates
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 P3). The snapshot store resyncs through this instead of SvelteKit invalidate(), so a 404 or 503
 //       during a resync leaves the room on screen (crisis panel included) and the advance loop's retry paths run.
 

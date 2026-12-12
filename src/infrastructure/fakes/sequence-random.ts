@@ -8,7 +8,7 @@
 //         (ids '00000000-0000-4000-8000-000000000001', ...0002; seeds '0'.repeat(63)+'1', ...), which are still valid formats.
 //         unavailable true makes every call return ENTROPY_UNAVAILABLE (set once at construction; test-controls defines no random control).
 // OUTPUTS: a RandomSeam object
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/small-seams.parity.test.ts checks fake and real ids are lowercase UUID v4 and seeds are 64 lowercase hex.
 
 import type { MeetingSeed } from '../../contracts/ids';

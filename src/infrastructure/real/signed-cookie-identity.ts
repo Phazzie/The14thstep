@@ -7,7 +7,7 @@
 // INPUTS: constructor (config: CookieIdentityConfig, clock: ClockSeam) — signingSecret (secret, >= 32 bytes, never logged), maxAgeSeconds.
 //         cookieName and secureCookies reach hooks.server.ts through AppServices.cookie; this file does not read or write the cookie itself.
 // OUTPUTS: an IdentitySeam object
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // CREDENTIAL FORMAT: `${viewerId}.${issuedAtMs}.${base64url(HMAC-SHA256(signingSecret, `${viewerId}.${issuedAtMs}`))}`. Opaque to everyone else.
 // PARITY: tests/parity/small-seams.parity.test.ts (null → NO_CREDENTIAL, tampered → CREDENTIAL_INVALID, expired → CREDENTIAL_INVALID,
 //         issued → resolves, fresh → renew returns null, past half its lifetime → renew re-signs the same viewerId).

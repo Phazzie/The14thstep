@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: a meeting on fresh fakes; the GET handler called with stubbed locals (the real loadRoom for the owner, a stranger, a missing id); a fetch stub that routes to that handler or answers prepared statuses
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 P3, P6).
 
 import { describe, expect, it } from 'vitest';

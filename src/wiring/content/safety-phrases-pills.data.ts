@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: pills (pill words shared with safety-phrases-emergency.data.ts), pillCountAllOf (SafetyAllOfRule[], the family overdose rule included)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-12 (AUDIT R18-1, R18-5): split out of safety-phrases-emergency.data.ts, which outgrew 250 lines.
 
 import type { SafetyAllOfRule } from '../../contracts/config';

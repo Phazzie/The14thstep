@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'random' | 'lease'>; key: ClaimKey; now: EpochMs
 // OUTPUTS: Promise<Result<BeatClaimResult, WorkflowErrorCode>>; the BeatClaimResult is storage's answer unchanged; errors: BEAT_RETRYABLE, MEETING_NOT_FOUND, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: claimSlowBeat(deps, key, now) -> Promise<Result<BeatClaimResult, WorkflowErrorCode>>
 

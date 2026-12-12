@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'roomCopy' | 'crisis' | 'lease'>; record: MeetingRecord; trigger: CrisisTrigger ({ source: 'help_request' }); broadcast: BroadcastSeam; report: CrisisReport | null (optional; what the crisis_entered telemetry names when a classified share, not a press, started this; added 2026-12-11, AUDIT X7)
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: MEETING_FINISHED, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Share-triggered crisis is applied inside submit-user-share.ts and intake crisis inside meeting-factory (via start-meeting.ts), through the same crisis-transition.enterCrisis rule; this file serves the help request.
 
 // SIGNATURE: enterCrisis(deps, record, trigger, broadcast, report = null) -> Promise<Result<IntentValue, WorkflowErrorCode>>

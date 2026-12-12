@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: stored records; MeetingScenarioName (the full list)
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { describe, expect, it } from 'vitest';
 import type { MeetingScenarioName } from '../../src/contracts/test-controls';

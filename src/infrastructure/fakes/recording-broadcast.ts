@@ -7,7 +7,7 @@
 // INPUTS: factory createRecordingBroadcast() — no options
 // OUTPUTS: { makeBroadcast: () => BroadcastStream; controls: FakeBroadcastControls }. test-wiring sets AppServices.makeBroadcast = makeBroadcast
 //          (a zero-arg factory, same shape as the real one) and controls.broadcast = controls. One shared log spans every stream it makes.
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/broadcast.parity.test.ts runs one intent through this fake and through sse-broadcast.ts (read back from the stream)
 //         and asserts the same ordered event list, final frame included.
 // STATE (private): log RoomEvent[] (published events and final frames, in order); failures BroadcastErrorCode[];

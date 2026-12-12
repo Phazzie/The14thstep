@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, direct imports of src/wiring/* (services arrive only through event.locals), $env/*, process.env
 // INPUTS: event.locals.viewerId, event.locals.actions; event.url.searchParams 'confirm' (only to show the no-script confirm step; added 2026-12-10, AUDIT Gate 4 P13)
 // OUTPUTS: load: { notes: readonly MemoryNoteView[]; confirming: boolean }; actions.forget: { deletedCount } or error(503)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { error, type Actions, type ServerLoad } from '@sveltejs/kit';
 import type { MemoryNoteView } from '../../../contracts/memory';

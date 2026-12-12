@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; src/application/* (presentation must not import application files directly)
 // INPUTS: none (type definitions only)
 // OUTPUTS: RoomActions, StartMeetingValue, IntentValue, ListMemoryValue, ForgetMemoryValue, WorkflowDeps
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // NOTE: Every action takes viewerId first. viewerId comes from IdentitySeam in the server hook, never from the request body.
 
 import type { MeetingId, ViewerId } from './ids';

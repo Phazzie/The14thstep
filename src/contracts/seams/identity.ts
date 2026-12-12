@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package (no Clerk, Supabase Auth or cookie libraries); every non-contract layer
 // INPUTS: none (interface definitions only)
 // OUTPUTS: IdentitySeam, IssuedCredential
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // IMPLEMENTATIONS: src/infrastructure/fakes/fixed-identity.ts, src/infrastructure/real/signed-cookie-identity.ts
 // OPEN DECISION: auth beyond this owner check (accounts, sign-in) is undecided. This seam is the socket a later provider plugs into.
 

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: intent: UserIntent; state: MeetingState
 // OUTPUTS: Result<void, 'STALE_BEAT' | 'WRONG_BEAT_KIND' | 'PASS_NOT_ALLOWED' | 'MEETING_FINISHED' | 'NOT_IN_CRISIS'>
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: guardIntent(intent: UserIntent, state: MeetingState): Result<void, Extract<DomainErrorCode, 'STALE_BEAT' | 'WRONG_BEAT_KIND' | 'PASS_NOT_ALLOWED' | 'MEETING_FINISHED' | 'NOT_IN_CRISIS'>>
 

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/application/*; src/presentation/*; src/wiring/app-wiring.ts
 // INPUTS: the two zero-argument factories (sse-broadcast and recording-broadcast), each returning the contract BroadcastStream (Changed 2026-12-11, AUDIT W6: the SSE factory takes heartbeatMs; comment frames are skipped when reading events back)
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Each case runs twice: once against the fake, once against the real adapter, with identical expectations; real runs skip with a named reason when their env variables are absent.
 // Neither side needs env variables (the SSE stream is read back in-process), so nothing here skips.
 

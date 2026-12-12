@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every non-contract layer
 // INPUTS: none (type definitions only)
 // OUTPUTS: SeatView, EntryView, ComposerMode, CrisisPanelView, CrisisChoiceView, RoomSnapshot, RoomEvent
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 
 import type { BeatId, EntryId, MeetingId } from './ids';
 import type { CharacterSlug, SeatRole } from './character';

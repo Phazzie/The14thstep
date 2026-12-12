@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: profile: CharacterProfile; parent: TranscriptEntry (kind 'character_share', same speaker; parent.interaction is the Interaction it answered); contextLines: readonly string[] (transcript-context.formatContext with window { maxEntries: limits.contextEntryCount, includeUserLines: true }, crisis-flagged entries dropped); promptCopy: PromptCopyConfig (expansionInstruction, styleGuardrails, editorialChecks, sectionHeadings); aiCalls: AiCallConfig
 // OUTPUTS: PromptRequest { purpose: 'expansion', ... }
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: buildExpansionPrompt(profile: CharacterProfile, parent: TranscriptEntry, contextLines: readonly string[], promptCopy: PromptCopyConfig, aiCalls: AiCallConfig): PromptRequest
 

@@ -6,7 +6,7 @@
 // INPUTS: DATABASE_URL from the process environment (secret, never printed); src/infrastructure/real/migrations/*.sql
 // OUTPUTS: table schema_migrations (name text PRIMARY KEY, applied_at timestamptz); one line per applied file; exit code 0 when the
 //          schema is current, 1 on any failure (the run is one transaction, so a failure keeps nothing from it)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-11 (AUDIT W5). Run with `npm run db:migrate`. A second runner waits on an advisory lock instead of racing.
 // NOTE: (Changed 2026-12-11, AUDIT X5) A database set up before the ledger existed (0001, and maybe 0002, applied by hand) is baselined:
 //       with an empty ledger, each leading file whose tables all exist is recorded as applied without running it (STEP 4).

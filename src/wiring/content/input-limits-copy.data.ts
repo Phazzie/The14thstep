@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: the copy fields of InputLimitsCopyConfig (counterTemplate, overLimitLine, usedToken, maxToken); config-builder.ts adds the three numbers from LimitsConfig
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import type { InputLimitsCopyConfig } from '../../contracts/config';
 

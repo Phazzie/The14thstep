@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: vitest; src/infrastructure/real/*; process.env; network
 // INPUTS: TestServices from createTestServices, or WorkflowDeps built here on fresh fakes with chosen fixture cases
 // OUTPUTS: boot, start, send, stored, defaultIntent, drive, entries, roomOf, fakeDeps, scored, startDeps, sendDeps, storedDeps, roomDeps, driveDeps, shared constants
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import type { Beat } from '../../src/contracts/beat';
 import type { UserIntent } from '../../src/contracts/intents';

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: Omit<StyleConfig, 'maxShareChars'> (maxShareChars comes from flow-tuning.data.ts)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import type { SafetyRule, StyleConfig } from '../../contracts/config';
 

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'roomCopy' | 'crisis' | 'lease'>; record: MeetingRecord; intent: introduce intent; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: WRONG_BEAT_KIND, STALE_BEAT, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: submitIntroduction(deps, record, intent, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>>
 

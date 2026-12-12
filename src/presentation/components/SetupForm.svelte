@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: props: cleanTimeOptions, moodOptions ({ value, label }[]), issues (readonly IntakeIssue[]), submitting (boolean), limits (InputLimitsCopyConfig; added 2026-12-11, AUDIT X1)
 OUTPUTS: Form fields named exactly as RawIntakeForm: displayName, cleanTime, mood, mindText, listeningOnly, inside the parent page's POST form
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Render a labelled text input named displayName with autocomplete="off". No client length cap: no input limit reaches the browser in v1, so the server's IntakeIssue TOO_LONG is the only length check.
         (Changed 2026-12-11, AUDIT X1) The limits now reach the browser: under the name box and the mindText box show limits.counterTemplate

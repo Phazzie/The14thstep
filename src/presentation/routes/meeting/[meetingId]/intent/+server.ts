@@ -7,7 +7,7 @@
 //         event.locals.requestLimits and event.getClientAddress() (added 2026-12-12, AUDIT R6-1)
 //         (Changed 2026-12-12, AUDIT R7-1) event.locals.requestLimits no longer: handle-intent asks the limits after the owner check.
 // OUTPUTS: A text/event-stream Response carrying RoomEvent frames plus one final frame (intent_settled or workflow_failed), or a plain status (400, 403, 404, 409, 413, 415, 503) when nothing was published
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { json, type RequestHandler } from '@sveltejs/kit';
 import type { WorkflowErrorCode } from '../../../../../contracts/errors';

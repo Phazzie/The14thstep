@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: intentRules (SafetyPhraseRule[]), joined into SafetyConfig.crisisRules by safety-phrases.data.ts
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-11 (AUDIT Gate 4 C8): the phrases that say it outright and need no second word, kept apart from the concept pairs
 //       (safety-phrases-concepts.data.ts) because safety-phrases.data.ts and its siblings are near the 250-line ceiling.
 

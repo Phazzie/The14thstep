@@ -1,6 +1,6 @@
 # postgres-memory.fixture.md
 
-STATUS: AUDITED (placeholder content; storage cases for tests/parity, not FixtureScenarioName cases)
+STATUS: TESTED (placeholder content; storage cases for tests/parity, not FixtureScenarioName cases)
 
 PLACEHOLDER — capture from the live API in Phase 0 step 2; no real response recorded yet.
 

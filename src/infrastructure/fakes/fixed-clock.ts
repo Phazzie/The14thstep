@@ -7,7 +7,7 @@
 // INPUTS: constructor options { startAt: EpochMs; unavailable?: boolean } — startAt integer > 0 (test-wiring passes a fixed epoch from its
 //         scenario); unavailable true makes every now() return CLOCK_UNAVAILABLE (set once at construction, for the clock-failure tests)
 // OUTPUTS: a ClockSeam object; controls exactly as FakeClockControls: advanceBy(ms)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/small-seams.parity.test.ts checks both clocks return positive integers that never go backwards.
 
 import type { EpochMs } from '../../contracts/ids';

@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/real/*, every package
 // INPUTS: constructor options { dropAll?: boolean } — true makes every record return TELEMETRY_DROPPED (set once at construction)
 // OUTPUTS: a TelemetrySeam object; controls exactly as FakeTelemetryControls: events()
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: The fake judges nothing. Tests read events() and assert that no field holds text the test typed (names, shares, mind text) and that
 //       every field value is a string, number or boolean. A crisis_entered event carries ruleIds as ONE comma-joined string, never an array.
 

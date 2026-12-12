@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
 // INPUTS: BuiltConfig from config-builder.ts (reads core.catalog, core.flow slug fields, core.roomCopy, core.promptCopy, core.crisis, core.safety, core.style, core.intakeOptions; inputLimits added 2026-12-11, AUDIT X1; core.limits.maxNameChars added 2026-12-11, AUDIT Z1)
 // OUTPUTS: Result<void, BootErrorCode>; on failure code CONTENT_INVALID and a message listing every rule id that failed (never content text)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Numeric ranges, seat counts and the lease budget are checked by tuning-validator.ts; this file checks text and identity only.
 
 // SIGNATURE: validateContent(config: BuiltConfig): Result<void, BootErrorCode>

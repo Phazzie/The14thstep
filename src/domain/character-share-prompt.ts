@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: profile: CharacterProfile; interaction: Interaction; contextLines: readonly string[] (from transcript-context.ts, crisis-flagged entries already dropped); intake: UserIntake; intakeSafetyLevel: SafetyLevel (MeetingState.intakeSafetyLevel); topic: string | null; notes: readonly MemoryNote[] (already capped to LimitsConfig.maxNotesInPrompt by load-memory-context); heavyAckEntryText: string | null (the heavy share at pendingHeavyAck.entryId; only for 'heavy_ack'); answeredShareText: string | null (the latest meaningful user share; only for 'reflect_back', 'hard_question' and 'question'); promptCopy: PromptCopyConfig; aiCalls: AiCallConfig; roomCopy: RoomCopyConfig (cleanTimePhrases); intakeOptions: IntakeOptionsConfig (moodOptions)
 // OUTPUTS: PromptRequest { purpose: 'character_share', system, user, maxOutputTokens, temperature }
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: buildCharacterSharePrompt(input: { profile; interaction; contextLines; intake; intakeSafetyLevel; topic; notes; heavyAckEntryText; answeredShareText }, promptCopy: PromptCopyConfig, aiCalls: AiCallConfig, roomCopy: RoomCopyConfig, intakeOptions: IntakeOptionsConfig): PromptRequest
 // SIGNATURE: userContextLines(intake: UserIntake, intakeSafetyLevel: SafetyLevel, roomCopy: RoomCopyConfig, intakeOptions: IntakeOptionsConfig): string[] (added 2026-12-12, AUDIT R13-5)

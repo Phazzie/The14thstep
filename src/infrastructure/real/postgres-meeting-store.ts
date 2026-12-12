@@ -8,7 +8,7 @@
 // INPUTS: constructor (config: PostgresAdapterConfig) — connectionString (secret, never logged), statementTimeoutMs, defaultRetryAfterMs
 //         (milliseconds >= 1, v1 1000, never 0); connectTimeoutSeconds, idleTimeoutSeconds, maxConnections (pool settings, AUDIT Gate 4 G5)
 // OUTPUTS: a MeetingStoreSeam object; close() for graceful shutdown
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/meeting-store.parity.test.ts must pass against this file and in-memory-meeting-store.ts unchanged.
 // ERROR MAP: every driver error goes through mapDbError(error, table, config.defaultRetryAfterMs) in postgres-error-map.ts. Codec failures are
 //            CORRUPT_RECORD. Messages carry the SQLSTATE and table name only, never row data, SQL text or the connection string.

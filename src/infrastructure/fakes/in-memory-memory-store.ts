@@ -7,7 +7,7 @@
 // INPUTS: constructor options { maxNotesPerViewer: number (from LimitsConfig, passed by wiring); initialNotes?: MemoryNote[];
 //         retryAfterMs: number (milliseconds >= 1; test-wiring passes PostgresAdapterConfig.defaultRetryAfterMs) }
 // OUTPUTS: a MemoryStoreSeam object; controls exactly as FakeMemoryStoreControls: failNext(method, code), snapshot(viewerId)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/memory-store.parity.test.ts runs the same cases against this file and postgres-memory-store.ts.
 // STATE (private): notes Map<NoteId, MemoryNote>; savedMeetings Map<`${ownerId}|${meetingId}`, number /* stored count */>;
 //                  forgottenAt Map<ViewerId, EpochMs> (the latest deleteAllNotes time per owner; Postgres table memory_forgets, AUDIT W3);

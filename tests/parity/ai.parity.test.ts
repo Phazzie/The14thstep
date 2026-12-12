@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/application/*; src/presentation/*; src/wiring/app-wiring.ts
 // INPUTS: XAI_API_KEY, XAI_BASE_URL, XAI_MODEL (real side, via the test runner's env, never src/wiring); fixtures/xai-*.fixture.md cases named by FixtureScenarioName
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Each case runs twice: once against the fake, once against the real adapter, with identical expectations; real runs skip with a named reason when their env variables are absent. Recorded-body cases feed the real parser directly so they run without network; the fake side selects the same case with useScenario(purpose, name).
 // The real adapter talks to a local node:http server that replays canned provider bodies (no key, no network); only the live
 // smoke in STEP 8 needs XAI_API_KEY and skips with its reason when it is unset.

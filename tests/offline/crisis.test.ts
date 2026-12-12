@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: MeetingScenarioName crisis_intake, crisis_from_share, help_request, crisis_choice, stay_with_support, slow_generation; a config override with a three-line responderLines script
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Every CrisisState expectation uses the one meaning written in src/contracts/safety.ts.
 
 import { describe, expect, it } from 'vitest';

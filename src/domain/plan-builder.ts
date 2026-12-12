@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: roster: Roster; seed: MeetingSeed; listeningOnly: boolean; flow: MeetingFlowConfig (chairSlug, readerSlug, goodbyeSlug, hardQuestionSlugs, roundSeatCount, chanceScale, greetCharacterChancePer100, crosstalkChancePer100, actionLineChancePer100); actionCounts: Readonly<Record<CharacterSlug, number>> (actionLines.length per seated character); hash: SeedHashConfig
 // OUTPUTS: Result<readonly PlannedStep[], 'PLAN_INVALID'>
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Expected ~170 executable lines; if the round builders pass 200, split them into plan-rounds.ts in this layer.
 
 // SIGNATURE: buildPlan(roster: Roster, seed: MeetingSeed, listeningOnly: boolean, flow: MeetingFlowConfig, actionCounts: Readonly<Record<CharacterSlug, number>>, hash: SeedHashConfig): Result<readonly PlannedStep[], Extract<DomainErrorCode, 'PLAN_INVALID'>>

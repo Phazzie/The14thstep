@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'roomCopy' | 'crisis' | 'lease'>; record: MeetingRecord; beat: crisis_support Beat; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: NOT_IN_CRISIS, STALE_BEAT, STATE_INVALID, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: beat-completion is not used here (D2): it refuses crisis beats. crisis-transition.markSupportShown is the only state change.
 
 // SIGNATURE: runCrisisBeat(deps, record, beat, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>>

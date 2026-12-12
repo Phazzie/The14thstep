@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every non-contract layer
 // INPUTS: none (interface definitions only)
 // OUTPUTS: MemoryStoreSeam
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // IMPLEMENTATIONS: src/infrastructure/fakes/in-memory-memory-store.ts, src/infrastructure/real/postgres-memory-store.ts
 
 import type { EpochMs, MeetingId, NoteId, ViewerId } from '../ids';

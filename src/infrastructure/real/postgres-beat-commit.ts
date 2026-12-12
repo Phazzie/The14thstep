@@ -7,7 +7,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*
 // INPUTS: the pooled sql client from postgres-meeting-store.ts; CommitBeatInput; retryAfterMs = PostgresAdapterConfig.defaultRetryAfterMs
 // OUTPUTS: runBeatCommit(sql, input, retryAfterMs): Promise<Result<CommitBeatValue, StorageErrorCode>>
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // RULE: Every check that needs stored data happens inside the transaction. Any failure rolls back everything: no entry, no state, no outcome
 //       and no skip outcome is half-written. The check order C2..C11 is the same as in-memory-meeting-store.ts (C1 there is its failure
 //       injection), so both return the same code for the same bad input.

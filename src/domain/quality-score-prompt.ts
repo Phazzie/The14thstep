@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: profile: CharacterProfile; interaction: Interaction (the beat's interaction for a share; parent.interaction from the parent TranscriptEntry for an expansion); candidate: string (the generated share, style-checked clean); promptCopy: PromptCopyConfig (scoringRubric, interactionInstructions, sectionHeadings); aiCalls: AiCallConfig
 // OUTPUTS: PromptRequest { purpose: 'quality_score', ... }
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: buildQualityScorePrompt(profile: CharacterProfile, interaction: Interaction, candidate: string, promptCopy: PromptCopyConfig, aiCalls: AiCallConfig): PromptRequest
 

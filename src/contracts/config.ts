@@ -7,7 +7,7 @@
 // OUTPUTS: ClientTuningConfig, MeetingFlowConfig, PauseConfig, QualityGateConfig, SafetyConfig, StyleConfig, CrisisScriptConfig, RoomCopyConfig,
 //          PromptCopyConfig, LimitsConfig, LeaseConfig, AiCallConfig, IntakeOptionsConfig, SeedHashConfig, CharacterCatalog, InputLimitsCopyConfig,
 //          plus adapter-only slices; (Changed 2026-12-12, AUDIT R6-1) plus RequestLimitsConfig
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // NOTE: Each workflow and domain file receives only the slice(s) it names in its INPUTS. Nothing receives a whole-app config.
 
 import type { CharacterProfile, CoreCharacterSlug } from './character';

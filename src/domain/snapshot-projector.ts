@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: record: MeetingRecord; entries: readonly TranscriptEntry[]; catalog: CharacterCatalog; roomCopy: RoomCopyConfig (gatePrompts, topicOptions); script: CrisisScriptConfig
 // OUTPUTS: projectSnapshot -> RoomSnapshot; projectEntries -> readonly EntryView[] (for entries_committed and entry_updated); projectBeatChange -> the 'beat_changed' RoomEvent fields; projectCrisisPanel -> CrisisPanelView; composerFor -> ComposerMode
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Planned ~130 executable lines; if composer/entry mapping grows, split entry-view-projector.ts out.
 
 // SIGNATURE: projectSnapshot(record: MeetingRecord, entries: readonly TranscriptEntry[], catalog: CharacterCatalog, roomCopy: RoomCopyConfig, script: CrisisScriptConfig): RoomSnapshot; projectEntries(record: MeetingRecord, entries: readonly TranscriptEntry[], catalog: CharacterCatalog): readonly EntryView[]; projectBeatChange(record: MeetingRecord, roomCopy: RoomCopyConfig, script: CrisisScriptConfig): { beat; composer; gatePromptText; topicOptions; crisisChoice }; projectCrisisPanel(record: MeetingRecord, script: CrisisScriptConfig): CrisisPanelView; composerFor(state: MeetingState): ComposerMode

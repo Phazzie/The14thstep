@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: form: RawIntakeForm (every field unknown); limits: LimitsConfig (maxNameChars, maxMindChars); options: IntakeOptionsConfig (cleanTimeOptions, moodOptions); roomCopy: RoomCopyConfig (nameToken, cleanTimeToken)
 // OUTPUTS: { ok: true; intake: UserIntake } | { ok: false; issues: readonly IntakeIssue[] } (issues non-empty, one per failing field, in form field order)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: validateIntake(form: RawIntakeForm, limits: LimitsConfig, options: IntakeOptionsConfig, roomCopy: RoomCopyConfig): { ok: true; intake: UserIntake } | { ok: false; issues: readonly IntakeIssue[] }
 // SIGNATURE: collapseName(raw: string): string (added 2026-12-12, AUDIT R11-1: the trimmed, single-spaced name that is measured, stored and classified; direction characters removed, AUDIT R16-1)

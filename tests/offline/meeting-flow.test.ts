@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: MeetingScenarioName happy_path, listening_only_auto_pass, heavy_ack, character_skipped, expansion_added, reflection_with_summary, reflection_with_fallback; controls.broadcast.closeAfter; config overrides (maxNotesPerViewer 0)
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { describe, expect, it } from 'vitest';
 import type { Beat } from '../../src/contracts/beat';

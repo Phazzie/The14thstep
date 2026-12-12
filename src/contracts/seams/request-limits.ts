@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every non-contract layer
 // INPUTS: none (interface definitions only)
 // OUTPUTS: RequestLimits, LimitDecision, RequesterAddress (added 2026-12-12, AUDIT R7-2)
-// STATUS: AUDITED (contract types; added 2026-12-12, AUDIT R6-1)
+// STATUS: TESTED (contract types; added 2026-12-12, AUDIT R6-1)
 // IMPLEMENTATIONS: src/infrastructure/real/in-memory-request-limits.ts (used by app-wiring and test-wiring alike; it has no outside dependency)
 // NOTE: (Changed 2026-12-12, AUDIT R7-1) The application layer asks this seam (WorkflowDeps.requestLimits), after the owner check, so
 //       the presentation routes no longer call it.

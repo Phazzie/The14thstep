@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package (no Postgres, Supabase or SQL types); every non-contract layer
 // INPUTS: none (interface definitions only)
 // OUTPUTS: MeetingStoreSeam, CommitBeatInput, CommitBeatValue, ClaimBeatInput
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // IMPLEMENTATIONS: src/infrastructure/fakes/in-memory-meeting-store.ts, src/infrastructure/real/postgres-meeting-store.ts
 // PARITY: tests/parity/meeting-store.parity.test.ts runs against both.
 

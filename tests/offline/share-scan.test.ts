@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: the built SafetyConfig and LimitsConfig (the first configured crisis phrase, used as data only); fake deps with a stub RequestLimits
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: The speed case uses a generous bound so it fails only when the classifier loses its word index, never on a slow machine.
 
 import { describe, expect, it } from 'vitest';

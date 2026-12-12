@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'telemetry' | 'catalog' | 'roomCopy' | 'crisis'> (meetings: commitBeat, loadEntry, loadTranscript (AUDIT W1); telemetry: broadcast_dropped; catalog, roomCopy, crisis: projection only); input: CommitBeatInput whose nextState.version still equals expectedVersion (unstamped); record: MeetingRecord (pre-commit); broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<CommitBeatValue, CommitErrorCode>>; VERSION_CONFLICT, CLAIM_LOST and DUPLICATE_ENTRY are returned raw so the caller can reload, stop or replay; STATE_INVALID for a broken invariant; other storage errors map to BEAT_RETRYABLE or SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Three storage codes come back raw on purpose; callers own the retry policy because only they can rebuild nextState.
 // NOTE: Every caller's deps Pick includes the five keys above, so a caller can always pass its own deps down.
 

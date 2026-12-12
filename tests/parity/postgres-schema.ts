@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/application/*; src/presentation/*; src/wiring/*; vitest
 // INPUTS: TEST_DATABASE_URL from the test runner's env (never from src/wiring)
 // OUTPUTS: PG_SKIP_REASON (null when the real side can run); openSchema() → { connectionString, run, drop }
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added by Agent T (2026-12-10). The connection string carries `options=-c search_path=<schema>`, so the adapters, which use
 //       unqualified table names, only ever see this run's tables. The schema is dropped by drop().
 

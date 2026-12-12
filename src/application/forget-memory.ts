@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'memory' | 'clock' | 'telemetry'>; viewerId: ViewerId
 // OUTPUTS: Promise<Result<ForgetMemoryValue, WorkflowErrorCode>>; errors: BEAT_RETRYABLE, SERVICE_UNAVAILABLE (also on CLOCK_UNAVAILABLE, AUDIT W3)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: forgetMemory(deps, viewerId) -> Promise<Result<ForgetMemoryValue, WorkflowErrorCode>>
 

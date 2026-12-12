@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: MeetingScenarioName happy_path, slow_generation, beat_retryable, expansion_added; controls.meetings.failNext, controls.ai.failNext, controls.clock.advanceBy
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { describe, expect, it } from 'vitest';
 import type { Beat } from '../../src/contracts/beat';

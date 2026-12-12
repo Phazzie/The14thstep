@@ -5,7 +5,7 @@
 -- FORBIDDEN IMPORTS: none (SQL has no imports)
 -- INPUTS: none (applied after 0001-initial-schema.sql by tools/migrate.ts, in one transaction; no parameters)
 -- OUTPUTS: table memory_forgets
--- STATUS: TRANSLATED
+-- STATUS: TESTED
 -- USED BY: postgres-memory-store.ts (deleteAllNotes writes it; saveMeetingNotes reads it under the per-owner advisory lock)
 -- NOTE: Added 2026-12-11 (AUDIT W3). A meeting created at or before an owner's forgotten_at stores no notes when it closes later, so
 --       "forget everything" in one tab is not undone by a meeting that finishes in another tab afterwards.

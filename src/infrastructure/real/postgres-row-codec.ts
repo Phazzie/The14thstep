@@ -7,7 +7,7 @@
 // INPUTS: raw rows as unknown (objects returned by the postgres driver); contract values to encode
 // OUTPUTS: decodeMeetingRow, decodeEntryRow, decodeOutcomeJson, decodeNoteRow → Result<contract value, 'CORRUPT_RECORD'>;
 //          encodeMeetingRow, encodeEntryRow, encodeOutcomeJson, encodeNoteRow → plain column objects for INSERT/UPDATE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // RULE: Every contract field is required. A missing or malformed column or field = CORRUPT_RECORD whose message names the column or field
 //       path, never its value. Nothing defaults, nothing is coerced. schemaVersion other than 1 = CORRUPT_RECORD until a migration step is
 //       added here and noted in BLUEPRINT 0. Unknown extra keys inside jsonb are not carried over, so decode(encode(x)) equals x exactly.

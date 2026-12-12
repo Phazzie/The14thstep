@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: state: MeetingState; trigger: CrisisTrigger (enterCrisis only); now: EpochMs
 // OUTPUTS: each function -> Result<MeetingState, 'MEETING_FINISHED' | 'NOT_IN_CRISIS' | 'STATE_INVALID'>; version is copied unchanged
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: The four functions are the four edges of one lifecycle (contracts/safety.ts): enterCrisis -> markSupportShown -> resumeFromCrisis or stayWithSupport. This file is the only writer of CrisisState fields.
 
 // SIGNATURE: enterCrisis(state: MeetingState, trigger: CrisisTrigger, now: EpochMs): Result<MeetingState, DomainErrorCode>; markSupportShown(state: MeetingState, now: EpochMs): Result<MeetingState, DomainErrorCode>; resumeFromCrisis(state: MeetingState, now: EpochMs): Result<MeetingState, DomainErrorCode>; stayWithSupport(state: MeetingState, now: EpochMs): Result<MeetingState, DomainErrorCode>

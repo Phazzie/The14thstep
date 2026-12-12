@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/real/*, every package
 // INPUTS: none
 // OUTPUTS: a RequestLimits object
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-12 (AUDIT R6-1). The real counting limiter is tested on its own in tests/parity/request-limits.test.ts, and the
 //       routes' refusals with a stub in tests/offline/request-limits-route.test.ts.
 

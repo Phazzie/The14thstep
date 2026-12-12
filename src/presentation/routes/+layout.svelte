@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: data.collapsedCrisisPanel (CrisisPanelView) from ./+layout.server.ts; the live crisis panel store from client/crisis-panel-context.ts; children (slot)
 OUTPUTS: The page frame: skip link, CrisisBanner, main landmark holding the child page (error pages included)
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Create the crisis panel store with provideCrisisPanel() before any child renders.
 STEP 2: Render a "skip to main content" link as the first focusable element.

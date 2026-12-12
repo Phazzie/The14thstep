@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 // INPUTS: InputLimitsCopyConfig (from a server load), the box's current text, its limit
 // OUTPUTS: lengthOf(text), counterLine(copy, text, max), isOverLimit(text, max)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Advisory only. Nothing here blocks sending: the server checks the length and, before that, listens for safety in whatever was written.
 
 import type { InputLimitsCopyConfig } from '../../contracts/config';

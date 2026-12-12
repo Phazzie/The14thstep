@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: rule: SpeakerRule; state: MeetingState (lastNonChairSpeaker); roster: Roster; latestMeaningfulUserText: string | null (loaded by the caller from the last meaningful gate outcome's entry); nextPlannedSpeaker: CharacterSlug | null; flow: MeetingFlowConfig (chairSlug, goodbyeSlug, parallelStoryRules)
 // OUTPUTS: CharacterSlug (always a seated slug)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: resolveSpeaker(rule: SpeakerRule, state: MeetingState, roster: Roster, latestMeaningfulUserText: string | null, nextPlannedSpeaker: CharacterSlug | null, flow: MeetingFlowConfig): CharacterSlug
 

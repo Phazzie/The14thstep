@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: entries: readonly TranscriptEntry[] (sequence order); roster: Roster; catalog: CharacterCatalog; userDisplayName: string; window: { maxEntries: number | null; includeUserLines: boolean }; roomLabel: string (PromptCopyConfig.roomSpeakerLabel, passed by the caller)
 // OUTPUTS: readonly string[] (one line per kept entry, oldest first; [] when nothing is kept)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Callers choose the window. Character share and expansion: { maxEntries: limits.contextEntryCount, includeUserLines: true }. Close summary: { maxEntries: null, includeUserLines: true } (whole meeting). Memory extraction: { maxEntries: null, includeUserLines: false }.
 
 // SIGNATURE: formatContext(entries: readonly TranscriptEntry[], roster: Roster, catalog: CharacterCatalog, userDisplayName: string, window: { maxEntries: number | null; includeUserLines: boolean }, roomLabel: string): readonly string[]

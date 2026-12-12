@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: PromptCopyConfig
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import type { PromptCopyConfig } from '../../contracts/config';
 

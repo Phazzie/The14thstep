@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every non-contract layer
 // INPUTS: none (interface definitions only)
 // OUTPUTS: RandomSeam
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // IMPLEMENTATIONS: src/infrastructure/fakes/sequence-random.ts, src/infrastructure/real/crypto-random.ts
 // NOTE: Seeded choices INSIDE a meeting never call this seam. They derive from MeetingRecord.seed in src/domain/seeded-choice.ts.
 

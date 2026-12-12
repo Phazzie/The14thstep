@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
 // INPUTS: BuiltConfig from config-builder.ts (core.flow numbers, core.pauses, core.quality, core.limits, core.lease, core.aiCalls, core.seedHash, core.style.maxShareChars, core.safety.normalization numbers, xai, postgres, cookie, clientTuning, sse, requestLimits (AUDIT R6-1))
 // OUTPUTS: Result<void, BootErrorCode>; on failure code CONTENT_INVALID and a message listing every rule id that failed
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: validateTuning(config: BuiltConfig): Result<void, BootErrorCode>
 

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: raw RawIntakeForm values; built config (LimitsConfig, IntakeOptionsConfig)
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { describe, expect, it } from 'vitest';
 import type { IntakeIssue, RawIntakeForm } from '../../src/contracts/intake';

@@ -7,7 +7,7 @@
 // INPUTS: zero-arg factory createSseBroadcast() — no config. app-wiring sets AppServices.makeBroadcast = createSseBroadcast. (Changed 2026-12-11, AUDIT W6: the factory now takes heartbeatMs from SseAdapterConfig, and app-wiring sets makeBroadcast = () => createSseBroadcast(config.sse.heartbeatMs).)
 // OUTPUTS: BroadcastStream { broadcast, stream, opened, writeFinal, close }. The route returns `stream` with Content-Type text/event-stream,
 //          writes its closing 'intent_settled' or 'workflow_failed' frame through writeFinal, then calls close().
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/broadcast.parity.test.ts reads `stream` back and compares the event list with recording-broadcast.ts.
 
 import type { RoomEvent } from '../../contracts/snapshot';

@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: data from ./+page.server.ts: scenarioNames (readonly string[]), selected (string | null), snapshot (RoomSnapshot | null), inputLimits (InputLimitsCopyConfig; added 2026-12-12, AUDIT G6-1)
 OUTPUTS: A scenario picker plus the same room components rendering the selected snapshot
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Render a clear "DEVELOPMENT HARNESS - fake data" banner at the top.
 STEP 2: Render a list of scenario links (?scenario=<name>) from scenarioNames, each with its catalog description.

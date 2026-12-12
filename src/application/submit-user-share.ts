@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'safety' | 'roomCopy' | 'crisis' | 'limits' | 'lease'>; record: MeetingRecord; intent: share intent; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: SHARE_TEXT_INVALID, WRONG_BEAT_KIND, STALE_BEAT, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Heavy routing (pendingHeavyAck) lives only in beat-completion (D21); this file passes the safety level and applies crisis entry only.
 
 // SIGNATURE: submitUserShare(deps, record, intent, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>>

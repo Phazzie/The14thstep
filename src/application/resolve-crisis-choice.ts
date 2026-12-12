@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'roomCopy' | 'crisis' | 'lease'>; record: MeetingRecord; intent: resume_meeting | stay_with_support intent; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: NOT_IN_CRISIS, WRONG_BEAT_KIND, STALE_BEAT, STATE_INVALID, STATE_CHANGED, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Stay ends the meeting gently (BLUEPRINT 0.4 and 7.3 default, D10/D11): scripted closing lines, no AI summary, no memory extraction.
 
 // SIGNATURE: resolveCrisisChoice(deps, record, intent, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>>

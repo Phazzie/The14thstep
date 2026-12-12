@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: fixed seeds, built config, config overrides for invalid seat counts and an empty hardQuestionSlugs
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { describe, expect, it } from 'vitest';
 import type { MeetingPhase, PlannedStep } from '../../src/contracts/beat';

@@ -9,7 +9,7 @@
 //          (Changed 2026-12-12, AUDIT R6-1) locals also carry requestLimits. (Changed 2026-12-12, AUDIT R7-1) No longer: the workflows hold it.
 //          (Changed 2026-12-12, AUDIT R7-2) init also logs readAddressNotice() at boot of a production build.
 //          (Changed 2026-12-12, AUDIT R18-11) handle also sets frame, sniffing and referrer headers on every response.
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: svelte.config.js points kit.files.hooks.server at this file, so the hook lives in wiring, not presentation.
 
 // SIGNATURE: init: ServerInit

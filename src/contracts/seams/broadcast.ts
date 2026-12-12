@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every non-contract layer
 // INPUTS: none (interface definitions only)
 // OUTPUTS: BroadcastStream, BroadcastSeam
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // IMPLEMENTATIONS: src/infrastructure/fakes/recording-broadcast.ts, src/infrastructure/real/sse-broadcast.ts
 // RULE: Called only by src/application/commit-then-broadcast.ts, only after MeetingStoreSeam.commitBeat returned ok.
 

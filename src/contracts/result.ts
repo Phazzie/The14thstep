@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package and every other layer
 // INPUTS: none (type definitions only)
 // OUTPUTS: Result<T, E>, Failure<E>
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 
 /** Every seam and workflow returns this. Nothing crossing a boundary may throw or swallow a failure. */
 export type Result<T, E extends string> =

@@ -5,7 +5,7 @@
 -- FORBIDDEN IMPORTS: none (SQL has no imports)
 -- INPUTS: none (run once against an empty database by the migration runner; no parameters)
 -- OUTPUTS: tables meetings, transcript_entries, beat_claims, memory_notes, memory_saves
--- STATUS: TRANSLATED
+-- STATUS: TESTED
 -- USED BY: postgres-meeting-store.ts, postgres-beat-commit.ts, postgres-memory-store.ts, postgres-row-codec.ts, postgres-state-codec.ts
 -- RULE: Every jsonb column holds a contract value with schemaVersion 1. The codecs validate it on every read and every field is required.
 -- OPEN DECISION: where the database lives (BLUEPRINT 7.3). Nothing here depends on the host.

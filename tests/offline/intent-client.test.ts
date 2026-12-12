@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: a stub fetch answering prepared Responses (plain statuses, SSE bodies, a thrown network error)
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 P6, P15).
 
 import { describe, expect, it } from 'vitest';

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'memory' | 'ai' | 'random' | 'catalog' | 'promptCopy' | 'limits' | 'aiCalls' | 'intakeOptions'>; record: MeetingRecord (the meeting being closed); entries: readonly TranscriptEntry[] (its whole transcript, already loaded by close-meeting); now: EpochMs
 // OUTPUTS: Promise<Result<{ notesSaved: number; notesRejected: number }, WorkflowErrorCode>>; never fails the caller: every problem returns ok({ notesSaved: 0, notesRejected }) (both integers >= 0)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Called only by close-meeting.ts (D19): prepareMeetingNotes before its final commit, storeMeetingNotes only after that commit succeeds, so a close that never commits (help pressed during close, then Stay) stores nothing. The Stay close never calls it. (Changed 2026-12-10, AUDIT Gate 3 A1)
 
 // SIGNATURE: saveMeetingMemory(deps, record, entries, now) -> Promise<Result<{ notesSaved: number; notesRejected: number }, WorkflowErrorCode>>

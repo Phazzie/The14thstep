@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'random' | 'catalog' | 'roomCopy'>; record: MeetingRecord; beat: room_line | character_action Beat; now: EpochMs
 // OUTPUTS: Result<{ outcome: BeatOutcome; draftEntries: DraftEntry[] }, WorkflowErrorCode>; errors: PLAN_INVALID, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: runScriptedBeat(deps, record, beat, now) -> Result<ScriptedBeatRun, WorkflowErrorCode>
 

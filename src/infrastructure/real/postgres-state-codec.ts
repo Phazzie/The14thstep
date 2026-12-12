@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*, every package (pure parsing)
 // INPUTS: value: unknown (the parsed jsonb)
 // OUTPUTS: decodeMeetingState(value): Result<MeetingState, 'CORRUPT_RECORD'>
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // RULE: Every MeetingState field is required. A missing, extra-typed or malformed field = CORRUPT_RECORD whose message names the field path,
 //       never its value. No field has a default; the codec never coerces, rounds or repairs. Semantic rules beyond shape and the ranges the
 //       contracts state belong to domain (STATE_INVALID), not here.

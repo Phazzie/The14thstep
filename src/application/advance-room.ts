@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'memory' | 'ai' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'quality' | 'style' | 'crisis' | 'roomCopy' | 'promptCopy' | 'limits' | 'lease' | 'aiCalls' | 'intakeOptions'> (a superset of every helper it calls); record: MeetingRecord (owner-checked, guarded); intent: advance intent; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: WRONG_BEAT_KIND, STALE_BEAT, STATE_INVALID, BEAT_IN_PROGRESS, BEAT_RETRYABLE, STATE_CHANGED, SERVICE_UNAVAILABLE, plus whatever a delegated workflow returns
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: If this file nears 200 executable lines, move the next-beat rule (STEP 8) into its own application helper (a BLUEPRINT change).
 
 // SIGNATURE: advanceRoom(deps, record, intent, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>>

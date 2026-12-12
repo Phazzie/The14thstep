@@ -8,7 +8,7 @@
 //         test-wiring loads every case from fixtures/*.fixture.md (each case heading names its FixtureScenarioName); each case holds 1..n results.
 //         The case shape is local to this file and never exported to core layers.
 // OUTPUTS: an AiSeam object; controls exactly as FixtureAiControls: useScenario(purpose, scenario), failNext(purpose, code, retryAfterMs), callCount(purpose)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/ai.parity.test.ts feeds the captured raw bodies through xai-response-parser.ts and asserts this fake returns
 //         the same contract result for the same FixtureScenarioName, so the fake never answers something the real adapter could not.
 // RULES (same as xai-ai.ts): never return '...' or placeholder text as success; never invent fallback text; purpose mismatch is AI_MALFORMED.

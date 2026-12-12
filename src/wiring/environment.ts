@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: process.env anywhere else; src/domain/*; src/application/*; src/infrastructure/*; src/presentation/*
 // INPUTS: the raw environment map from $env/dynamic/private (string | undefined values)
 // OUTPUTS: Result<AppEnvironment, BootErrorCode>; AppEnvironment is declared in src/contracts/boot.ts (no new type here); readOriginNotice() / originNotice(raw): string | null, the boot-log warning when a production build has no ORIGIN (added 2026-12-10, AUDIT Gate 4 P11); readAddressNotice() / addressNotice(raw): string | null, the same for ADDRESS_HEADER (added 2026-12-12, AUDIT R7-2)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: readEnvironment(): Result<AppEnvironment, BootErrorCode>   (reads $env/dynamic/private once)
 // SIGNATURE: parseEnvironment(raw: Readonly<Record<string, string | undefined>>): Result<AppEnvironment, BootErrorCode>   (pure; test entry)

@@ -7,7 +7,7 @@
 // OUTPUTS: { snapshot: RoomSnapshot; clientTuning: ClientTuningConfig; crisisPanel: CrisisPanelView } or error(404) / error(503) / error(500)
 //          (crisisPanel added 2026-12-10, AUDIT Gate 4 P7: the root layout renders it on the server, so a room loaded mid-crisis shows the expanded banner before any script runs)
 //          (inputLimits: InputLimitsCopyConfig added 2026-12-11, AUDIT X1: the share box's length counter)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { error, type ServerLoad } from '@sveltejs/kit';
 import type { ClientTuningConfig, InputLimitsCopyConfig } from '../../../../contracts/config';

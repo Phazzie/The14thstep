@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: a level, phrase lists, optional unless phrases (from the safety-phrases*.data.ts files)
 // OUTPUTS: SafetyPhraseRule[] and SafetyAllOfRule values
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 C2) when the phrase data split into several files, so every file names its rules the same way.
 
 import type { SafetyAllOfRule, SafetyPhraseRule } from '../../contracts/config';

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package and every other layer
 // INPUTS: none (type definitions only)
 // OUTPUTS: CleanTimeChoice, MoodChoice, RawIntakeForm, UserIntake, IntakeIssue
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 
 /** Clean time is a fixed choice (the old app used free text and string-matched it). Newcomer = first_meeting | under_week | not_clean_now. */
 export type CleanTimeChoice =

@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*
 // INPUTS: constructor (config: PostgresAdapterConfig, maxNotesPerViewer: number from LimitsConfig, passed by wiring)
 // OUTPUTS: a MemoryStoreSeam object
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/memory-store.parity.test.ts must pass against this file and in-memory-memory-store.ts unchanged.
 // ERROR MAP: every driver error goes through mapDbError(error, table, config.defaultRetryAfterMs) in postgres-error-map.ts; codec failures
 //            are CORRUPT_RECORD. Note text never appears in error messages or logs.

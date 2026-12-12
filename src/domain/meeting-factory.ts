@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: meetingId: MeetingId; ownerId: ViewerId; seed: MeetingSeed; now: EpochMs; intake: UserIntake; roster: Roster; plan: readonly PlannedStep[]; intakeSafetyLevel: SafetyLevel (safety-classifier.ts result for intake.mindText, from start-meeting); forgetGeneration: number (the owner's forget generation read by start-meeting, -1 when unknown; added 2026-12-11, AUDIT X4)
 // OUTPUTS: Result<MeetingRecord, 'STATE_INVALID'> with state.version 0, also when intake starts in crisis
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: createMeetingRecord(input: { meetingId: MeetingId; ownerId: ViewerId; seed: MeetingSeed; now: EpochMs; intake: UserIntake; roster: Roster; plan: readonly PlannedStep[]; intakeSafetyLevel: SafetyLevel; forgetGeneration: number }): Result<MeetingRecord, Extract<DomainErrorCode, 'STATE_INVALID'>>
 

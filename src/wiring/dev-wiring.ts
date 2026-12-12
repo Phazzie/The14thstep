@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/presentation/*; src/infrastructure/* directly (fakes arrive only through harness-loader.ts -> test-wiring.ts)
 // INPUTS: none
 // OUTPUTS: bootDevApp(): Promise<Result<{ services: AppServices; telemetry: TelemetrySeam }, BootErrorCode>>, the same shape as app-wiring's bootApp
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Imported only by hooks.server.ts inside an import.meta.env.DEV branch, which the production build removes, so this file, harness-loader.ts, test-wiring.ts and every fake stay out of the production bundle. check-boundaries.ts enforces that.
 
 // SIGNATURE: bootDevApp(): Promise<Result<BootedApp, BootErrorCode>>

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: contextLines: readonly string[] (transcript-context.formatContext with window { maxEntries: null, includeUserLines: true }: the whole meeting, crisis-flagged entries dropped); topic: string | null; displayName: string; promptCopy: PromptCopyConfig (summaryInstruction, styleGuardrails, sectionHeadings); aiCalls: AiCallConfig
 // OUTPUTS: PromptRequest { purpose: 'close_summary', ... }
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: buildCloseSummaryPrompt(contextLines: readonly string[], topic: string | null, displayName: string, promptCopy: PromptCopyConfig, aiCalls: AiCallConfig): PromptRequest
 

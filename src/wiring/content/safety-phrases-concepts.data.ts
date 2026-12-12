@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: conceptAllOfRules (SafetyAllOfRule[]), joined into SafetyConfig.crisisAllOfRules by safety-phrases.data.ts
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-11 (AUDIT Gate 4 C8). Every rule names its groups from safety-concepts.data.ts and keeps them close (withinWords), so a
 //       long share never stitches far-apart words together. Each unless list names the everyday uses of that pairing, built around the
 //       matched words or right beside them; no history word ("used to", "years ago") excuses any of these.

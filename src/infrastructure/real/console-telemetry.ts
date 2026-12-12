@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*, vendor logging SDKs
 // INPUTS: none
 // OUTPUTS: a TelemetrySeam object
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import type { Result } from '../../contracts/result';
 import type { TelemetryErrorCode } from '../../contracts/errors';

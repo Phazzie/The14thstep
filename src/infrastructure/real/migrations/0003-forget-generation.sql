@@ -5,7 +5,7 @@
 -- FORBIDDEN IMPORTS: none (SQL has no imports)
 -- INPUTS: none (applied after 0002-memory-forgets.sql by tools/migrate.ts, in one transaction; no parameters)
 -- OUTPUTS: column memory_forgets.generation; column meetings.forget_generation
--- STATUS: TRANSLATED
+-- STATUS: TESTED
 -- USED BY: postgres-memory-store.ts (forgetGeneration reads it, deleteAllNotes adds 1, saveMeetingNotes compares under the per-owner advisory
 --          lock); postgres-meeting-store.ts and postgres-row-codec.ts (meetings.forget_generation = MeetingRecord.forgetGeneration)
 -- NOTE: Added 2026-12-11 (AUDIT X4). The W3 rule compared meetings.created_at with memory_forgets.forgotten_at, two app-clock readings that

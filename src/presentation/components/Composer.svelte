@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: props: mode ('introduce' | 'share'), beat (the active user_gate Beat), gatePromptText, listeningOnly, inFlight (boolean), notice (the page's scripted line for this gate, '' for none), text (bindable: the page owns the typed words), labels, limits (InputLimitsCopyConfig; added 2026-12-11, AUDIT X1); callbacks onIntroduce(), onShare(text), onPass(). (Changed 2026-12-10, AUDIT Gate 4 P1, P10: lastReply replaced by notice and a bindable text)
 OUTPUTS: The gate control; calls exactly one callback per press
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: If listeningOnly is true and mode is share, render nothing: the server auto-passes share gates and the composer never opens.
 STEP 2: Show gatePromptText from the snapshot as the label (copy lives on the server).

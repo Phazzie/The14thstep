@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*, every package (pure parsing)
 // INPUTS: the parsed JSON body as unknown
 // OUTPUTS: parseGeneratedText, parseQualityScore, parseDraftNotes → Result<contract value, AiErrorCode>
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // RULE: Required fields fail closed (AI_MALFORMED). Optional metadata (usage, id, model, system_fingerprint) is ignored, never required.
 //       The parser never repairs content: no rounding, clamping, truncating or invented text.
 

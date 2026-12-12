@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package and every other layer
 // INPUTS: none (type definitions only)
 // OUTPUTS: PromptPurpose, PromptRequest
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 
 export type PromptPurpose = 'character_share' | 'quality_score' | 'close_summary' | 'memory_extraction' | 'expansion';
 

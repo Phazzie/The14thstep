@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: dangerRules (SafetyPhraseRule[]), dangerAllOfRules (SafetyAllOfRule[])
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 C2): split out of safety-phrases.data.ts, which outgrew 250 lines. Spanish lives here too.
 
 import type { SafetyAllOfRule, SafetyPhraseRule } from '../../contracts/config';

@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/real/*, every package
 // INPUTS: one value as unknown: a MeetingRecord, MeetingState, TranscriptEntry or BeatOutcome the fake is about to store or return
 // OUTPUTS: isMeetingRecordShape, isMeetingStateShape, isEntryShape, isOutcomeShape → boolean (true = the Postgres codec decodes it)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: each function mirrors one decoder STEP for STEP: decodeMeetingRow, decodeEntryRow, decodeOutcomeJson (postgres-row-codec.ts) and
 //         decodeMeetingState with its private decoders (postgres-state-codec.ts). A value they reject (CORRUPT_RECORD) is false here.
 //         Fakes may not import src/infrastructure/real/*, so the rules are restated here; a codec STEP change must be copied here too.

@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: props: entry (EntryView), expanding (boolean), onExpand (entryId) => void
 OUTPUTS: One entry: speaker label, text, optional "tell me more" button
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Render speakerLabel (empty for room lines, which render in the room-line style instead).
 STEP 2: Render text as plain text only (Svelte text binding, never {@html}). For kinds crisis_script and room_line, split text on '\n' and render each part as its own line (one crisis_script entry holds every responder line of a support beat; the Stay close is one room_line entry of joined lines).

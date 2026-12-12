@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'catalog' | 'roomCopy' | 'crisis'>; viewerId: ViewerId; meetingId: MeetingId
 // OUTPUTS: Promise<Result<RoomSnapshot, WorkflowErrorCode>>; errors: MEETING_NOT_FOUND, BEAT_RETRYABLE, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: loadRoom(deps, viewerId, meetingId) -> Promise<Result<RoomSnapshot, WorkflowErrorCode>>
 

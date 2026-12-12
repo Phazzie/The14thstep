@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: sections: ReadonlyArray<{ key: PromptSectionKey; body: string | readonly string[] }> (in the order the builder wants them); headings: PromptCopyConfig['sectionHeadings']
 // OUTPUTS: string (sections joined by one blank line; '' when every section is empty)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: renderSections(sections: ReadonlyArray<{ key: PromptSectionKey; body: string | readonly string[] }>, headings: PromptCopyConfig['sectionHeadings']): string
 

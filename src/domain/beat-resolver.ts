@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: record: MeetingRecord; latestMeaningfulUserText: string | null (caller loads it from the entry of the last GateOutcomeFact with meaningful true; crisis-classified shares are never meaningful); flow: MeetingFlowConfig; pauses: PauseConfig
 // OUTPUTS: Result<{ beat: Beat; skippedConditionCursors: readonly number[] }, 'CURSOR_OUT_OF_RANGE' | 'STATE_INVALID'>
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Planned size ~140 executable lines; crisis and heavy-ack branches stay here because they decide which beat id is current.
 
 // SIGNATURE: resolveBeat(record: MeetingRecord, latestMeaningfulUserText: string | null, flow: MeetingFlowConfig, pauses: PauseConfig): Result<{ beat: Beat; skippedConditionCursors: readonly number[] }, Extract<DomainErrorCode, 'CURSOR_OUT_OF_RANGE' | 'STATE_INVALID'>>

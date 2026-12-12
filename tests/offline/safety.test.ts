@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: safety-phrases.data.ts through the built SafetyConfig
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { describe, expect, it } from 'vitest';
 import { buildTestConfig, TEST_SHARE_TEXT } from '../../src/wiring/test-wiring';

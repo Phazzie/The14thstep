@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: process.env, $env/*; src/infrastructure/*; src/application/*; src/presentation/*
 // INPUTS: AppEnvironment (from environment.ts, or test-wiring's fixed test record), every src/wiring/content/*.data.ts export
 // OUTPUTS: BuiltConfig (src/contracts/boot.ts): { core, xai, postgres, cookie, clientTuning, sse, inputLimits (AUDIT X1), requestLimits (AUDIT R6-1) }, where core holds catalog, flow, pauses, quality, safety, style, crisis, roomCopy, promptCopy, limits, lease, aiCalls, intakeOptions, seedHash
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: buildConfig(env: AppEnvironment): BuiltConfig
 

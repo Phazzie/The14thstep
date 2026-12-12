@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: displayName: string; crisis: CrisisState (resourcesExpanded); script: CrisisScriptConfig (responderLines, resourceTitle, resourceLines, choicePromptText, resumeLabel, stayLabel, stayClosingLines, nameToken)
 // OUTPUTS: renderSupportText -> string (non-empty); renderStayClosing -> string (non-empty); renderPanel -> CrisisPanelView; renderChoice -> CrisisChoiceView
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: renderSupportText(displayName: string, script: CrisisScriptConfig): string; renderStayClosing(displayName: string, script: CrisisScriptConfig): string; renderPanel(crisis: CrisisState, script: CrisisScriptConfig): CrisisPanelView; renderChoice(script: CrisisScriptConfig): CrisisChoiceView
 

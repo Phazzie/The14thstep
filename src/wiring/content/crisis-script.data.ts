@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: CrisisScriptConfig
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: No agent may rewrite these lines to improve them; changes come from the owner only.
 
 import type { CrisisScriptConfig } from '../../contracts/config';

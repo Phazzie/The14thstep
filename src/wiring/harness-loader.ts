@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/presentation/*; src/infrastructure/real/*; src/wiring/app-wiring.ts
 // INPUTS: scenario (untrusted string) per load call
 // OUTPUTS: createHarnessLoader(): HarnessLoader, whose load(scenario) returns Promise<RoomSnapshot | null>
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: createHarnessLoader(): HarnessLoader
 

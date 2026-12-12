@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/application/*; src/presentation/*; src/wiring/app-wiring.ts
 // INPUTS: an identity test secret (real side, defined in the test)
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Each case runs twice: once against the fake, once against the real adapter, with identical expectations; real runs skip with a named reason when their env variables are absent.
 // The identity, clock and random seams need no env variables on the real side (the signing secret is a test literal), so nothing here skips.
 

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: raw: unknown (the share text or the topic from the intent body); limits: LimitsConfig (maxShareInputChars); roomCopy: RoomCopyConfig (topicOptions)
 // OUTPUTS: validateShareText -> Result<string, 'SHARE_TEXT_INVALID'> (direction characters removed, AUDIT R15-2); withoutDirectionCharacters -> string; validateTopic -> Result<string, 'TOPIC_INVALID'>; trimShareText -> string (STEP 2's normalizing alone, so submit-user-share can classify the exact text it would store before any check; added 2026-12-11, AUDIT X1)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: validateShareText(raw: unknown, limits: LimitsConfig): Result<string, Extract<DomainErrorCode, 'SHARE_TEXT_INVALID'>>; validateTopic(raw: unknown, roomCopy: RoomCopyConfig): Result<string, Extract<DomainErrorCode, 'TOPIC_INVALID'>>
 // SIGNATURE: trimShareText(raw: string): string

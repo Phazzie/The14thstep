@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: props: topicOptions (readonly string[]), inFlight (boolean); callback onChoose(topic)
 OUTPUTS: A list of topic buttons; calls onChoose with the exact option string
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Render one button per topicOptions entry, in order, as a radio-style group with a visible label.
 STEP 2: Send the option string exactly as received (no trimming or rewording); the server requires an exact match.

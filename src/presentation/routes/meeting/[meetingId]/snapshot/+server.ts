@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, direct imports of src/wiring/* (services arrive only through event.locals), $env/*, process.env
 // INPUTS: event.params.meetingId (untrusted string), event.locals.viewerId, event.locals.actions.loadRoom
 // OUTPUTS: GET: 200 JSON RoomSnapshot; 404 JSON { code: 'MEETING_NOT_FOUND' } (malformed id, missing meeting and someone else's meeting alike); 503 JSON { code, retryAfterMs }; 500 with no body. Every answer Cache-Control private, no-store.
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 P3). The meeting page resyncs through this endpoint (client/snapshot-fetch.ts) instead of rerunning
 //       the page load, so a failed resync keeps the room on screen. Responses are built with the Response constructor (no runtime import
 //       of @sveltejs/kit), so tests/offline/snapshot-route.test.ts can call GET with stubbed locals.

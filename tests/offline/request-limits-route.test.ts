@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: fake deps whose RequestLimits is a stub that allows, refuses or fails and records every call; the routes called with stubbed locals
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-12 (AUDIT R6-1). Rewritten 2026-12-12 (AUDIT R7-1, R7-2, R7-3): the limits moved from the routes into the
 //       workflows, after the owner check and after the words are read.
 

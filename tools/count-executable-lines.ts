@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every src/ file as a module
 // INPUTS: the file tree under src/, tests/ and tools/; the repo-root tracker.json
 // OUTPUTS: tracker.json with refreshed executableLines; exit code 1 when any file is over 250 executable lines
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // Usage: node tools/count-executable-lines.ts [root]   (root defaults to the current directory)
 // typeLines counts lines that belong only to pure type declarations (type, interface, import type, export type, declare);

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'memory' | 'limits'>; ownerId: ViewerId
 // OUTPUTS: Promise<Result<readonly MemoryNote[], WorkflowErrorCode>>; errors: never fails the caller: storage errors return ok([])
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: loadMemoryContext(deps, ownerId) -> Promise<Result<readonly MemoryNote[], WorkflowErrorCode>>
 

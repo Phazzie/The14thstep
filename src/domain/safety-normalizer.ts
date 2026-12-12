@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: text: string (user text or one phrase); norm: SafetyNormalizationConfig (every map, word and number arrives here, none is written in this file)
 // OUTPUTS: textForms -> readonly string[] (the plain form, then the alternate form); phraseForms -> readonly string[] (a phrase's plain and alternate forms, each matched against the text form of the same index); phraseForm -> string (the plain form of one phrase)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 C2), split out of safety-classifier.ts. Reset to this skeleton 2026-12-12 (AUDIT R18-10) under
 //       AGENTS.md section 6, after rounds 12 to 17 patched it six times. Fault attribution: specification fault. The STEP comments grew by
 //       appended notes and never stated the number, glued-unit, case-sensitive and keep-word rules in one place, so each round patched the

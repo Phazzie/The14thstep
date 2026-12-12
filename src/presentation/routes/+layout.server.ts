@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, direct imports of src/wiring/* (services arrive only through event.locals), $env/*, process.env
 // INPUTS: event.locals.collapsedCrisisPanel (Pick<CrisisScriptConfig, 'resourceTitle' | 'resourceLines'>, set by wiring)
 // OUTPUTS: load: { collapsedCrisisPanel: CrisisPanelView } with expanded false
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: This load reads only locals and never fails, so the layout (and its banner) also renders around every error page (404, 500, 503).
 
 import type { ServerLoad } from '@sveltejs/kit';

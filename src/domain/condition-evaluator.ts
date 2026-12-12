@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: condition: ConditionKey; record: MeetingRecord (intake.cleanTime, intake.listeningOnly, state.gateOutcomes, state.hardQuestionAsked); flow: MeetingFlowConfig (newcomerCleanTimes, hardQuestionMinMeaningfulShares)
 // OUTPUTS: boolean
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: evaluateCondition(condition: ConditionKey, record: MeetingRecord, flow: MeetingFlowConfig): boolean
 

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: seed: MeetingSeed; label: string (a SeedLabel from contracts/beat.ts, optionally followed by ':' and a suffix the caller builds, e.g. 'crosstalk:round_1'); n or scale: number (integer >= 1, from the caller; roll's scale is MeetingFlowConfig.chanceScale); hash: SeedHashConfig
 // OUTPUTS: pickIndex -> number (integer 0..n-1); roll -> number (integer 0..scale-1); shuffle -> readonly T[] (new array, same members)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: pickIndex(seed: MeetingSeed, label: string, n: number, hash: SeedHashConfig): number; roll(seed: MeetingSeed, label: string, scale: number, hash: SeedHashConfig): number; shuffle<T>(seed: MeetingSeed, label: string, items: readonly T[], hash: SeedHashConfig): readonly T[]
 

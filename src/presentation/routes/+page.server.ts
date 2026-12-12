@@ -11,7 +11,7 @@
 //          (Changed 2026-12-11, AUDIT X1) load also returns inputLimits; fail(400) also carries crisisPanel (expanded) when crisisSupport is true.
 //          (Changed 2026-12-12, AUDIT R6-1) actions.default may also answer fail(429, { issues: [], limited: true, crisisPanel }) with the panel expanded.
 //          (Changed 2026-12-12, AUDIT R7-3) That 429 now answers startMeeting's ok({ limitedForMs }), so a refused form never uses up the limit.
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { error, fail, redirect, type Actions, type ServerLoad } from '@sveltejs/kit';
 import type { WorkflowErrorCode } from '../../contracts/errors';

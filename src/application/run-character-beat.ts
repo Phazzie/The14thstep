@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'memory' | 'ai' | 'random' | 'telemetry' | 'catalog' | 'quality' | 'style' | 'roomCopy' | 'promptCopy' | 'limits' | 'lease' | 'aiCalls' | 'intakeOptions'>; record: MeetingRecord; beat: character_share Beat; now: EpochMs (read once by the caller)
 // OUTPUTS: Promise<Result<CharacterBeatRun, WorkflowErrorCode>> where CharacterBeatRun = { outcome: BeatOutcome; draftEntries: DraftEntry[]; claimToken: LeaseToken | null; usedNoteIds: NoteId[]; replayed: boolean }; errors: BEAT_IN_PROGRESS, BEAT_RETRYABLE, PLAN_INVALID, MEETING_NOT_FOUND, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Telemetry fields hold codes, slugs and counts only; never prompt text, candidate text or scores tied to text.
 // NOTE: The claim lease covers the whole loop: boot rejects leaseMs <= maxCandidatesPerBeat * aiCallsPerCandidate * xAI timeoutMs + leaseMarginMs (D17).
 

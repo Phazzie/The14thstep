@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every non-contract layer
 // INPUTS: none (interface definitions only)
 // OUTPUTS: TelemetrySeam, TelemetryEvent, TelemetryEventName
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 // IMPLEMENTATIONS: src/infrastructure/fakes/recording-telemetry.ts, src/infrastructure/real/console-telemetry.ts
 
 import type { EpochMs, MeetingId } from '../ids';

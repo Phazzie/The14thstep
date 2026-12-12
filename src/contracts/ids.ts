@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package and every other layer
 // INPUTS: none (type definitions only)
 // OUTPUTS: MeetingId, ViewerId, EntryId, NoteId, BeatId, LeaseToken, MeetingSeed, EpochMs
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 
 export type MeetingId = string; // Lowercase UUID v4 from RandomSeam.newId. Never a slug, never user-supplied without validation.
 export type ViewerId = string; // Opaque id of the person using the app, from IdentitySeam. Lowercase UUID v4. Never a display name.

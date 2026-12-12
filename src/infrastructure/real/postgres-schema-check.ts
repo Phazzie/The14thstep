@@ -7,7 +7,7 @@
 // INPUTS: PostgresAdapterConfig — connectionString (secret, never logged), connectTimeoutSeconds, statementTimeoutMs
 // OUTPUTS: Promise<SchemaStatus>: 'ready' when every table exists, 'missing' when one or more are absent (run npm run db:migrate),
 //          'unknown' when the database could not be asked (unreachable, refused). Never throws; never returns a driver message.
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import postgres from 'postgres';
 import type { PostgresAdapterConfig } from '../../contracts/config';

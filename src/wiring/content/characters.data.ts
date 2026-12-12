@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: readonly CharacterProfile[] of length 6, in seat order: marcus, heather, meechie, gemini, gypsy, chrystal
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import type { CharacterProfile } from '../../contracts/character';
 

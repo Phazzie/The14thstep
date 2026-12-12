@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: props: crisisPanel (CrisisPanelView)
 OUTPUTS: A banner that is always rendered with its title and every resource line visible
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Always render the banner on every page, error pages included. It is never hidden, dismissed or removed.
 STEP 2: Render title and every resourceLines entry exactly as given (988 call or text, Crisis Text Line 741741, SAMHSA 1-800-662-4357, 911 for immediate danger). Copy comes from the scripted crisis config via page data; this component holds no numbers of its own.

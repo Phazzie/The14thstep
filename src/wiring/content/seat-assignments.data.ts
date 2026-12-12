@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: the slug parts of MeetingFlowConfig: coreSlugs, chairSlug, readerSlug, goodbyeSlug, hardQuestionSlugs, parallelStoryRules
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import type { MeetingFlowConfig } from '../../contracts/config';
 

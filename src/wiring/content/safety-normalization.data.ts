@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: SafetyNormalizationConfig, COUNT_WORD (the word a long number reads as, for rule groups), EMOJI_MARKERS (the marker word each method or death emoji emits, for rules; added 2026-12-11, AUDIT Gate 4 C8)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 C2). Every map lives here so src/domain/safety-normalizer.ts holds none.
 
 import type { SafetyNormalizationConfig } from '../../contracts/config';

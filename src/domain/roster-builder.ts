@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: catalog: CharacterCatalog; flow: MeetingFlowConfig (coreSlugs, chairSlug, readerSlug, visitorSeatCount, roundSeatCount); seed: MeetingSeed; hash: SeedHashConfig
 // OUTPUTS: Result<Roster, 'ROSTER_INVALID'>
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: buildRoster(catalog: CharacterCatalog, flow: MeetingFlowConfig, seed: MeetingSeed, hash: SeedHashConfig): Result<Roster, Extract<DomainErrorCode, 'ROSTER_INVALID'>>
 

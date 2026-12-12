@@ -1,6 +1,6 @@
 # xai-generate.fixture.md
 
-STATUS: AUDITED (placeholder content; each case heading names its FixtureScenarioName from src/contracts/test-controls.ts)
+STATUS: TESTED (placeholder content; each case heading names its FixtureScenarioName from src/contracts/test-controls.ts)
 
 PLACEHOLDER — capture from the live API in Phase 0 step 2; no real response recorded yet.
 

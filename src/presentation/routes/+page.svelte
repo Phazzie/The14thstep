@@ -7,7 +7,7 @@ FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wi
 INPUTS: data from ./+page.server.ts load: cleanTimeOptions, moodOptions (labels from IntakeOptionsConfig); form: ActionData with issues (readonly IntakeIssue[]) or null
         (Changed 2026-12-11, AUDIT X1) data.inputLimits (InputLimitsCopyConfig), passed to SetupForm for its length counters; form may carry crisisPanel, read by the root layout
 OUTPUTS: The setup page: heading, SetupForm, field errors
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Render the page heading and one short welcome line. This is page chrome written in this file, not scripted room or crisis copy.
 STEP 2: Render SetupForm with the option lists from page data and any IntakeIssue[] returned by the form action.

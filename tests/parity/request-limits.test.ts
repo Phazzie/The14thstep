@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/application/*; src/presentation/*; src/wiring/*; network; database
 // INPUTS: a small hand-made RequestLimitsConfig and a fixed clock moved by hand
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-12 (AUDIT R6-1). Pure in-memory cases; nothing here skips.
 
 import { describe, expect, it } from 'vitest';

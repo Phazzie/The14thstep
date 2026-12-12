@@ -9,7 +9,7 @@
 //         unavailable true makes every call return IDENTITY_UNAVAILABLE (set once at construction; test-controls defines no identity control).
 //         A known credential with no renewals entry counts as fresh.
 // OUTPUTS: an IdentitySeam object
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/small-seams.parity.test.ts checks both return NO_CREDENTIAL for null and CREDENTIAL_INVALID for an unknown value.
 
 import type { ViewerId } from '../../contracts/ids';

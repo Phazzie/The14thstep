@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: heavyRules (SafetyPhraseRule[]), joined into SafetyConfig.heavyRules by safety-phrases.data.ts
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 C2): moved out of safety-phrases.data.ts unchanged, which outgrew 250 lines.
 
 import type { SafetyPhraseRule } from '../../contracts/config';

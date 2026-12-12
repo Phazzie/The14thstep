@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: MeetingScenarioName memory_quotes_user, stay_with_support; FixtureScenarioName extract.happy, extract.empty, extract.quotes_user
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { describe, expect, it, vi } from 'vitest';
 import type { DraftNote, MemoryNote } from '../../src/contracts/memory';

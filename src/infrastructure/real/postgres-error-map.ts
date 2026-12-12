@@ -8,7 +8,7 @@
 // INPUTS: the caught driver error (unknown); table name (string, for the message); retryAfterMs = PostgresAdapterConfig.defaultRetryAfterMs
 //         (milliseconds >= 1, v1 1000, never 0)
 // OUTPUTS: mapDbError(error, table, retryAfterMs): Failure<StorageErrorCode>
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import type { Failure } from '../../contracts/result';
 import type { StorageErrorCode } from '../../contracts/errors';

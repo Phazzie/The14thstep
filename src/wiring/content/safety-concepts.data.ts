@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: word groups (readonly string[]) for safety-phrases-concepts.data.ts and safety-phrases-pills.data.ts (EVERYDAY_COUNT_UNLESS)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-11 (AUDIT Gate 4 C8). Each blind review found 40-50% of fresh crisis wordings missed after the last list was fixed,
 //       because the lists held whole sentences. These groups hold one idea each (a means, a high place, a time that means now, an intent),
 //       so a rule that pairs two groups inside a few words catches every new pairing at once ("the revolver" with "after dinner", "the

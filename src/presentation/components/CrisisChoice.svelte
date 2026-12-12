@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: props: choice (CrisisChoiceView from RoomSnapshot.crisisChoice: promptText, resumeLabel, stayLabel), inFlight (boolean); callbacks onResume(), onStay()
 OUTPUTS: The scripted question with two buttons
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Render choice.promptText as plain text.
 STEP 2: Render a button labelled choice.resumeLabel -> onResume() and a button labelled choice.stayLabel -> onStay(). All copy comes from the snapshot (CrisisScriptConfig, owner-reviewed); this component holds no copy. Neither button is styled as the default.

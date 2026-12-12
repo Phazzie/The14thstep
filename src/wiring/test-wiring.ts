@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/presentation/* (wiring never imports presentation); src/infrastructure/real/* (offline tests never touch real adapters; parity tests import real adapters directly); src/wiring/app-wiring.ts
 // INPUTS: optional overrides { startAt: EpochMs, ids: string[], seeds: MeetingSeed[], viewerId: ViewerId, clockUnavailable, randomUnavailable, identityUnavailable, telemetryDropAll (booleans, fixed at construction), requestLimits (AUDIT R7-1), config: partial slice overrides for content tests }
 // OUTPUTS: createTestServices(overrides): TestServices (src/contracts/test-controls.ts): the AppServices fields (mode 'test', harness null) plus controls { ai, meetings, memory, clock, broadcast, telemetry }
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: createTestServices(overrides?: TestOverrides): Result<TestServices, BootErrorCode>
 // SIGNATURE: buildTestConfig(extra?: ConfigOverrides): BuiltConfig   (unvalidated; createTestServices validates it)

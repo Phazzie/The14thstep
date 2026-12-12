@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'ai' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'quality' | 'style' | 'roomCopy' | 'crisis' | 'promptCopy' | 'limits' | 'lease' | 'aiCalls'>; record: MeetingRecord; intent: expand_share intent; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: EXPANSION_NOT_ALLOWED, MEETING_FINISHED, PLAN_INVALID, BEAT_IN_PROGRESS, BEAT_RETRYABLE, STATE_CHANGED, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Owner decision 7.3 #4 may cut expansion from v1; if cut, delete this file and the expand_share intent together.
 
 // SIGNATURE: expandShare(deps, record, intent, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>>

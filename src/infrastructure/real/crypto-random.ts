@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*, Math.random
 // INPUTS: none
 // OUTPUTS: a RandomSeam object
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/small-seams.parity.test.ts checks formats match sequence-random.ts.
 
 import { randomBytes, randomUUID } from 'node:crypto';

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: a sample RoomSnapshot at version v; RoomEvent sequences; a resync stub that records its calls (it answers a Result since AUDIT Gate 4 P3)
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { describe, expect, it } from 'vitest';
 import type { Beat } from '../../src/contracts/beat';

@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: props: entries (readonly EntryView[]), onExpand (entryId) => void, expandingIds (set of entry ids with an expansion request in flight)
 OUTPUTS: An ordered list of EntryCard, expansions nested under their parent
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Render entries in sequence order. Place an entry with parentEntryId directly under its parent.
 STEP 2: Render each with EntryCard. Pass the entry (canExpand included) and whether an expansion request is in flight for it.

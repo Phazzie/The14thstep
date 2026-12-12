@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 // INPUTS: unknown values parsed from an intent stream frame or a snapshot response
 // OUTPUTS: isBeat, isEntry, isPanel, isChoice, isBeatChange, isSnapshot, isCode, isVersion, isMs (type guards; false for anything that does not fit)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 P3, P15) so the intent client and the snapshot fetch validate the same shapes the same way.
 
 import type { Beat, GatePromptKey, Interaction, MeetingPhase, RoomLineKey } from '../../contracts/beat';

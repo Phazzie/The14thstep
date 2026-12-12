@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: emergencyRules (SafetyPhraseRule[]), emergencyAllOfRules (SafetyAllOfRule[]), wakeUnless (shared excused uses of "wake up")
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 C2): split out of safety-phrases.data.ts, which outgrew 250 lines. The person, someone
 //       with them or a child: any of them in danger right now reaches the crisis script and its 911 line.
 

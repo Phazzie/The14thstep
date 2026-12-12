@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: the built SafetyConfig and LimitsConfig (the first configured crisis phrase, used as data only); fakes from meeting-driver.ts
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Rejected text must never be stored: every case checks the stored intake or transcript for it.
 
 import { describe, expect, it } from 'vitest';

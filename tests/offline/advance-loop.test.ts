@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: a real snapshot store over a sample snapshot; a scripted sender; a manual timer environment
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 P2, P6, P9).
 
 import { describe, expect, it } from 'vitest';

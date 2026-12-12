@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: state: MeetingState; beat: Beat (the active beat being completed); outcome: BeatOutcome; newEntries: readonly DraftEntry[] (as committed in the same transaction); userSafetyLevel: SafetyLevel | null (classification of a spoken share; null for every other beat, including the introduction); now: EpochMs; flow: MeetingFlowConfig (chairSlug, meaningfulShareMinChars)
 // OUTPUTS: Result<MeetingState, 'STATE_INVALID' | 'WRONG_BEAT_KIND'> with activeBeat = null (the caller resolves and sets the next beat before commit). version is copied unchanged.
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: completeBeat(state: MeetingState, beat: Beat, outcome: BeatOutcome, newEntries: readonly DraftEntry[], userSafetyLevel: SafetyLevel | null, now: EpochMs, flow: MeetingFlowConfig): Result<MeetingState, Extract<DomainErrorCode, 'STATE_INVALID' | 'WRONG_BEAT_KIND'>>
 

@@ -7,7 +7,7 @@
 // OUTPUTS: createPersonIntents(store, sender, onSettled): { send(intent): Promise<PersonOutcome> }, where PersonOutcome is
 //          'recorded' (the room holds the person's act), 'not_recorded' (a settled share whose words the room does not hold: a replay of a
 //          DIFFERENT answer, or a crisis share that started support without being stored), 'text_invalid' (SHARE_TEXT_INVALID) or 'not_sent' (any other failure, a refusal or a lost reply)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 P1, P2, P5). A second tab or a stale composer can send a share with an expectedBeatId the other tab
 //       already answered; the server replays the stored outcome (replayed: true) and runs nothing. The page must not clear that text as sent.
 

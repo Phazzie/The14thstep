@@ -8,7 +8,7 @@
 //         retryAfterMs (milliseconds >= 1) goes on injected STORAGE_TIMEOUT / STORAGE_UNAVAILABLE failures; test-wiring passes
 //         PostgresAdapterConfig.defaultRetryAfterMs, so fake and real carry the same value (never 0).
 // OUTPUTS: a MeetingStoreSeam object; controls exactly as FakeStoreControls: failNext(method, code), corruptMeeting(meetingId), snapshot(meetingId)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/meeting-store.parity.test.ts runs the same cases against this file and postgres-meeting-store.ts.
 //         Every rule here matches the Postgres adapter exactly, including the order of the commit checks (C1..C11 below).
 // STATE (private): records Map<MeetingId, MeetingRecord>; entries Map<MeetingId, TranscriptEntry[]>;

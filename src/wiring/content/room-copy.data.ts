@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: Omit<RoomCopyConfig, 'topicOptions'> (topicOptions comes from topics.data.ts)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import type { RoomCopyConfig } from '../../contracts/config';
 

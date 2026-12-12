@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: every package; every non-contract layer
 // INPUTS: none (type definitions only)
 // OUTPUTS: CoreCharacterSlug, CharacterSlug, VoiceExamples, CharacterProfile, SeatRole, RosterSeat, Roster
-// STATUS: AUDITED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
+// STATUS: TESTED (contract types; Gate 2 audit fixes applied 2026-11-05, see BLUEPRINT 7.4)
 
 export type CoreCharacterSlug = 'marcus' | 'heather' | 'meechie' | 'gemini' | 'gypsy' | 'chrystal';
 export type VisitorSlug = `visitor-${string}`; // 'visitor-' + a pool key from visitors.data.ts, e.g. 'visitor-ray'. Unique within one meeting.

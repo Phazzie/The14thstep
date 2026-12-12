@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*, openai / xai SDKs
 // INPUTS: constructor (config: XaiAdapterConfig) — baseUrl, model, apiKey (secret), timeoutMs, defaultRetryAfterMs
 // OUTPUTS: an AiSeam object
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/ai.parity.test.ts sends fixture requests through this adapter and fixture-ai.ts and compares contract results.
 // SECRET RULE: apiKey goes only in the Authorization header. Never in a log line, error message, telemetry field or thrown error.
 //              Prompt text and model output are never logged either.

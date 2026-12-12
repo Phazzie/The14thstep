@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: lineKey: RoomLineKey; subjectName: string | null (the seated character's name for greet_character); displayName: string (for greet_user); roomCopy: RoomCopyConfig (roomLines, nameToken)
 // OUTPUTS: string (non-empty)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: renderRoomLine(lineKey: RoomLineKey, subjectName: string | null, displayName: string, roomCopy: RoomCopyConfig): string
 

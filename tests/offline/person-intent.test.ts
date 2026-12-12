@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/real/*; process.env; network
 // INPUTS: a meeting on fresh fakes driven to a share gate (meeting-driver); a second "tab" whose sender runs handleIntent and whose store resyncs through loadRoom; stub senders for the failure paths
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-10 (AUDIT Gate 4 P1, P2, P5, P6). The regression for P1 is STEP 1.
 
 import { describe, expect, it } from 'vitest';

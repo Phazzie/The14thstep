@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: cursor: number (integer >= 0); kind: a plan BeatKind; subject: string (slug, line key, gate, or 'room'); supportCount: number (CrisisState.supportCount); entryId: EntryId; condition: ConditionKey
 // OUTPUTS: BeatId strings in the exact formats documented in contracts/ids.ts
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: formatBeatId(cursor: number, kind: Exclude<BeatKind, 'crisis_support' | 'crisis_choice'>, subject: string): BeatId; crisisSupportId(resumeCursor: number, supportCount: number): BeatId; crisisChoiceId(resumeCursor: number, supportCount: number): BeatId; heavyAckId(cursor: number, entryId: EntryId): BeatId; skipBeatId(cursor: number, condition: ConditionKey): BeatId; expansionClaimId(parentEntryId: EntryId): BeatId
 

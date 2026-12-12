@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/application/*; src/presentation/*; src/wiring/*; the `postgres` package (no database is needed)
 // INPUTS: hand-made driver error objects (code, errno, message)
 // OUTPUTS: pass/fail per case
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: Added 2026-12-11 (AUDIT W10 and W5). Pure mapping cases; nothing here skips.
 
 import { describe, expect, it } from 'vitest';

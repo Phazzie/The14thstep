@@ -6,7 +6,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/presentation/*, src/wiring/*, src/infrastructure/fakes/*, every package
 // INPUTS: none
 // OUTPUTS: a ClockSeam object
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // PARITY: tests/parity/small-seams.parity.test.ts.
 
 import type { EpochMs } from '../../contracts/ids';

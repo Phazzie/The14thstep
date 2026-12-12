@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: score: QualityScore | null (null = rejected before scoring); violations: readonly StyleViolation[]; quality: QualityGateConfig (minAuthenticity, minVoiceConsistency, rejectWhenModelFlagsTherapySpeak, scoreMin, scoreMax)
 // OUTPUTS: GateVerdict
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // SIGNATURE: judgeShare(score: QualityScore | null, violations: readonly StyleViolation[], quality: QualityGateConfig): GateVerdict
 

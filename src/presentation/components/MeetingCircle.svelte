@@ -6,7 +6,7 @@ ALLOWED IMPORTS: src/contracts/* (types only); sibling files in src/presentation
 FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, src/wiring/*, $env/*, process.env, any *.server.ts file
 INPUTS: props: seats (readonly SeatView[]), speakingSlug (CharacterSlug | null), userDisplayName (string)
 OUTPUTS: A ring of seats with the user's seat; the speaking seat highlighted
-STATUS: TRANSLATED
+STATUS: TESTED
 
 STEP 1: Lay out seats in seat order around a circle, plus the user's own seat labelled with userDisplayName.
 STEP 2: Each seat shows avatarInitials on its colorToken, the name and cleanTimeLabel. Never an archetype label (SeatView carries none).

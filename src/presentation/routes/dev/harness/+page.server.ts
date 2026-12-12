@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/domain/*, src/application/*, src/infrastructure/*, direct imports of src/wiring/* (services arrive only through event.locals), $env/*, process.env
 // INPUTS: event.url.searchParams.get('scenario') (untrusted), event.locals.harness (HarnessLoader | null; non-null only when src/wiring/dev-wiring.ts built it with APP_MODE development), event.locals.inputLimits (added 2026-12-12, AUDIT G6-1)
 // OUTPUTS: load: { scenarioNames, selected, snapshot, inputLimits } or error(404) (inputLimits added 2026-12-12, AUDIT G6-1: the Composer needs its counter copy)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 import { error, type ServerLoad } from '@sveltejs/kit';
 import type { RoomSnapshot } from '../../../../contracts/snapshot';

@@ -5,7 +5,7 @@
 // FORBIDDEN IMPORTS: src/infrastructure/*, src/presentation/*, src/wiring/*, every npm or node package, Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: deps: Pick<WorkflowDeps, 'meetings' | 'memory' | 'ai' | 'clock' | 'random' | 'telemetry' | 'catalog' | 'flow' | 'pauses' | 'style' | 'roomCopy' | 'crisis' | 'promptCopy' | 'limits' | 'lease' | 'aiCalls' | 'intakeOptions'> (a superset of save-meeting-memory and commit-then-broadcast); record: MeetingRecord; beat: close_meeting Beat; broadcast: BroadcastSeam
 // OUTPUTS: Promise<Result<IntentValue, WorkflowErrorCode>>; errors: BEAT_IN_PROGRESS, BEAT_RETRYABLE, STALE_BEAT, STATE_CHANGED, SERVICE_UNAVAILABLE
-// STATUS: TRANSLATED
+// STATUS: TESTED
 // NOTE: The Stay close (crisis_choice -> stay) never reaches this file: it has no AI summary and no memory extraction (resolve-crisis-choice.ts).
 
 // SIGNATURE: closeMeeting(deps, record, beat, broadcast) -> Promise<Result<IntentValue, WorkflowErrorCode>>

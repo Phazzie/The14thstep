@@ -9,7 +9,7 @@
 //          | { status: 'failed'; code: WorkflowErrorCode; retryAfterMs }   (workflow_failed frame, or a 404 / 409 / 503 status)
 //          | { status: 'rejected'; httpStatus: 400 | 403 | 413 | 415 }     (the route refused the request itself; retrying cannot help)
 //          | { status: 'transport_error' }                                 (network loss, any other status, or a stream with no final frame)
-// STATUS: TRANSLATED
+// STATUS: TESTED
 
 // Resolved ambiguity: the client is created once per meeting page (createIntentClient) and send(intent) is called per intent,
 // so the in-flight map of STEP 1 can outlive one call. fetchImpl defaults to the browser fetch; tests pass their own.
