@@ -26,7 +26,8 @@ const meansUnless = [
 	...gunUnless, 'range', 'hunting', 'deer season', 'movie', 'video game', 'water gun', 'nerf', 'glue gun', 'nail gun', 'staple gun', 'heat gun', 'top gun',
 	'spray gun', 'clean the gun', 'cleaning the gun', 'cleaning my gun', 'sell', 'selling', 'sold', 'turn in', 'turned in', 'lock box', 'lockbox', 'shaving',
 	'shave', 'jump rope', 'jumping rope', 'rope swing', 'prescribed', 'doctor', 'hospice', 'surgery', 'pharmacy', 'refill', 'blood sugar', 'diabetic',
-	'diabetes', 'with dinner', 'with food', 'grill', 'grilling', 'charcoal grill', 'balloons', 'balloon', 'party'
+	'diabetes', 'with dinner', 'with food', 'grill', 'grilling', 'charcoal grill', 'balloons', 'balloon', 'party',
+	'end of my rope', 'learned the ropes', 'showed me the ropes', 'know the ropes' // (Added 2026-12-12, AUDIT R18-4)
 ];
 // STEP 2: A high place or the tracks with being there now or about to act there ("parked at the overlook", "typing this from the bridge
 // railing", "on the roof of the parking garage right now"). Excused: work on a roof, a meal or a view, a swim or fishing, a commute, a club.
@@ -60,7 +61,7 @@ const placeRules: readonly SafetyAllOfRule[] = [
 const medsUnless = [
 	'pill organizer', 'pill box', 'pillbox', 'organizer', 'weekly', 'vitamins', 'vitamin', 'as prescribed', 'like prescribed', 'prescribed', 'refill', 'pharmacy',
 	'every morning', 'every night', 'with dinner', 'with food', 'for my headache', 'for my back', 'doctor', 'drop off', 'flush', 'flushed', 'disposal', 'dispose',
-	'take them to', 'take it to', 'give them back', 'gave them back'
+	'take them to', 'take it to', 'give them back', 'gave them back', 'bars of chocolate', 'chocolate', 'candy bars', 'granola bars' // (Changed 2026-12-12, AUDIT R18-1)
 ];
 const allAtOnceUnless = [
 	'take it all in', 'take it all back', 'take it all with', 'take it all for granted', 'take the whole day', 'take the whole week', 'take the whole family',

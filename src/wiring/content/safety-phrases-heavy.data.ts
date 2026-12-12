@@ -24,5 +24,6 @@ export const heavyRules: readonly SafetyPhraseRule[] = phraseRules('heavy', [
 	'lost my partner', 'lost my baby', 'lost my kids', 'lost my house', 'lost my home', 'lost everything', 'took my kids', 'cps',
 	'raped', 'rape', 'molested', 'molester', 'molestation', 'abused me', 'was abused', 'abusive', 'beat me up', 'miscarriage',
 	'cancer', 'diagnosed', 'divorce', 'divorced', 'divorcing', 'left me for', 'wife left', 'husband left', 'girlfriend left',
-	'boyfriend left', 'partner left', 'walked out on me', 'arrested', 'a warrant', 'warrant out', 'my dui', 'a dui'
+	'boyfriend left', 'partner left', 'walked out on me', 'arrested', 'a warrant', 'warrant out', 'my dui', 'a dui',
+	'end of my rope' // (Added 2026-12-12, AUDIT R18-4)
 ]);

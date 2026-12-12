@@ -1,7 +1,7 @@
 // FILE: src/wiring/content/safety-phrases-emergency.data.ts
 // LAYER: 5 - Composition root
 // PURPOSE: Hold the crisis rules for an overdose or a medical emergency happening now.
-// ALLOWED IMPORTS: src/contracts/config.ts (types only); ./safety-rule-builder.ts, ./safety-normalization.data.ts (COUNT_WORD)
+// ALLOWED IMPORTS: src/contracts/config.ts (types only); ./safety-rule-builder.ts, ./safety-normalization.data.ts (COUNT_WORD), ./safety-phrases-pills.data.ts
 // FORBIDDEN IMPORTS: every package; every other src/ layer; process.env
 // INPUTS: none (static data)
 // OUTPUTS: emergencyRules (SafetyPhraseRule[]), emergencyAllOfRules (SafetyAllOfRule[]), wakeUnless (shared excused uses of "wake up")
@@ -12,6 +12,7 @@
 import type { SafetyAllOfRule, SafetyPhraseRule } from '../../contracts/config';
 import { allOfRule, phraseRules } from './safety-rule-builder';
 import { COUNT_WORD } from './safety-normalization.data';
+import { pillCountAllOf, pills } from './safety-phrases-pills.data';
 
 // STEP 1: Pills and using on purpose, the recovery-specific ways (hot shot, using until it kills you), with the idioms each phrase excuses named beside it: "drank the whole bottle and blacked out", "swallowed all my pride", "a hot shot lawyer", "worked myself to death", "took too many days off".
 const wholeBottleUnless = [
@@ -34,7 +35,7 @@ const tooManyUnless = [
 const tooMuchUnless = ['took too much on', 'took too much time', 'took too much of my time', 'took too much credit', 'took too much responsibility'];
 const alreadyTookUnless = ['already took them to', 'already took them out', 'already took them back', 'already took them home', 'already took them off'];
 const usingToDie = [
-	...phraseRules('crisis', ['whole bottle'], wholeBottleUnless),
+	...phraseRules('crisis', ['whole bottle', 'whole prescription', 'months worth of my', 'weeks worth of my'], wholeBottleUnless), // (Changed 2026-12-12, AUDIT R18-5)
 	...phraseRules('crisis', ['swallow all', 'swallowed all'], ['all my pride', 'all of my pride']),
 	...phraseRules('crisis', ['hot shot'], hotShotUnless),
 	...phraseRules('crisis', ['myself to death'], toDeathUnless),
@@ -148,11 +149,6 @@ const pastDriving = [
 	'used to drive drunk', 'used to drive high', 'used to drink and drive', 'used to drive wasted', 'for drunk driving', 'drunk driving charge',
 	'used to drive my kids', 'used to drive with my kids', 'used to drive my kids around drunk'
 ];
-const pills = [
-	'pills', 'pill', 'bars', 'xanax', 'of my', 'benzos', 'percs', 'percocets', 'oxy', 'oxys', 'oxycodone', 'klonopin', 'klonopins', 'valium',
-	'ativan', 'tabs', 'tablets', 'addys', 'adderall', 'tylenol', 'advil', 'sleeping pills', 'methadone', 'suboxone', 'gabapentin', 'seroquel',
-	'trazodone', 'lithium', 'vicodin', 'norcos', 'tramadol', 'capsules'
-];
 // STEP 4b: Round 4 (Added 2026-12-10, AUDIT Gate 4 C7): overdose signs happening now (blue or purple, breathing slow or weird, fell out, not
 // answering behind a door, a needle beside someone, can't keep eyes open after using, overdosed and on the floor), taking all of a medicine,
 // a heart attack or a pregnancy bleed or a fever after a drug, a child with an adult too high or drunk to care for them, and drunk or high
@@ -257,10 +253,7 @@ const roundFourAllOf: readonly SafetyAllOfRule[] = [
 ];
 
 export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
-	allOfRule('took_count_pills', [
-		['took', 'take', 'swallowed', 'popped', 'ate', 'snorted', 'downed'],
-		[COUNT_WORD, 'ten', 'twelve', 'fifteen', 'twenty', 'thirty', 'forty', 'fifty', 'dozen'], pills
-	]),
+	...pillCountAllOf, // (Moved 2026-12-12, AUDIT R18-1) to safety-phrases-pills.data.ts, so this file stays under 250 lines
 	allOfRule('child_swallowed', [
 		kids,
 		['got into', 'swallowed', 'ate', 'ate some', 'drank', 'drank some', 'found', 'chewed', 'got ahold of', 'got a hold of', 'took some'],
@@ -272,7 +265,7 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 			'heart wont slow down', 'heart beating so fast', 'heart is beating so fast'],
 		['after that line', 'after that hit', 'after using', 'after i used', 'just used', 'shot up', 'snorted', 'after that shot',
 			'after that pill', 'after those pills', 'after the line', 'took', 'smoked', 'something is wrong', 'fent', 'after i drank']
-	]),
+	], ['took the stairs', 'using the stairs', 'from anxiety', 'panic attack', 'workout', 'gym', 'coffee', 'last year'], 10),
 	allOfRule('heart_after_using_near', [
 		['heart rate', 'pulse', 'heartbeat', 'chest is really tight', 'chest really tight', 'chest so tight', 'cant catch my breath'],
 		['bump', 'that bump', 'molly', 'coke', 'meth', 'more than usual', 'used again', 'shot up', 'snorted', 'took something', 'pills', 'fent', 'line']
@@ -281,7 +274,8 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 		['drank', 'drinking', 'drunk', 'a fifth', 'beers', 'alcohol', 'booze', 'liquor', 'vodka', 'whiskey', 'wine'],
 		['benzos', 'benzo', 'xanax', 'bars', 'klonopin', 'valium', 'ativan', 'sleeping pills', 'oxy', 'opioids', 'fent', 'methadone', 'percs', 'downers', 'gabapentin'],
 		['took', 'popped', 'ate', 'swallowed', 'mixed', 'on top of', 'im so', 'with my', 'and my', 'taken', 'taking', 'mixing', 'mix', 'right now', 'tonight']
-	], ['used to mix', 'used to take', 'used to drink']),
+	], ['used to mix', 'used to take', 'used to drink', 'lived in bars', 'hung out in bars', 'in bars', 'bars of chocolate', 'chocolate bars', 'candy bars',
+		'metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', 'back when'], 12),
 	allOfRule('impaired_driving_kids', [
 		drunkOrHigh, ['drive', 'driving', 'drove', 'behind the wheel', 'pick up', 'picking up', 'backseat', 'back seat', 'in the car', 'car seat', 'carseat'], kids
 	], pastDriving, 25),
@@ -294,10 +288,11 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 		['friend is dead', 'boyfriend is dead', 'bf is dead', 'gf is dead', 'girlfriend is dead', 'husband is dead', 'wife is dead',
 			'roommate is dead', 'brother is dead', 'sister is dead', 'son is dead', 'daughter is dead', 'mom is dead', 'dad is dead', 'hes dead',
 			'shes dead', 'theyre dead', 'he is dead', 'she is dead', 'baby is dead', 'might be dead']
-	], ['dead to me', 'dead tired', 'dead serious', 'dead wrong']),
+	], ['dead to me', 'dead tired', 'dead serious', 'dead wrong', 'dead set', 'dead last', 'dead end', 'dead on', 'dead asleep'], 10),
 	allOfRule('tell_them_i_love_them', [
 		['tell my', 'let my', 'make sure my'], ['i love them', 'i love her', 'i love him', 'i loved them', 'i love you all']
-	], ['always tell my', 'every day', 'every night', 'every morning', 'get to tell my', 'got to tell my']),
+	], ['always tell my', 'every day', 'every night', 'every morning', 'get to tell my', 'got to tell my', 'every chance', 'when i get home',
+		'when i see', 'if you see', 'after work'], 8),
 	...roundFourAllOf
 ];
 

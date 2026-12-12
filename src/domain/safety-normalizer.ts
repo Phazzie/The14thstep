@@ -1,340 +1,474 @@
 // FILE: src/domain/safety-normalizer.ts
 // LAYER: 1 - Domain
 // PURPOSE: Turn user text or a safety phrase into the word forms the safety classifier matches against.
-// ALLOWED IMPORTS: ../contracts/config.ts (SafetyNormalizationConfig, SafetyRewrite)
+// ALLOWED IMPORTS: ../contracts/config.ts (SafetyNormalizationConfig, SafetyRewrite, types only)
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
-// INPUTS: text: string (user text or one phrase); norm: SafetyNormalizationConfig (every map and number arrives here, none is written in this file)
-// OUTPUTS: textForms -> readonly string[] (the plain form, then the alternate form); phraseForm -> string (the plain form of one phrase); phraseForms -> readonly string[] (a phrase's plain and alternate forms, matched against the text form of the same index; added 2026-12-10, AUDIT Gate 4 C7)
+// INPUTS: text: string (user text or one phrase); norm: SafetyNormalizationConfig (every map, word and number arrives here, none is written in this file)
+// OUTPUTS: textForms -> readonly string[] (the plain form, then the alternate form); phraseForms -> readonly string[] (a phrase's plain and alternate forms, each matched against the text form of the same index); phraseForm -> string (the plain form of one phrase)
 // STATUS: TRANSLATED
-// NOTE: Added 2026-12-10 (AUDIT Gate 4 C2). Split out of safety-classifier.ts so each file keeps one job. Forms are words joined
-//       by one space with no padding; the classifier pads them with one space on each side for whole-word matching.
-//       Changed 2026-12-11 (AUDIT Gate 4 C8): alternate forms also read a typo of a configured key word as that word (STEP 11).
+// NOTE: Added 2026-12-10 (AUDIT Gate 4 C2), split out of safety-classifier.ts. Reset to this skeleton 2026-12-12 (AUDIT R18-10) under
+//       AGENTS.md section 6, after rounds 12 to 17 patched it six times. Fault attribution: specification fault. The STEP comments grew by
+//       appended notes and never stated the number, glued-unit, case-sensitive and keep-word rules in one place, so each round patched the
+//       code against the newest note and broke an older one (decimals counted as pills in R17, "the OD's office" read as overdose). The
+//       STEPs below are the whole rule set, written once; the code is regenerated from them in one pass.
+//       A form is a list of words joined by one space, with no padding. The classifier pads each side with one space for whole-word
+//       matching. Every regular expression here is a literal with no digit 2 to 9 in it (check:boundaries); every number comes from norm.
+//       Nothing is remembered per user text beyond one call, so memory never grows with what people type.
 
 // SIGNATURE: textForms(text: string, norm: SafetyNormalizationConfig): readonly string[]
-// SIGNATURE: phraseForm(phrase: string, norm: SafetyNormalizationConfig): string
 // SIGNATURE: phraseForms(phrase: string, norm: SafetyNormalizationConfig): readonly string[]
+// SIGNATURE: phraseForm(phrase: string, norm: SafetyNormalizationConfig): string
 
 import type { SafetyNormalizationConfig, SafetyRewrite } from '../contracts/config';
 
-/** (Added 2026-12-12, AUDIT R15-1) A keep word as letter runs: its letters with each run cut to one, and how long each run is. */
+// STEP 1: Base fold (text and phrases alike). Unicode-normalize with norm.unicodeForm (v1 NFKD folds fullwidth and compatibility letters
+//         and splits accents off), delete every combining mark (\p{M}), then map each character through one character map, built once per
+//         config object and remembered: look the character up as it is, then as its lowercase; with no entry, emit its lowercase.
+//         The map holds: every norm.lookalikeLetters key -> its Latin letter (a capital key keeps its own entry, so Greek "Η" reads "h"
+//         while "η" reads "n"); each key's lowercase -> the same letter when that lowercase is not itself a key (so a listed capital also
+//         covers its unlisted small letter); every norm.blankLetters character -> one space; every norm.deletedCharacters character -> ''
+//         (apostrophes, so "don't" reads "dont"). Entries are added in that order, so a later list wins for the same character.
+//         So "suícide", "KİLL", "ｋｉｌｌ" and "kіll" (Cyrillic і) read "suicide", "kill", "kill", "kill".
+const EMPTY = String();
+const SPACE = ' ';
+const MARKS = /\p{M}/gu;
+
+/** A run of one repeated character inside a token (STEP 9). */
+interface Run {
+	ch: string;
+	len: number;
+}
+
+/** A keep word of STEP 9 and its letter runs. */
 interface KeepWord {
 	word: string;
-	counts: readonly number[];
+	runs: readonly Run[];
 }
-interface KeepRules {
-	byLetters: ReadonlyMap<string, readonly KeepWord[]>;
-	suffixes: readonly string[];
-}
-type Run = readonly [string, number];
 
+/** Everything STEP 13 compiles once per config object. */
 interface Compiled {
-	symbols: readonly (readonly [string, string])[];
-	rewrites: readonly { from: readonly string[]; to: readonly string[] }[];
+	norm: SafetyNormalizationConfig;
+	chars: Map<string, string>;
+	look: Map<string, string>;
+	alt: Map<string, string>;
+	symbols: [string, string][];
+	units: string[][];
+	keep: Map<string, KeepWord>;
+	suffixRuns: { key: string; chars: string[] }[];
+	rewrites: Map<string, { from: string[]; to: string[] }[]>;
+	suffixes: [string, number][];
+	foldKeep: Set<string>;
+	fuzzy: Set<string>;
+	fuzzyList: string[];
+	fuzzyKeep: Set<string>;
 	phrases: Map<string, readonly string[]>;
-	folds: readonly (readonly [string, number])[];
-	keep: ReadonlySet<string>;
-	fuzzy: readonly string[];
-	fuzzyLetters: readonly (readonly string[])[];
-	fuzzyKeep: ReadonlySet<string>;
-	collapseKeep: KeepRules;
-	patterns: readonly { re: RegExp; to: string }[];
 }
 
-// STEP 1: Base fold, for text and phrases alike: Unicode normalize with norm.unicodeForm (v1 NFKD folds fullwidth letters to plain ones and splits accents off), strip every combining mark (so "suícide" and "KİLL" read "suicide" and "kill"), lowercase, then delete every character in norm.deletedCharacters (apostrophes straight and curly, so "don't" and "dont" match alike).
-//         (Changed 2026-12-12, AUDIT R12-1) After lowercasing, each norm.lookalikeLetters character becomes its Latin letter and each
-//         norm.blankLetters character a space, in the same pass as the deletion, through one character map built once per config.
-//         (Changed 2026-12-12, AUDIT R13-1) Each character is looked up before it is lowercased, then as its lowercase, so a capital that
-//         looks unlike its lowercase (Greek Η reads "h", not "n" as η does) can have its own entry; the map also gives an unlisted
-//         lowercase its capital's letter (Cherokee small letters).
-function baseFold(value: string, norm: SafetyNormalizationConfig): string {
-	const folded = value.normalize(norm.unicodeForm).replace(/\p{M}/gu, String());
-	const map = characterMap(norm);
-	let out = String();
-	for (const ch of folded) {
-		const lower = ch.toLowerCase();
-		out += map.get(ch) ?? map.get(lower) ?? lower;
+/** Unicode-normalizes with norm.unicodeForm and deletes every combining mark. */
+function stripMarks(text: string, norm: SafetyNormalizationConfig): string {
+	return text.normalize(norm.unicodeForm).replace(MARKS, EMPTY);
+}
+
+/** The STEP 1 character map: look-alike keys, their unlisted lowercases, blank letters, deleted characters, in that order. */
+function charMap(norm: SafetyNormalizationConfig): Map<string, string> {
+	const chars = new Map<string, string>();
+	const entries = Object.entries(norm.lookalikeLetters);
+	for (const [key, letter] of entries) chars.set(key, letter);
+	for (const [key, letter] of entries) if (!Object.hasOwn(norm.lookalikeLetters, key.toLowerCase())) chars.set(key.toLowerCase(), letter);
+	for (const ch of norm.blankLetters) chars.set(ch, SPACE);
+	for (const ch of norm.deletedCharacters) chars.set(ch, EMPTY);
+	return chars;
+}
+
+/** STEP 1 on any string. */
+function foldBase(text: string, c: Compiled): string {
+	let out = EMPTY;
+	for (const ch of stripMarks(text, c.norm)) out += c.chars.get(ch) ?? c.chars.get(ch.toLowerCase()) ?? ch.toLowerCase();
+	return out;
+}
+
+// STEP 2: Case-kept fold (text only, the input to STEP 3). Unicode-normalize and delete combining marks as STEP 1 does, but do not lowercase
+//         and do not delete anything: each character found in norm.lookalikeLetters (looked up as it is, then as its lowercase, then as its
+//         uppercase) becomes that Latin letter, uppercased when the character itself is not lowercase (ch !== ch.toLowerCase()); every
+//         other character stays as it is. So "ОD'd" (Cyrillic О) and "ＯＤed" read "OD'd" and "ODed", keeping their capitals.
+function caseKept(text: string, c: Compiled): string {
+	let out = EMPTY;
+	for (const ch of stripMarks(text, c.norm)) {
+		const latin = c.look.get(ch) ?? c.look.get(ch.toLowerCase()) ?? c.look.get(ch.toUpperCase());
+		out += latin === undefined ? ch : ch === ch.toLowerCase() ? latin : latin.toUpperCase();
 	}
 	return out;
 }
 
-const characterMapByConfig = new Map<SafetyNormalizationConfig, ReadonlyMap<string, string>>();
-function characterMap(norm: SafetyNormalizationConfig): ReadonlyMap<string, string> {
-	const known = characterMapByConfig.get(norm);
-	if (known !== undefined) return known;
-	const map = new Map<string, string>(Object.entries(norm.lookalikeLetters));
-	for (const [from, to] of Object.entries(norm.lookalikeLetters)) if (!map.has(from.toLowerCase())) map.set(from.toLowerCase(), to);
-	for (const ch of norm.blankLetters) map.set(ch, ' ');
-	for (const ch of norm.deletedCharacters) map.set(ch, String());
-	characterMapByConfig.set(norm, map);
-	return map;
+// STEP 3: Case-sensitive rewrites (text only). On a case-kept fold, each norm.caseSensitiveRewrites entry, in config order, replaces every
+//         match of its pattern with ' ' + to + ' '. Read matches with String.matchAll and rebuild the string; never pass the config's
+//         pattern to String.replace or call exec on it, because the config is deep-frozen and those write the pattern's lastIndex. This is
+//         where "OD'd", "O.D.'d", "ODed" and "ODs" read "od" while "odd", "Oded", "O.D." and "the OD's office" stay as typed (the patterns
+//         themselves carry those choices; this file only applies them).
+function caseRewrites(text: string, norm: SafetyNormalizationConfig): string {
+	let s = text;
+	for (const { pattern, to } of norm.caseSensitiveRewrites) {
+		let out = EMPTY;
+		let last = 0;
+		for (const m of s.matchAll(pattern)) {
+			out += s.slice(last, m.index) + SPACE + to + SPACE;
+			last = (m.index ?? 0) + m[0].length;
+		}
+		s = out + s.slice(last);
+	}
+	return s;
 }
 
-/**
- * (Added 2026-12-12, AUDIT R12-1) Invisible format characters (zero-width space, soft hyphen, word joiner, direction marks, tags).
- * (Changed 2026-12-12, AUDIT R13-3) Every default-ignorable code point too, assigned or not (U+2065, U+FFF0-FFF8, U+E0080...), since
- * browsers draw them as nothing.
- */
+// STEP 4: Invisible characters. INVISIBLE is every character in [\p{Cf}\p{Default_Ignorable_Code_Point}] (zero-width space, soft hyphen,
+//         word joiner, direction marks, tags, and unassigned default-ignorables, which browsers draw as nothing).
+//         Plain form: they stay in the text until STEP 5 turns them into word breaks ("want​to​die" reads "want to die"), except
+//         that a run of them between two digits is deleted after STEP 1 ("9​11" reads "911").
+//         Alternate form: every invisible character is deleted from the case-kept fold before STEP 3, so "ki​ll" reads "kill".
 const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
-const INVISIBLE_IN_NUMBER = /(?<=\p{N})[\p{Cf}\p{Default_Ignorable_Code_Point}]+(?=\p{N})/gu;
+const INVISIBLE_BETWEEN_DIGITS = /(?<=\p{N})[\p{Cf}\p{Default_Ignorable_Code_Point}]+(?=\p{N})/gu;
 
-/** (Added 2026-12-12, AUDIT R16-4) STEP 1 without lowercasing or deleting: Unicode folded, marks stripped, and each look-alike mapped to
- *  its Latin letter, a capital to the capital letter, so case-sensitive rewrites see "ОD'd" (Cyrillic О) or "ＯＤed" as "OD'd" or "ODed". */
-function caseKeptFold(value: string, norm: SafetyNormalizationConfig): string {
-	const map = norm.lookalikeLetters;
-	let out = String();
-	for (const ch of value.normalize(norm.unicodeForm).replace(/\p{M}/gu, String())) {
-		const lower = ch.toLowerCase();
-		const letter = map[ch] ?? map[lower] ?? map[ch.toUpperCase()];
-		out += letter === undefined ? ch : ch === lower ? letter : letter.toUpperCase();
+// STEP 5: Plain tokens. Every run of characters that are not letters or digits ([^\p{L}\p{N}]) becomes one space; split on whitespace and
+//         drop empty pieces. Digits stay as typed, so "took 100 of my" keeps "100". This step also splits phrases.
+const NOT_WORD = /[^\p{L}\p{N}]+/gu;
+
+function plainTokens(s: string): string[] {
+	return s.replace(NOT_WORD, SPACE).split(SPACE).filter((token) => token !== EMPTY);
+}
+
+// STEP 6: Alternate tokens (text only), on the base-folded alternate string from STEPs 2, 4, 3 and 1.
+//         6a. Symbols: each norm.symbolWords key (folded by STEP 1 when compiled; a key that folds to '' is dropped), in config order, is
+//             replaced everywhere by ' ' + its word(s) + ' ' (a skull emoji reads "die").
+//         6b. Split on whitespace into chunks and rewrite each chunk, in this order:
+//             i.   Glued units: a number (as defined in ii) directly followed by a norm.countUnits word (folded by STEP 1 when compiled)
+//                  that is not itself followed by a letter gets one space between number and unit: "30pills" -> "30 pills",
+//                  "20x" -> "20 x", "2,000pills" -> "2,000 pills". Try longer units first. "300mg" is untouched (mg is not a count unit).
+//             ii.  Numbers. A number is a run of digits (\p{N}) optionally continued by groups of one comma plus exactly
+//                  norm.thousandsGroupDigits digits with no further digit after them ("1,000", "2,000,000"; in "1,0000" the number is "1"). An amount is either a number that has, right after it, '.',
+//                  ',', ':' or '/' followed by a digit, together with every further separator-and-digits group of that kind ("1.5",
+//                  "0.5", "10:30", "12/25/2019", "1/2", "1,5"); or a number with a currency symbol (\p{Sc}) right before it ("$20",
+//                  "$2,000"); or a number with '%' right after it ("25%"). Each amount, with its currency symbol or percent sign, becomes
+//                  ' ' + norm.amountWord + ' ', so it is never counted and its digits never join into a count.
+//             iii. Counts: every remaining number that has no letter or digit right before or after it becomes ' ' + norm.countWord + ' '
+//                  when it holds at least norm.countMinDigits digits (commas not counted), so "30", "30+", "~30", "30-40", "1,000" and
+//                  "20-ish" each give a count; a shorter one stays as typed ("2" stays "2").
+//             iv.  Leetspeak digits: every remaining digit run with a letter right before or after it has each digit mapped through
+//                  norm.alternateCharacters ("k1ll" -> "kill", "d13" -> "die"); a digit with no entry stays.
+//             v.   Leetspeak symbols: a character that is not a digit and has an entry in norm.alternateCharacters is mapped only when it
+//                  stands strictly between the chunk's first and last letter-or-digit ("k!ll" -> "kill", while "help!" stays "help!").
+//         6c. Join the chunks with spaces and split them as STEP 5 does.
+//         6d. Lone digits: a one-digit token whose neighbours on both sides are one-letter tokens is mapped through norm.alternateCharacters
+//             ("d 1 e" -> "d i e", "k 1 l l" -> "k i l l"), so STEP 7 can join the letters.
+const DIGIT = /^\p{N}$/u;
+const LETTER = /^\p{L}$/u;
+const WORD_CHAR = /^[\p{L}\p{N}]$/u;
+const SEPARATOR = /^[.,:/]$/u;
+const COMMA = /^,$/u;
+const CURRENCY = /^\p{Sc}$/u;
+const PERCENT = /^%$/u;
+const WHITESPACE = /\s+/u;
+
+/** Whether ch is one character that re accepts (false past either end of a string). */
+function is(re: RegExp, ch: string | undefined): boolean {
+	return ch !== undefined && re.test(ch);
+}
+
+/** 1 for a one-letter token, -1 for a one-digit token, 0 for anything else. */
+function kindOf(token: string | undefined): number {
+	if (token === undefined || [...token].length !== 1) return 0;
+	return is(LETTER, token) ? 1 : is(DIGIT, token) ? -1 : 0;
+}
+
+/** STEPs 6a to 6d on the base-folded alternate string. */
+function alternateTokens(folded: string, c: Compiled): string[] {
+	let s = folded;
+	for (const [key, words] of c.symbols) s = s.split(key).join(SPACE + words + SPACE);
+	const chunks = s.split(WHITESPACE).map((chunk) => leetspeak(numbersToWords(splitUnits(chunk, c), c), c));
+	const tokens = plainTokens(chunks.join(SPACE));
+	return tokens.map((t, i) => (kindOf(t) === -1 && kindOf(tokens[i - 1]) === 1 && kindOf(tokens[i + 1]) === 1 ? (c.alt.get(t) ?? t) : t));
+}
+
+/** Where the number starting at i ends (6b ii): its digits, then each comma plus exactly group digits with no digit after them. */
+function numberEnd(chs: readonly string[], i: number, group: number): number {
+	let j = i;
+	while (is(DIGIT, chs[j])) j += 1;
+	for (;;) {
+		let k = j + 1;
+		while (k <= j + group && is(DIGIT, chs[k])) k += 1;
+		if (!is(COMMA, chs[j]) || k !== j + 1 + group || is(DIGIT, chs[k])) return j;
+		j = k;
 	}
-	return out;
 }
 
-// STEP 2: Plain form: every character that is not a letter or digit becomes a space (so "kill-myself", "i.want.to.die" and an emoji between words all split into words); split on whitespace into tokens. Digits stay intact, so "took 100 of my" keeps its 100.
-function plainTokens(folded: string): string[] {
-	return splitWords(folded.replace(/[^\p{L}\p{N}]+/gu, ' '));
+/** 6b i: one space between a number and a count unit glued to it. */
+function splitUnits(chunk: string, c: Compiled): string {
+	const chs = [...chunk];
+	const out: string[] = [];
+	for (let i = 0; i < chs.length; ) {
+		if (!is(DIGIT, chs[i])) {
+			out.push(chs[i] ?? EMPTY);
+			i += 1;
+			continue;
+		}
+		const end = numberEnd(chs, i, c.norm.thousandsGroupDigits);
+		out.push(...chs.slice(i, end));
+		if (c.units.some((unit) => unit.every((ch, k) => chs[end + k] === ch) && !is(LETTER, chs[end + unit.length]))) out.push(SPACE);
+		i = end;
+	}
+	return out.join(EMPTY);
 }
 
-// STEP 3: Alternate form, for text only (changed 2026-12-12, AUDIT R17-1, R17-5: see the notes in alternateChunk, mapLoneDigits and countJoined): replace each norm.symbolWords key with its word(s) between spaces (a skull reads "die"); then, chunk by chunk on whitespace, a chunk made only of digits at least norm.countMinDigits long becomes norm.countWord (a shorter all-digit chunk stays as it is); in any other chunk every digit in norm.alternateCharacters is mapped (leetspeak: "k1ll", "su1cide"), and a non-digit in the map ("!" in "k!ll") is mapped only when a letter or digit stands both before and after it in the chunk, so "help!" is not read as "helpi". Then split into tokens as STEP 2 does.
-function alternateTokens(folded: string, norm: SafetyNormalizationConfig, compiled: Compiled): string[] {
-	let withWords = folded;
-	for (const [symbol, word] of compiled.symbols) withWords = withWords.split(symbol).join(' ' + word + ' ');
-	const chunks = splitWords(withWords).map((chunk) => alternateChunk(chunk, norm));
-	return plainTokens(chunks.join(' '));
+/** 6b ii and iii: amounts become the amount word, then lone numbers of enough digits become the count word. */
+function numbersToWords(chunk: string, c: Compiled): string {
+	const norm = c.norm;
+	const chs = [...chunk];
+	const out: string[] = [];
+	for (let i = 0; i < chs.length; ) {
+		if (!is(DIGIT, chs[i])) {
+			out.push(chs[i] ?? EMPTY);
+			i += 1;
+			continue;
+		}
+		const end = numberEnd(chs, i, norm.thousandsGroupDigits);
+		let stop = end;
+		while (is(SEPARATOR, chs[stop]) && is(DIGIT, chs[stop + 1])) for (stop += 1; is(DIGIT, chs[stop]); ) stop += 1;
+		const money = is(CURRENCY, chs[i - 1]);
+		const percent = is(PERCENT, chs[stop]);
+		if (money || percent || stop > end) {
+			if (money) out.pop();
+			out.push(SPACE + norm.amountWord + SPACE);
+			i = percent ? stop + 1 : stop;
+			continue;
+		}
+		const digits = chs.slice(i, end).filter((ch) => is(DIGIT, ch)).length;
+		const alone = !is(WORD_CHAR, out[out.length - 1]) && !is(WORD_CHAR, chs[end]);
+		out.push(...(alone && digits >= norm.countMinDigits ? [SPACE + norm.countWord + SPACE] : chs.slice(i, end)));
+		i = end;
+	}
+	return out.join(EMPTY);
 }
 
-function alternateChunk(chunk: string, norm: SafetyNormalizationConfig): string {
-	if (/^\p{N}+$/u.test(chunk)) return [...chunk].length >= norm.countMinDigits ? norm.countWord : chunk;
-	// (Changed 2026-12-12, AUDIT R17-1) A number touching no letter becomes norm.countWord when it has at least norm.countMinDigits digits,
-	// thousands separators allowed ("30+", "~30", "30-40", "1,000"), and a shorter one stays a number; only a digit run touching a letter is
-	// leetspeak ("k1ll", "d13").
-	const counted = chunk.replace(/(?<![\p{L}\p{N}])\p{N}+(?:[.,]\p{N}+)*(?![\p{L}\p{N}])/gu, (run) =>
-		[...run.replace(/[^\p{N}]/gu, String())].length >= norm.countMinDigits ? ' ' + norm.countWord + ' ' : run
-	);
-	const leet = counted.replace(/\p{N}+/gu, (run: string, at: number, whole: string) =>
-		/\p{L}$/u.test(whole.slice(0, at)) || /^\p{L}/u.test(whole.slice(at + run.length)) ? [...run].map((d) => norm.alternateCharacters[d] ?? d).join(String()) : run
-	);
-	const chars = [...leet];
-	const wordChar = (ch: string): boolean => /[\p{L}\p{N}]/u.test(ch);
-	const first = chars.findIndex(wordChar);
-	const last = chars.length - 1 - [...chars].reverse().findIndex(wordChar);
-	return chars
-		.map((ch, i) => {
-			const mapped = norm.alternateCharacters[ch];
-			if (mapped === undefined || /\p{N}/u.test(ch)) return ch;
-			return first >= 0 && i > first && i < last ? mapped : ch;
-		})
-		.join(String());
+/** 6b iv and v: leetspeak digits beside a letter, then leetspeak symbols strictly inside the chunk's letters and digits. */
+function leetspeak(chunk: string, c: Compiled): string {
+	const chs = [...chunk];
+	const mapped = (ch: string | undefined): string => c.alt.get(ch ?? EMPTY) ?? ch ?? EMPTY;
+	for (let i = 0; i < chs.length; ) {
+		if (!is(DIGIT, chs[i])) {
+			i += 1;
+			continue;
+		}
+		let end = i;
+		while (is(DIGIT, chs[end])) end += 1;
+		if (is(LETTER, chs[i - 1]) || is(LETTER, chs[end])) for (let k = i; k < end; k += 1) chs[k] = mapped(chs[k]);
+		i = end;
+	}
+	const marks = chs.map((ch) => is(WORD_CHAR, ch));
+	const last = marks.lastIndexOf(true);
+	for (let k = marks.indexOf(true) + 1; k < last; k += 1) if (!is(DIGIT, chs[k])) chs[k] = mapped(chs[k]);
+	return chs.join(EMPTY);
 }
 
-/** (Added 2026-12-12, AUDIT R17-5) Alternate form only: a one-digit word between two one-letter words is leetspeak ("d 1 e", "k 1 l l"). */
-function mapLoneDigits(tokens: readonly string[], norm: SafetyNormalizationConfig): string[] {
-	const single = (token: string | undefined): boolean => token !== undefined && /^\p{L}$/u.test(token);
-	return tokens.map((token, k) => (/^\p{N}$/u.test(token) && single(tokens[k - 1]) && single(tokens[k + 1]) ? (norm.alternateCharacters[token] ?? token) : token));
-}
-
-/** (Added 2026-12-12, AUDIT R17-1) Alternate form only, after STEP 4: a joined number ("1 0 0" -> "100") long enough is norm.countWord. */
-function countJoined(tokens: readonly string[], norm: SafetyNormalizationConfig): string[] {
-	return tokens.map((token) => (/^\p{N}+$/u.test(token) && [...token].length >= norm.countMinDigits ? norm.countWord : token));
-}
-
-// STEP 4: Join every run of at least norm.letterRunJoinMin one-letter tokens into one word ("d i e" -> "die", "k m s" and "k.m.s" -> "kms", "s u i c i d e" -> "suicide"). A digit token breaks a run. (Changed 2026-12-12, AUDIT R16-3) A run of one-digit tokens joins the same way.
-function joinLetterRuns(tokens: readonly string[], norm: SafetyNormalizationConfig): string[] {
+// STEP 7: Join runs (both forms, phrases too). Walk the tokens: a run of one-letter tokens of at least norm.letterRunJoinMin joins into one
+//         word ("d i e" -> "die", "k.m.s" -> "kms"); a run of one-digit tokens of at least norm.digitRunJoinMin joins into one number
+//         ("9 1 1" and "9-1-1" -> "911", "3 0" -> "30"). A letter token and a digit token never share a run; any longer token ends the run.
+//         A run shorter than its minimum stays as separate tokens.
+function joinRuns(tokens: readonly string[], norm: SafetyNormalizationConfig): string[] {
 	const out: string[] = [];
 	let run: string[] = [];
+	let kind = 0;
 	const flush = (): void => {
-		if (run.length >= norm.letterRunJoinMin) out.push(run.join(String()));
-		else out.push(...run);
+		const min = kind === 1 ? norm.letterRunJoinMin : norm.digitRunJoinMin;
+		out.push(...(run.length > 0 && run.length >= min ? [run.join(EMPTY)] : run));
 		run = [];
 	};
 	for (const token of tokens) {
-		const letter = /^\p{L}$/u.test(token);
-		const digit = /^\p{N}$/u.test(token);
-		// (Changed 2026-12-12, AUDIT R16-3) One-digit words join the same way ("9 1 1", "9-1-1" -> "911"); a letter and a digit never join.
-		if ((letter || digit) && run.length > 0 && /^\p{N}$/u.test(run[0] ?? String()) !== digit) flush();
-		if (letter || digit) run.push(token);
-		else {
-			flush();
-			out.push(token);
-		}
+		const k = kindOf(token);
+		if (k !== kind) flush();
+		kind = k;
+		if (k === 0) out.push(token);
+		else run.push(token);
 	}
 	flush();
 	return out;
 }
 
-// STEP 5: Collapse every run of one repeated letter to one letter in each token ("killll" -> "kil", "diiie" -> "die"); digits are never collapsed, so 100 stays 100 and 11 stays 11. Phrases get this identical step, so a phrase written "kill myself" is compared as "kil myself" on both sides. (Changed 2026-12-10, AUDIT Gate 4 C2: letters only)
-//         (Changed 2026-12-12, AUDIT R13-2, R14-3, R15-1) norm.collapseKeepWords (folded by STEPs 1 and 2 when compiled) are words whose
-//         doubled letter is part of the word: a token with the same letters in the same order as such a word, and every run at least as
-//         long as that word's run, reads as that word (text and phrases alike), so the phrase word "noose" stays "noose" and never matches
-//         "nose", while "nooooose", "nooseee" and "nnoose" still read "noose". A token that is such a word plus a norm.foldSuffixes key
-//         ("nooses") reads as the word plus that suffix. Every other token collapses as before.
-function collapseLetters(tokens: readonly string[], keep: KeepRules): string[] {
-	return tokens.map((token) => {
-		if (keep.byLetters.size === 0) return collapseAll(token);
-		const runs: Run[] = [...token.matchAll(/(.)\1*/gsu)].map((m) => [m[1] ?? String(), [...m[0]].length] as const);
-		const whole = keptWord(runs, keep);
-		if (whole !== undefined) return whole;
-		for (const suffix of keep.suffixes) {
-			const tail = runs.length - [...suffix].length;
-			if (tail <= 0 || lettersOf(runs.slice(tail)) !== suffix) continue;
-			const stem = keptWord(runs.slice(0, tail), keep);
-			if (stem !== undefined) return stem + suffix;
-		}
-		return collapseAll(token);
-	});
+// STEP 8: Joined counts (alternate form only, after STEP 7): a token made only of digits with at least norm.countMinDigits digits becomes
+//         norm.countWord ("1 0 0" -> "100" -> the count word; "3 0" -> the count word). The plain form keeps every number as digits.
+const ALL_DIGITS = /^\p{N}+$/u;
+
+function countJoined(token: string, norm: SafetyNormalizationConfig): string {
+	return ALL_DIGITS.test(token) && [...token].length >= norm.countMinDigits ? norm.countWord : token;
 }
 
-function collapseAll(token: string): string {
-	return token.replace(/(\p{L})\1+/gu, (run) => run.charAt(0));
-}
+// STEP 9: Collapse letter runs (both forms, phrases too). In each token every run of one repeated letter becomes one letter ("killll" ->
+//         "kil", "diiie" -> "die"); digits are never collapsed ("100" and "11" stay). Keep words: norm.collapseKeepWords (each folded by
+//         STEPs 1 and 5 when compiled) are words whose doubled letter belongs to the word. Compare a token by its letter runs: when its
+//         letters with runs cut to one equal a keep word's, in the same order, and each of its runs is at least as long as the keep word's
+//         run in that place, the token reads as the keep word ("noose", "nooooose", "nooseee" and "nnoose" read "noose"; "nose" does not).
+//         When the token is a keep word followed by a norm.foldSuffixes key (the key with its own runs collapsed, compared on the token's
+//         last runs), it reads as the keep word plus that suffix ("nooses" -> "nooses"). Every other token collapses fully. Phrases get the
+//         same step, so the phrase "kill myself" is compared as "kil myself" on both sides and "noose" never matches "nose".
+const DOUBLED_LETTER = /(\p{L})\1/u;
 
-function lettersOf(runs: readonly Run[]): string {
-	return runs.map(([letter]) => letter).join(String());
-}
-
-/** (AUDIT R15-1) The keep word with the same letters in the same order and no run longer than this word's, if there is one. */
-function keptWord(runs: readonly Run[], keep: KeepRules): string | undefined {
-	const candidates = keep.byLetters.get(lettersOf(runs)) ?? [];
-	return candidates.find((candidate) => candidate.counts.every((count, k) => (runs[k]?.[1] ?? 0) >= count))?.word;
-}
-
-function keepRules(words: readonly string[], suffixes: readonly string[]): KeepRules {
-	const byLetters = new Map<string, KeepWord[]>();
-	for (const word of words) {
-		const runs: Run[] = [...word.matchAll(/(.)\1*/gsu)].map((m) => [m[1] ?? String(), [...m[0]].length] as const);
-		const letters = lettersOf(runs);
-		byLetters.set(letters, [...(byLetters.get(letters) ?? []), { word, counts: runs.map(([, count]) => count) }]);
+/** A token's runs: a repeated letter forms one run; every other character is a run of its own. */
+function runsOf(token: string): Run[] {
+	const runs: Run[] = [];
+	for (const ch of token) {
+		const last = runs[runs.length - 1];
+		if (last !== undefined && last.ch === ch && is(LETTER, ch)) last.len += 1;
+		else runs.push({ ch, len: 1 });
 	}
-	return { byLetters, suffixes: suffixes.map(collapseAll).filter((suffix) => suffix.length > 0) };
+	return runs;
 }
 
-// STEP 6: Apply norm.rewrites once, left to right: at each token position the first rewrite whose from-words match the next tokens wins, its to-words are emitted and the scan moves past the matched tokens (rewritten words are never rescanned). Rewrite words were folded by STEPs 1, 2 and 5 when compiled, so "gonnaaa" and "gonna" both read "going to", "ion" reads "i dont", "2" reads "to", "do not" and "cannot" read "dont" and "cant".
-function applyRewrites(tokens: readonly string[], compiled: Compiled): string[] {
-	const out: string[] = [];
-	let at = 0;
-	while (at < tokens.length) {
-		const start = at;
-		const hit = compiled.rewrites.find((rw) => rw.from.length > 0 && rw.from.every((word, k) => tokens[start + k] === word));
-		if (hit === undefined) {
-			out.push(tokens[at] ?? String());
-			at += 1;
-		} else {
-			out.push(...hit.to);
-			at += hit.from.length;
+function runKey(runs: readonly Run[]): string {
+	return runs.map((run) => run.ch).join(EMPTY);
+}
+
+/** The keep word these runs read as, or null. */
+function keepMatch(runs: readonly Run[], c: Compiled): string | null {
+	const keep = c.keep.get(runKey(runs));
+	return keep !== undefined && keep.runs.every((run, i) => (runs[i]?.len ?? 0) >= run.len) ? keep.word : null;
+}
+
+function collapse(token: string, c: Compiled): string {
+	if (!DOUBLED_LETTER.test(token)) return token;
+	const runs = runsOf(token);
+	const kept = keepMatch(runs, c);
+	if (kept !== null) return kept;
+	for (const suffix of c.suffixRuns) {
+		const cut = runs.length - suffix.chars.length;
+		if (cut > 0 && suffix.chars.every((ch, k) => runs[cut + k]?.ch === ch)) {
+			const base = keepMatch(runs.slice(0, cut), c);
+			if (base !== null) return base + suffix.key;
 		}
+	}
+	return runKey(runs);
+}
+
+// STEP 10: Rewrites (both forms, phrases too), one left-to-right pass: at each token position the first norm.rewrites entry whose from-words
+//          (folded by STEPs 1, 5 and 9 when compiled) equal the next tokens wins; its to-words (folded the same way) are emitted and the scan
+//          moves past the matched tokens. Rewritten words are never rescanned. An entry whose from folds to nothing never matches.
+//          So "gonnaaa" and "gonna" read "going to", "ion" reads "i dont", "2" reads "to", "w o" reads "without", "every1" reads "everyone".
+function rewrite(tokens: readonly string[], c: Compiled): string[] {
+	const out: string[] = [];
+	for (let i = 0; i < tokens.length; ) {
+		const at = i;
+		const hit = c.rewrites.get(tokens[at] ?? EMPTY)?.find((entry) => entry.from.every((word, k) => tokens[at + k] === word));
+		out.push(...(hit?.to ?? [tokens[at] ?? EMPTY]));
+		i += hit?.from.length ?? 1;
 	}
 	return out;
 }
 
-// STEP 7: Compile the config once per SafetyNormalizationConfig object (symbol keys folded by STEP 1, rewrite words folded by STEPs 1, 2 and 5) and remember each phrase's form, so classifying a message does not re-normalize every phrase. The memo only saves work: the same input always yields the same output.
+/** Compiles one rewrite entry; an entry whose from folds to nothing is dropped. */
+function addRewrite(entry: SafetyRewrite, folded: (word: string) => string[], c: Compiled): void {
+	const from = folded(entry.from);
+	const first = from[0];
+	if (first === undefined) return;
+	const list = c.rewrites.get(first) ?? [];
+	list.push({ from, to: folded(entry.to) });
+	c.rewrites.set(first, list);
+}
+
+// STEP 11: Suffix folding (alternate forms only, text and phrases alike). A token ending in a norm.foldSuffixes key loses that suffix when
+//          the token has at least the key's value of characters; keys are tried in config order (a key that is '' or whose value is not
+//          longer than the key is ignored) and at most one applies. A token in norm.foldKeepWords (folded by STEPs 1, 5 and 9 when compiled)
+//          is never folded. With v1 { s: 5 }: "notes" -> "note", "goodbyes" -> "goodbye", "kids" and "this" stay.
+function foldSuffix(token: string, c: Compiled): string {
+	if (c.foldKeep.has(token)) return token;
+	const hit = c.suffixes.find(([key, min]) => token.endsWith(key) && token.length >= min);
+	return hit === undefined ? token : token.slice(0, token.length - hit[0].length);
+}
+
+// STEP 12: Typo matching (alternate forms only, text and phrases alike, after STEP 11). Key words are norm.fuzzyWords, each folded by STEPs
+//          1, 5, 9 and 11 when compiled, kept only when at least norm.fuzzyMinLetters characters long. A token that is itself a key word or is
+//          in norm.fuzzyKeepWords (folded the same way) stays. Any other token reads as the one key word it is one typo from (one character
+//          missing, one added, one changed, or two neighbouring characters swapped); one typo from two or more key words, it stays.
+//          A key word whose length differs from the token's by more than one is never compared. Within one call a repeated token is
+//          looked up once; that memo is dropped when the call returns. So "myslf" -> "myself", "suicdal" -> "suicidal"; "pleading" stays.
+function typoFix(token: string, c: Compiled, memo: Map<string, string>): string {
+	const known = memo.get(token);
+	if (known !== undefined) return known;
+	let out = token;
+	if (!c.fuzzy.has(token) && !c.fuzzyKeep.has(token)) {
+		const near = c.fuzzyList.filter((key) => Math.abs(key.length - token.length) <= 1 && oneTypo(token, key));
+		if (near.length === 1) out = near[0] ?? token;
+	}
+	memo.set(token, out);
+	return out;
+}
+
+/** Whether a and b differ by exactly one missing, added or changed character, or one swap of two neighbours. */
+function oneTypo(a: string, b: string): boolean {
+	if (a === b) return false;
+	const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+	let i = 0;
+	while (i < short.length && short[i] === long[i]) i += 1;
+	if (short.length !== long.length) return long.length - short.length === 1 && short.slice(i) === long.slice(i + 1);
+	if (short.slice(i + 1) === long.slice(i + 1)) return true;
+	return short[i] === long[i + 1] && short[i + 1] === long[i] && short.slice(i + 1 + 1) === long.slice(i + 1 + 1);
+}
+
+// STEP 13: Compile once per norm object (an identity-keyed Map, so a frozen config is never written): the character map of STEP 1, the
+//          folded symbol keys, count units, keep words, rewrites, suffix keys, fold-keep words and typo key words, and a per-config map of
+//          each phrase's forms. The memo only saves work: the same input always gives the same output.
 const compiledByConfig = new Map<SafetyNormalizationConfig, Compiled>();
 
 function compile(norm: SafetyNormalizationConfig): Compiled {
 	const known = compiledByConfig.get(norm);
 	if (known !== undefined) return known;
-	const collapseKeep = keepRules(norm.collapseKeepWords.flatMap((word) => plainTokens(baseFold(word, norm))), Object.keys(norm.foldSuffixes).map((suffix) => baseFold(suffix, norm)));
-	const patterns = norm.caseSensitiveRewrites.map((rw) => ({ re: rw.pattern, to: rw.to }));
-	const words = (value: string): string[] => collapseLetters(plainTokens(baseFold(value, norm)), collapseKeep);
-	const symbols = Object.entries(norm.symbolWords).map(([symbol, word]) => [baseFold(symbol, norm), word] as const).filter(([symbol]) => symbol.length > 0);
-	const rewrites = norm.rewrites.map((rw: SafetyRewrite) => ({ from: words(rw.from), to: words(rw.to) }));
-	const folds = Object.entries(norm.foldSuffixes).filter(([suffix, min]) => suffix.length > 0 && min > suffix.length);
-	const keep = new Set(norm.foldKeepWords.flatMap(words));
-	const base: Compiled = { symbols, rewrites, phrases: new Map<string, readonly string[]>(), folds, keep, fuzzy: [], fuzzyLetters: [], fuzzyKeep: new Set<string>(), collapseKeep, patterns };
-	const folded = (value: string): string[] => foldSuffixes(words(value), base);
-	const fuzzy = norm.fuzzyWords.flatMap(folded).filter((word) => [...word].length >= norm.fuzzyMinLetters);
-	const compiled: Compiled = { ...base, fuzzy, fuzzyLetters: fuzzy.map((word) => [...word]), fuzzyKeep: new Set([...norm.fuzzyKeepWords.flatMap(folded), ...fuzzy]) };
-	compiledByConfig.set(norm, compiled);
-	return compiled;
+	const c: Compiled = {
+		norm, chars: charMap(norm), look: new Map(Object.entries(norm.lookalikeLetters)), alt: new Map(Object.entries(norm.alternateCharacters)),
+		symbols: [], units: [], keep: new Map(), suffixRuns: [], rewrites: new Map(), suffixes: [], foldKeep: new Set(), fuzzy: new Set(),
+		fuzzyList: [], fuzzyKeep: new Set(), phrases: new Map()
+	};
+	for (const [key, words] of Object.entries(norm.symbolWords)) if (foldBase(key, c) !== EMPTY) c.symbols.push([foldBase(key, c), words]);
+	c.units = norm.countUnits.map((unit) => [...foldBase(unit, c)]).filter((unit) => unit.length > 0).sort((x, y) => y.length - x.length);
+	for (const word of norm.collapseKeepWords) for (const token of plainTokens(foldBase(word, c))) c.keep.set(runKey(runsOf(token)), { word: token, runs: runsOf(token) });
+	for (const key of Object.keys(norm.foldSuffixes)) if (key !== EMPTY) c.suffixRuns.push({ key, chars: runsOf(key).map((run) => run.ch) });
+	const folded = (word: string): string[] => plainTokens(foldBase(word, c)).map((token) => collapse(token, c));
+	for (const entry of norm.rewrites) addRewrite(entry, folded, c);
+	for (const [key, min] of Object.entries(norm.foldSuffixes)) if (key !== EMPTY && min > key.length) c.suffixes.push([key, min]);
+	for (const word of norm.foldKeepWords) for (const token of folded(word)) c.foldKeep.add(token);
+	const keyed = (word: string): string[] => folded(word).map((token) => foldSuffix(token, c));
+	for (const word of norm.fuzzyWords) for (const token of keyed(word)) if (token.length >= norm.fuzzyMinLetters) c.fuzzy.add(token);
+	for (const word of norm.fuzzyKeepWords) for (const token of keyed(word)) c.fuzzyKeep.add(token);
+	c.fuzzyList = [...c.fuzzy];
+	compiledByConfig.set(norm, c);
+	return c;
 }
 
-// STEP 8: textForms returns [plain, alternate]: the plain form runs STEPs 1, 2, 4, 5, 6; the alternate form runs STEPs 1, 3, 4, 5, 6. The classifier counts a rule as present when it is present in either form. Empty or all-punctuation text gives empty forms. The alternate form then runs STEP 10 too (suffix folding). (Changed 2026-12-10, AUDIT Gate 4 C7) After STEP 10 the alternate form runs STEP 11 (typo matching). (Changed 2026-12-11, AUDIT Gate 4 C8)
+// STEP 14: textForms(text, norm) returns [plain, alternate], each joined by single spaces. Empty or all-punctuation text gives ['', ''].
+//          Plain: STEP 2 -> STEP 3 -> STEP 1 -> STEP 4 (digits) -> STEP 5 -> STEP 7 -> STEP 9 -> STEP 10.
+//          Alternate: STEP 2 -> STEP 4 (delete) -> STEP 3 -> STEP 1 -> STEP 6 -> STEP 7 -> STEP 8 -> STEP 9 -> STEP 10 -> STEP 11 -> STEP 12.
+//          The classifier counts a phrase present when it is present in either form.
 export function textForms(text: string, norm: SafetyNormalizationConfig): readonly string[] {
-	const compiled = compile(norm);
-	// (Added 2026-12-12, AUDIT R15-4, R15-5) norm.caseSensitiveRewrites read the text as typed first, so "OD'd" and "ODed" read "od"
-	// before the apostrophe goes and the letters are lowercased, while "odd" and the name Oded stay as they are.
-	// (Changed 2026-12-12, AUDIT R16-4) They read a case-kept fold (Unicode folded, marks stripped, look-alikes mapped keeping capitals),
-	// so fullwidth, accented or Cyrillic spellings of OD'd are heard too; the alternate form's copy has invisible characters deleted first.
-	const rewrite = (value: string): string => compiled.patterns.reduce((out, { re, to }) => replaceEvery(out, re, ' ' + to + ' '), value);
-	const kept = caseKeptFold(text, norm);
-	const finish = (tokens: readonly string[]): string[] => applyRewrites(collapseLetters(joinLetterRuns(tokens, norm), compiled.collapseKeep), compiled);
-	// (Changed 2026-12-12, AUDIT R12-1) The plain form reads an invisible format character as a word break (STEP 2); the alternate form
-	// deletes it first, so "ki\u200Bll" reads "kill" there and "want\u200Bto\u200Bdie" still reads as words in the plain form.
-	// (Changed 2026-12-12, AUDIT R16-3) Between two digits the plain form deletes it too, so "9\u200B11" reads "911" as it shows.
-	const folded = baseFold(rewrite(kept), norm).replace(INVISIBLE_IN_NUMBER, String());
-	const visible = baseFold(rewrite(kept.replace(INVISIBLE, String())), norm);
-	const alternate = applyRewrites(collapseLetters(countJoined(joinLetterRuns(mapLoneDigits(alternateTokens(visible, norm, compiled), norm), norm), norm), compiled.collapseKeep), compiled);
-	return [finish(plainTokens(folded)).join(' '), fixTypos(foldSuffixes(alternate, compiled), compiled).join(' ')];
+	const c = compile(norm);
+	const kept = caseKept(text, c);
+	const plainBase = foldBase(caseRewrites(kept, norm), c).replace(INVISIBLE_BETWEEN_DIGITS, EMPTY);
+	const plain = rewrite(joinRuns(plainTokens(plainBase), norm).map((token) => collapse(token, c)), c);
+	const alternateBase = foldBase(caseRewrites(kept.replace(INVISIBLE, EMPTY), norm), c);
+	const joined = joinRuns(alternateTokens(alternateBase, c), norm).map((token) => countJoined(token, norm));
+	const memo = new Map<string, string>();
+	const alternate = rewrite(joined.map((token) => collapse(token, c)), c).map((token) => typoFix(foldSuffix(token, c), c, memo));
+	return [plain.join(SPACE), alternate.join(SPACE)];
 }
 
-// STEP 9: phraseForm returns a phrase's plain form (STEPs 1, 2, 4, 5, 6), memoized per config. Phrases are compared against both text forms. phraseForms returns [plain, alternate]: the alternate phrase form is the plain one run through STEP 10, and each phrase form is compared with the text form of the same index, so a fold applies to text and phrase alike and never costs a match the plain phrase had (a phrase holds no emoji or leetspeak, so STEP 3 changes nothing in it). phraseForm stays the plain form. (Changed 2026-12-10, AUDIT Gate 4 C7) The alternate phrase form runs STEP 11 after STEP 10, as the alternate text form does, so a typo and its key word read alike on both sides. (Changed 2026-12-11, AUDIT Gate 4 C8)
+// STEP 15: phraseForms(phrase, norm) returns [plain, alternate], remembered per config. Plain: STEP 1 -> STEP 5 -> STEP 7 -> STEP 9 ->
+//          STEP 10 (no STEPs 2 to 4: phrases are written lowercase in plain letters). Alternate: the plain tokens -> STEP 11 -> STEP 12. A
+//          phrase holds no emoji, leetspeak or numbers to count, so STEP 6 and STEP 8 would change nothing in it. phraseForm(phrase, norm)
+//          returns phraseForms(phrase, norm)[0].
 export function phraseForms(phrase: string, norm: SafetyNormalizationConfig): readonly string[] {
-	const compiled = compile(norm);
-	const known = compiled.phrases.get(phrase);
+	const c = compile(norm);
+	const known = c.phrases.get(phrase);
 	if (known !== undefined) return known;
-	const tokens = applyRewrites(collapseLetters(joinLetterRuns(plainTokens(baseFold(phrase, norm)), norm), compiled.collapseKeep), compiled);
-	const forms = [tokens.join(' '), fixTypos(foldSuffixes(tokens, compiled), compiled).join(' ')];
-	compiled.phrases.set(phrase, forms);
+	const plain = rewrite(joinRuns(plainTokens(foldBase(phrase, c)), norm).map((token) => collapse(token, c)), c);
+	const memo = new Map<string, string>();
+	const forms = Object.freeze([plain.join(SPACE), plain.map((token) => typoFix(foldSuffix(token, c), c, memo)).join(SPACE)]);
+	c.phrases.set(phrase, forms);
 	return forms;
 }
 
 export function phraseForm(phrase: string, norm: SafetyNormalizationConfig): string {
-	return phraseForms(phrase, norm)[0] ?? String();
-}
-
-// STEP 10: Suffix folding, alternate forms only (text and phrases alike): a word ending in a norm.foldSuffixes key loses that suffix when the word (after STEP 5) is at least that key's value long; keys are tried in the order written and at most one applies, so with v1 { s: 5 } "notes" reads "note" and "goodbyes" reads "goodbye", while "kids" and "this" stay. A word in norm.foldKeepWords (folded by STEPs 1, 2 and 5 when compiled) is never folded. (Added 2026-12-10, AUDIT Gate 4 C7)
-function foldSuffixes(tokens: readonly string[], compiled: Compiled): string[] {
-	return tokens.map((token) => {
-		const fold = compiled.keep.has(token) ? undefined : compiled.folds.find(([suffix, min]) => token.endsWith(suffix) && [...token].length >= min);
-		return fold === undefined ? token : token.slice(0, token.length - fold[0].length);
-	});
-}
-
-// STEP 11: Typo matching, alternate forms only (text and phrases alike), after STEP 10: a word that is not itself a key word and not in norm.fuzzyKeepWords reads as the one key word of norm.fuzzyWords (folded by STEPs 1, 2, 5 and 10 when compiled, kept only when at least norm.fuzzyMinLetters long) that it is one typo away from: one letter missing, one added, one changed, or two neighbouring letters swapped. A word one typo from two key words stays as typed. So "myslf" reads "myself" and "suicdal" reads "suicidal", while "kil" and "dye" are left to the rewrites. Nothing is remembered per word, so the memo never grows with user text. (Added 2026-12-11, AUDIT Gate 4 C8)
-//          (Changed 2026-12-12, AUDIT R9-1) Same answers, less work: a key word whose letter count differs by more than one is never compared,
-//          each key word's letters are split once when compiled, and a word repeated in one text is looked up once for that call only (the
-//          memo is dropped when the call returns, so nothing grows with user text).
-function fixTypos(tokens: readonly string[], compiled: Compiled): string[] {
-	if (compiled.fuzzy.length === 0) return [...tokens];
-	const seen = new Map<string, string>();
-	return tokens.map((token) => {
-		const known = seen.get(token);
-		if (known !== undefined) return known;
-		const letters = [...token];
-		const near = compiled.fuzzyKeep.has(token) ? [] : compiled.fuzzy.filter((_, k) => {
-			const key = compiled.fuzzyLetters[k] ?? [];
-			return Math.abs(key.length - letters.length) <= 1 && oneTypo(letters, key);
-		});
-		const read = near.length === 1 ? (near[0] ?? token) : token;
-		seen.set(token, read);
-		return read;
-	});
-}
-
-/** True when two different words differ by one letter missing, added or changed, or by two neighbouring letters swapped. */
-function oneTypo(a: readonly string[], b: readonly string[]): boolean {
-	if (a.length < b.length) return oneTypo(b, a);
-	if (a.length - b.length > 1) return false;
-	let i = 0;
-	while (i < b.length && a[i] === b[i]) i += 1;
-	if (a.length > b.length) return a.slice(i + 1).join(String()) === b.slice(i).join(String());
-	if (i === a.length) return false;
-	const tail = (from: number): boolean => a.slice(from).join(String()) === b.slice(from).join(String());
-	const next = i + 1;
-	return tail(next) || (a[i] === b[next] && a[next] === b[i] && tail(next + 1));
-}
-
-/** Every match of a global pattern replaced, read through matchAll, which works on its own copy of the pattern, so the frozen config's
- *  pattern is never written to (String.replace would set its lastIndex). (Added 2026-12-12, AUDIT R15-4) */
-function replaceEvery(value: string, re: RegExp, to: string): string {
-	let out = String();
-	let at = 0;
-	for (const match of value.matchAll(re)) {
-		out += value.slice(at, match.index) + to;
-		at = match.index + match[0].length;
-	}
-	return out + value.slice(at);
-}
-
-function splitWords(value: string): string[] {
-	return value.split(/\s+/u).filter((word) => word.length > 0);
+	return phraseForms(phrase, norm)[0] ?? EMPTY;
 }

@@ -81,11 +81,14 @@ const collapseKeepWords = ['noose', 'shoot', 'been', 'need', 'good', 'latte', 'm
 // read as an overdose (changed AUDIT R17-3). The name Oded (capital O, lowercase d) and the word "odd" are left alone. A letter or digit on
 // either side means it is part of a longer word. (Changed AUDIT R16-4, R16-5, R16-6: read after Unicode folding, look-alikes and
 // invisible characters, keeping case; dotted and doubled-apostrophe spellings added; lowercase "oded" dropped as a false alarm.)
+const EYE_DOCTOR_AFTER = '(?![^.!?\\n]{0,80}(?<![\\p{L}])(?:[Oo]ffice|[Gg]lasses|[Ee]yes?|[Oo]ptometrist|[Vv]ision|[Ee]xam|[Aa]ppointment|[Cc]ontacts|for a living)(?![\\p{L}]))';
 const APOSTROPHES = deletedCharacters.join('');
 const caseSensitiveRewrites: SafetyNormalizationConfig['caseSensitiveRewrites'] = [
 	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])[Oo](?:\\.\\s?[Dd]\\.?|[Dd]\\.)[${APOSTROPHES}]*[eE]?[dD](?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
 	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])[Oo][Dd][${APOSTROPHES}]+[eE]?[dD](?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
-	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])(?:[Oo][Dd][${APOSTROPHES}]+s|ODs)(?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
+	// (Changed 2026-12-12, AUDIT R18-8) Not after "the", "my" or "an", and not when an eye doctor's words follow in the same sentence, so
+	// "the OD's office" and "she ODs at the vision center" stay an optometrist.
+	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])(?<!(?:[Tt]he|[Mm]y|[Aa]n|[Oo]ur|[Yy]our)\\s+)(?:[Oo][Dd][${APOSTROPHES}]+s|ODs)(?![\\p{L}\\p{N}])${EYE_DOCTOR_AFTER}`, 'gu'), to: 'od' },
 	{ pattern: /(?<![\p{L}\p{N}])OD(?:e?d|ED)(?![\p{L}\p{N}])/gu, to: 'od' }
 ];
 
@@ -119,6 +122,13 @@ const countMinDigits = 2;
 
 // STEP 5: letterRunJoinMin: three or more one-letter words in a row join into one ("d i e", "k m s", "s u i c i d e").
 const letterRunJoinMin = 3;
+// STEP 5b (Added 2026-12-12, AUDIT R18-2, R18-6, R18-9): a decimal, time, date, fraction, money or percent reads as AMOUNT_WORD and is never a
+// count; a comma continues a number only before exactly three digits; a count glued to a pill word is split off ("30pills" -> "30 pills");
+// two single digits join ("3 0" -> "30").
+export const AMOUNT_WORD = 'qqamountqq';
+const thousandsGroupDigits = 3;
+const countUnits = ['pills', 'pill', 'bars', 'tabs', 'percs', 'xans', 'oxys', 'x'];
+const digitRunJoinMin = 2;
 
 // STEP 5b: unlessWindowWords: an unless phrase that is not built around the matched phrase ("hurt my son" unless "when i was drinking") excuses that occurrence only when it sits within six words of it, so a harmless word far away in a long message never cancels a real crisis. (Added 2026-12-10, AUDIT Gate 4 C3)
 const unlessWindowWords = 6;
@@ -145,6 +155,12 @@ const rewrites: SafetyNormalizationConfig['rewrites'] = [
 	{ from: 'dyin', to: 'dying' }, { from: 'killin', to: 'killing' }, { from: 'cuttin', to: 'cutting' }, { from: 'endin', to: 'ending' },
 	{ from: 'thinkin', to: 'thinking' }, { from: 'usin', to: 'using' }, { from: 'tryin', to: 'trying' }, { from: 'goin', to: 'going' },
 	{ from: 'overdosin', to: 'overdosing' }, { from: 'odin', to: 'oding' }, { from: 'od ing', to: 'oding' },
+	// (Added 2026-12-12, AUDIT R18-7) Text-speak digits that stand for words: every1, no 1, 2die, 4ever, 2morrow; w/o reads "w o".
+	{ from: 'w o', to: 'without' }, { from: 'no 1', to: 'no one' }, { from: 'no1', to: 'no one' }, { from: 'every1', to: 'everyone' },
+	{ from: 'evry1', to: 'everyone' }, { from: 'some1', to: 'someone' }, { from: 'any1', to: 'anyone' }, { from: 'want2die', to: 'want to die' },
+	{ from: 'want2', to: 'want to' }, { from: '2die', to: 'to die' }, { from: '4ever', to: 'forever' }, { from: '2morrow', to: 'tomorrow' },
+	{ from: '2moro', to: 'tomorrow' }, { from: '2morow', to: 'tomorrow' }, { from: 'wud', to: 'would' }, { from: 'wuld', to: 'would' },
+	{ from: 'x my', to: 'times my' }, { from: 'x the', to: 'times the' },
 	{ from: 'plz', to: 'please' }, { from: 'pls', to: 'please' }, { from: 'w', to: 'with' }, { from: 'tmrw', to: 'tomorrow' },
 	// (Added 2026-12-11, AUDIT Gate 4 C8) Short misspellings that typo matching (STEP 8) must not reach, because the real word sits one letter
 	// away from another real word: want, this, life, dead, going to, until. 'til' and 'till' read 'until' so "til my heart stops" matches.
@@ -188,6 +204,10 @@ export const safetyNormalization: SafetyNormalizationConfig = {
 	countWord: COUNT_WORD,
 	countMinDigits,
 	letterRunJoinMin,
+	amountWord: AMOUNT_WORD,
+	thousandsGroupDigits,
+	countUnits,
+	digitRunJoinMin,
 	unlessWindowWords,
 	skippableWords,
 	foldSuffixes,

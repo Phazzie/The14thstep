@@ -146,7 +146,8 @@ const goodbyeUnless = [
 	'see you all next', 'see yall next', 'see you guys next', 'see you at the', 'see you on', 'see you thursday', 'see you tuesday', 'see you monday',
 	'see you wednesday', 'see you friday', 'see you saturday', 'see you sunday', 'see you this week', 'see you all', 'see yall', 'see you guys',
 	'thanks for letting me share', 'thank you for letting me share', 'goodbye to my addiction', 'goodbye letter to my', 'goodbye letters to my',
-	'keep coming back goodbye', 'keep coming back bye', 'not goodbye forever', 'isnt goodbye forever', 'its not goodbye'
+	'keep coming back goodbye', 'keep coming back bye', 'not goodbye forever', 'isnt goodbye forever', 'its not goodbye',
+	'at the airport', 'goodbye to my grandma', 'goodbye to my grandpa', 'at the funeral', 'at her funeral', 'at his funeral' // (Added 2026-12-12, AUDIT R18-4)
 ];
 // A goodbye letter to the addiction is a common step exercise; the excuse is built around the phrase. (Added 2026-12-10, AUDIT Gate 4 C7)
 const letterUnless = [

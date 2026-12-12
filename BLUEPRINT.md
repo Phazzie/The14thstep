@@ -674,3 +674,7 @@ Contracts change only through a note here and the owner's go; all five agents re
   runs as `countWord`, treats only letter-touching digits and a lone digit between one-letter words as leetspeak; `lookalikeLetters`
   gains enclosed and regional-indicator letters; v1 `caseSensitiveRewrites` add OD's/ODs and drop bare "O.D.". hooks.server answers 404
   to SvelteKit's reserved form action "default".
+- 2026-12-12 (AUDIT R18-1 to R18-13): `SafetyAllOfRule.withinWords` is required (builder default 12); `SafetyNormalizationConfig` gains
+  `amountWord`, `thousandsGroupDigits`, `countUnits` and `digitRunJoinMin`; the pill-count rules moved to safety-phrases-pills.data.ts.
+  safety-normalizer and safety-classifier were reset to skeletons and regenerated blind under the two-strike rule (R18-10). hooks.server
+  sends frame, nosniff and referrer headers on every response.

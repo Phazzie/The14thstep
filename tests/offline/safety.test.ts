@@ -74,7 +74,7 @@ describe('safety classifier', () => {
 				{ ruleId: 'crisis.cut_myself', phrase: 'cut myself', unless: ['cut myself shaving'] },
 				{ ruleId: 'crisis.cut_my_wrists', phrase: 'cut my wrists', unless: [] }
 			],
-			crisisAllOfRules: [{ ruleId: 'crisis.all_of.drunk_kids', groups: [['drunk'], ['driving', 'drive'], ['kids']], unless: ['used to drive drunk'] }],
+			crisisAllOfRules: [{ ruleId: 'crisis.all_of.drunk_kids', groups: [['drunk'], ['driving', 'drive'], ['kids']], unless: ['used to drive drunk'], withinWords: 12 }],
 			heavyRules: [{ ruleId: 'heavy.relapsed', phrase: 'relapsed', unless: ['never relapsed'] }],
 			normalization: safety.normalization
 		};

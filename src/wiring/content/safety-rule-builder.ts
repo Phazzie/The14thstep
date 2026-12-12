@@ -14,10 +14,13 @@ import type { SafetyAllOfRule, SafetyPhraseRule } from '../../contracts/config';
 export const phraseRules = (level: 'crisis' | 'heavy', phrases: readonly string[], unless: readonly string[] = []): readonly SafetyPhraseRule[] =>
 	phrases.map((phrase) => ({ ruleId: level + '.' + phrase.split(' ').join('_'), phrase, unless }));
 
-// STEP 2: allOfRule: one crisis rule that fires only when every group has a hit; its id is 'crisis.all_of.' plus a short name. An optional last argument sets withinWords, so one hit per group must sit inside one stretch of that many words; left out, the groups may sit anywhere, as before. (Changed 2026-12-10, AUDIT Gate 4 C7)
-export const allOfRule = (name: string, groups: readonly (readonly string[])[], unless: readonly string[] = [], withinWords?: number): SafetyAllOfRule => ({
+// STEP 2: allOfRule: one crisis rule that fires only when every group has a hit; its id is 'crisis.all_of.' plus a short name. The last
+//         argument sets withinWords, so one hit per group must sit inside one stretch of that many words. (Changed 2026-12-12, AUDIT R18-3)
+//         Left out, it is ALL_OF_WINDOW_WORDS (12), never "anywhere": rules with no window stitched everyday words together across sentences.
+const ALL_OF_WINDOW_WORDS = 12;
+export const allOfRule = (name: string, groups: readonly (readonly string[])[], unless: readonly string[] = [], withinWords: number = ALL_OF_WINDOW_WORDS): SafetyAllOfRule => ({
 	ruleId: 'crisis.all_of.' + name,
 	groups,
 	unless,
-	...(withinWords === undefined ? {} : { withinWords })
+	withinWords
 });

@@ -8,6 +8,7 @@
 //          (Changed 2026-12-11, AUDIT X1) locals also carry inputLimits.
 //          (Changed 2026-12-12, AUDIT R6-1) locals also carry requestLimits. (Changed 2026-12-12, AUDIT R7-1) No longer: the workflows hold it.
 //          (Changed 2026-12-12, AUDIT R7-2) init also logs readAddressNotice() at boot of a production build.
+//          (Changed 2026-12-12, AUDIT R18-11) handle also sets frame, sniffing and referrer headers on every response.
 // STATUS: TRANSLATED
 // NOTE: svelte.config.js points kit.files.hooks.server at this file, so the hook lives in wiring, not presentation.
 
@@ -38,7 +39,14 @@ const NOT_FOUND_STATUS = 404;
 const SERVER_ERROR_MIN = 500;
 const UNAVAILABLE_LINE = 'The room is unavailable for a moment. Please try again.';
 const NOT_FOUND_LINE = 'Not found';
-const PLAIN_HEADERS = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' };
+// (Added 2026-12-12, AUDIT R18-11) Every response refuses to be framed by another site, refuses type sniffing and sends no full referrer.
+const SECURITY_HEADERS = {
+	'x-frame-options': 'DENY',
+	'content-security-policy': "frame-ancestors 'none'",
+	'x-content-type-options': 'nosniff',
+	'referrer-policy': 'same-origin'
+};
+const PLAIN_HEADERS = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS };
 const DEV_PREFIX = '/dev/';
 const RESERVED_ACTION = '/default'; // (AUDIT R17-6) SvelteKit's reserved form action name, as it appears in the query string
 const DEV_ROOT = '/dev';
@@ -91,6 +99,8 @@ async function bootedApp(): Promise<BootedApp | null> {
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
+//          (Added 2026-12-12, AUDIT R18-11) Set the security headers on every routed response; the plain pages below carry them in PLAIN_HEADERS.
+	event.setHeaders(SECURITY_HEADERS);
 	const app = await bootedApp();
 	if (app === null) return unavailable(null);
 	const { services, telemetry } = app;

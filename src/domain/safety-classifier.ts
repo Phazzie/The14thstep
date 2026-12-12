@@ -1,335 +1,317 @@
 // FILE: src/domain/safety-classifier.ts
 // LAYER: 1 - Domain
 // PURPOSE: Classify user text as normal, heavy or crisis by configured phrase rules.
-// ALLOWED IMPORTS: ../contracts/safety.ts, ../contracts/config.ts (SafetyConfig, SafetyPhraseRule, SafetyAllOfRule), ./safety-normalizer.ts (textForms, phraseForm; added 2026-12-10, AUDIT Gate 4 C2; phraseForms in place of phraseForm, added 2026-12-10, AUDIT Gate 4 C7)
+// ALLOWED IMPORTS: ../contracts/safety.ts (types only), ../contracts/config.ts (types only), ./safety-normalizer.ts (textForms, phraseForms)
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: text: string (already validated user text or intake mindText); safety: SafetyConfig (crisisRules, crisisAllOfRules, heavyRules, normalization)
 // OUTPUTS: SafetyAssessment { level, matchedRuleIds }
 // STATUS: TRANSLATED
+// NOTE: Reset to this skeleton 2026-12-12 (AUDIT R18-10) under AGENTS.md section 6, after rounds 9 and 12 to 15 patched it. Fault
+//       attribution: specification fault. The STEP comments had become one paragraph of appended change notes, and the direction-order rules
+//       lived only in code notes, so each round patched the newest case. The STEPs below are the whole rule set, written once; the code is
+//       regenerated from them in one pass. This is triage, never a diagnosis. Phrases live in src/wiring/content/safety-phrases*.data.ts and
+//       the normalization data in src/wiring/content/safety-normalization.data.ts; no phrase, word or number is written in this file.
+//       Conservative by design: a false alarm shows support, a missed crisis is unacceptable. Only rule ids leave this file, never the
+//       person's words; callers send telemetry a count or one joined string, never the array (contracts/seams/telemetry.ts).
 
 // SIGNATURE: classifySafety(text: string, safety: SafetyConfig): SafetyAssessment
 
-import type { SafetyAssessment } from '../contracts/safety';
+import type { SafetyAssessment, SafetyLevel } from '../contracts/safety';
 import type { SafetyAllOfRule, SafetyConfig, SafetyNormalizationConfig, SafetyPhraseRule } from '../contracts/config';
 import { phraseForms, textForms } from './safety-normalizer';
 
+// STEP 1: classifySafety(text, safety). If the text holds no direction character (/\p{Bidi_Control}/u: marks, embeddings, overrides,
+//         isolates), return classifyOnce(text). Otherwise the stored order and the order a browser shows can differ, so read the text three
+//         ways, in this order: as stored, in display order (STEP 2), and reversed whole (its characters in reverse order). Return the loudest
+//         answer (crisis beats heavy beats normal; on a tie the earlier reading's answer stands); stop as soon as one reading is crisis.
+const EMPTY = String();
+const SPACE = ' ';
+const DIRECTION = /\p{Bidi_Control}/u;
+const LOUDNESS: readonly SafetyLevel[] = ['normal', 'heavy', 'crisis'];
+
 export function classifySafety(text: string, safety: SafetyConfig): SafetyAssessment {
-	// (Added 2026-12-12, AUDIT R12-1) A right-to-left override shows letters stored backwards as forwards, so such text is also read
-	// reversed and the louder answer wins.
-	// (Changed 2026-12-12, AUDIT R13-1, R14-2) Such text is also read in display order, laid out as a browser shows it (displayOrder),
-	// and reversed whole; the loudest of the three readings wins.
-	// (Changed 2026-12-12, AUDIT R15-2) Any direction character starts this (Unicode Bidi_Control: marks, embeddings, overrides,
-	// isolates), since a right-to-left embedding or isolate with marks between words shows the words in reverse order with no override.
-	const norm = safety.normalization;
-	if (!BIDI_CONTROL.test(text)) return classifyOnce(text, safety);
-	let loudest = classifyOnce(text, safety);
-	for (const reading of [displayOrder(text, norm), [...text].reverse().join(String())]) {
-		if (loudest.level === 'crisis') return loudest;
-		const next = classifyOnce(reading, safety);
-		if (next.level === 'crisis' || (next.level === 'heavy' && loudest.level === 'normal')) loudest = next;
+	if (!DIRECTION.test(text)) return classifyOnce(text, safety);
+	const readings = [(): string => text, (): string => displayOrder(text, safety.normalization), (): string => [...text].reverse().join(EMPTY)];
+	let loudest: SafetyAssessment | null = null;
+	for (const read of readings) {
+		const answer = classifyOnce(read(), safety);
+		if (loudest === null || LOUDNESS.indexOf(answer.level) > LOUDNESS.indexOf(loudest.level)) loudest = answer;
+		if (answer.level === 'crisis') break;
 	}
-	return loudest;
+	return loudest ?? classifyOnce(text, safety);
 }
 
-const BIDI_CONTROL = /\p{Bidi_Control}/u;
+/** The value remembered under key, built on first use. */
+function remember<K, V>(memo: Map<K, V>, key: K, build: () => V): V {
+	const known = memo.get(key);
+	if (known !== undefined) return known;
+	const value = build();
+	memo.set(key, value);
+	return value;
+}
+
+// STEP 2: displayOrder(text, norm): the text as a browser lays it out, using the norm direction lists. Walk the characters with a stack of
+//         scopes, each { level, isolate, override }; the current level is the top scope's level, or 0 with none; parity is level & 1.
+//         - A norm.reversalEndCharacters character (line or paragraph break) empties the stack and is kept at level 0.
+//         - A norm.reversingCharacters character (right-to-left override) pushes { level: top + 1 + parity, isolate: false, override: true }
+//           (the next odd level).
+//         - A norm.embeddingOpenCharacters or norm.isolateOpenCharacters character pushes a scope with isolate true for an isolate opener and
+//           override false; its level is the next odd level (top + 1 + parity) when the character is in norm.rightToLeftCharacters, else the
+//           next even level (top + 1 + (1 - parity)).
+//         - A norm.embeddingCloseCharacters character pops the top scope only when one exists and it is not an isolate.
+//         - A norm.isolateCloseCharacters character closes the newest open isolate and every scope above it; with no isolate open it does
+//           nothing.
+//         - Any other character is kept. Its level is the current level, except that a letter or digit at an odd level whose top scope is not
+//           an override sits one level higher (Latin words show forwards inside a right-to-left embedding or isolate, while the spaces between
+//           them take the scope's direction, so the words come out in reverse order).
+//         Direction characters themselves are dropped. Then, for each level from the highest down to 1, reverse every maximal run of kept
+//         characters whose level is at least that level (as the Unicode bidi algorithm reorders a line). Join and return.
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
-/**
- * (AUDIT R13-1, R14-2) The text in the order it shows. Each character gets an embedding level: a reversing character opens the next odd
- * level, an embedding or isolate the next even one (Latin letters show forwards there); a closing character closes only the scope it
- * belongs to (pop formatting never closes past an open isolate; pop isolate is ignored when none is open); a break closes everything.
- * Then, from the highest level down to 1, every run at or above that level is reversed, as the Unicode bidi algorithm reorders a line.
- * Direction characters themselves are dropped (they show nothing).
- * (Changed 2026-12-12, AUDIT R15-2) A right-to-left embedding or isolate (norm.rightToLeftCharacters) opens the next odd level, others the
- * next even one; outside an override a letter or digit at an odd level sits one level higher, so Latin words show forwards while the
- * characters between them (spaces, marks) take the scope's direction and the words come out in reverse order.
- */
+/** One open direction scope. */
+interface Scope {
+	level: number;
+	isolate: boolean;
+	override: boolean;
+}
+
 function displayOrder(text: string, norm: SafetyNormalizationConfig): string {
 	const chars: string[] = [];
 	const levels: number[] = [];
-	const scopes: { level: number; isolate: boolean; override: boolean }[] = [];
+	const stack: Scope[] = [];
 	for (const ch of text) {
-		const top = scopes.at(-1)?.level ?? 0;
-		const parity = top & 1;
+		const top = stack[stack.length - 1];
+		const level = top?.level ?? 0;
+		const parity = level & 1;
 		if (norm.reversalEndCharacters.includes(ch)) {
-			scopes.length = 0;
+			stack.length = 0;
 			chars.push(ch);
 			levels.push(0);
-		} else if (norm.reversingCharacters.includes(ch)) scopes.push({ level: top + 1 + parity, isolate: false, override: true });
+		} else if (norm.reversingCharacters.includes(ch)) stack.push({ level: level + 1 + parity, isolate: false, override: true });
 		else if (norm.embeddingOpenCharacters.includes(ch) || norm.isolateOpenCharacters.includes(ch)) {
-			const rightToLeft = norm.rightToLeftCharacters.includes(ch);
-			scopes.push({ level: top + 1 + (rightToLeft ? parity : 1 - parity), isolate: norm.isolateOpenCharacters.includes(ch), override: false });
-		}
-		else if (norm.embeddingCloseCharacters.includes(ch)) {
-			if (scopes.length > 0 && scopes.at(-1)?.isolate === false) scopes.pop();
+			const next = level + 1 + (norm.rightToLeftCharacters.includes(ch) ? parity : 1 - parity);
+			stack.push({ level: next, isolate: norm.isolateOpenCharacters.includes(ch), override: false });
+		} else if (norm.embeddingCloseCharacters.includes(ch)) {
+			if (top !== undefined && !top.isolate) stack.pop();
 		} else if (norm.isolateCloseCharacters.includes(ch)) {
-			const open = scopes.map((scope) => scope.isolate).lastIndexOf(true);
-			if (open >= 0) scopes.length = open;
-		} else {
-			const forwards = parity === 1 && scopes.at(-1)?.override !== true && LETTER_OR_DIGIT.test(ch);
+			let open = stack.length - 1;
+			while (open >= 0 && stack[open]?.isolate !== true) open -= 1;
+			if (open >= 0) stack.length = open;
+		} else if (!DIRECTION.test(ch)) {
 			chars.push(ch);
-			levels.push(forwards ? top + 1 : top);
+			levels.push(parity === 1 && top !== undefined && !top.override && LETTER_OR_DIGIT.test(ch) ? level + 1 : level);
 		}
 	}
-	const highest = levels.reduce((max, level) => Math.max(max, level), 0);
-	for (let level = highest; level >= 1; level -= 1) {
-		let start = 0;
-		while (start < chars.length) {
-			if ((levels[start] ?? 0) < level) {
-				start += 1;
-				continue;
+	// Every pass for a level between two levels that occur reverses the same runs, so an even count of them changes nothing.
+	const present = [...new Set(levels)].filter((level) => level >= 1).sort((x, y) => y - x);
+	for (const [p, level] of present.entries()) {
+		if (((level - (present[p + 1] ?? 0)) & 1) === 0) continue;
+		for (let i = 0; i < chars.length; ) {
+			let j = i;
+			while (j < chars.length && (levels[j] ?? 0) >= level) j += 1;
+			if (j > i) {
+				chars.splice(i, j - i, ...chars.slice(i, j).reverse());
+				levels.splice(i, j - i, ...levels.slice(i, j).reverse());
 			}
-			let end = start;
-			while (end < chars.length && (levels[end] ?? 0) >= level) end += 1;
-			const run = chars.slice(start, end).reverse();
-			const runLevels = levels.slice(start, end).reverse();
-			chars.splice(start, run.length, ...run);
-			levels.splice(start, runLevels.length, ...runLevels);
-			start = end;
+			i = Math.max(j, i + 1);
 		}
 	}
-	return chars.join(String());
+	return chars.join(EMPTY);
 }
 
-function classifyOnce(text: string, safety: SafetyConfig): SafetyAssessment {
-
-// STEP 1: Normalize for matching only: lowercase, fold curly quotes and apostrophes to straight ones, then delete every apostrophe (so "don't" and "dont" match alike), turn every other character that is not a letter or digit into a space (so "kill-myself" and "die..." match), collapse every run of whitespace to one space, trim. Phrases get the same normalizing. The stored text is never changed. (Changed 2026-12-10, AUDIT Gate 3 D1: punctuation used to dodge crisis detection.) Last, collapse every run of the same character to one character, so "killll myselfff", "kil myself" and "diiie" match "kill myself" and "die"; phrases get this identical normalizing, so a phrase written "kill myself" is compared as "kil myself" on both sides. (Changed 2026-12-10, AUDIT Gate 4 C1) The normalizing now lives in safety-normalizer.ts and is driven by safety.normalization: Unicode folding with combining marks stripped, data-driven deleted characters, whole-word rewrites (2 -> to, u -> you, ion -> i dont, do not -> dont, gonna -> going to), runs of single letters joined ("d i e"), letter runs collapsed (digits kept, so 100 stays 100), and a second, alternate form of the text with emoji read as words, leetspeak decoded and long numbers read as one count word. A phrase or group is present when it is present in either form; phrases are normalized once into the plain form. (Changed 2026-12-10, AUDIT Gate 4 C2) Each text form is now compared with the phrase form of the same index (the alternate phrase form folds suffixes as the alternate text form does), and the words of each form are split once here, with the configured skippable words beside them. (Changed 2026-12-10, AUDIT Gate 4 C7) Each form also indexes the positions of every word once, and remembers each phrase's occurrences and each rule's unexcused hits for this one call, so no phrase is searched twice per form and the work grows with the text about linearly, never with hits times hits. (Changed 2026-12-11, AUDIT X2)
-	const skippable = safety.normalization.skippableWords;
-	const forms: readonly Form[] = textForms(text, safety.normalization).map((form, index) => {
-		const words = form.length === 0 ? [] : form.split(' ');
-		const skip = new Set(skippable.map((word) => phraseForms(word, safety.normalization)[index] ?? word));
-		return { index, words, skip, at: positionsOf(words), nextKept: nextKeptOf(words, skip), memo: new Map(), live: new Map() };
-	});
-// STEP 2: Match every crisisRules phrase by substring. Collect matching ruleIds in config order. The substring must be whole words: ' ' + normalized text + ' ' contains ' ' + normalized phrase + ' ', so a word edge (start, end or space) sits on both sides and a phrase never fires inside a longer word ("want to die" no longer hits "want to diet", "end my life" no longer hits "spend my life", "jail" no longer hits "jailbreak", "got high" no longer hits "got higher"). A phrase that needs a stem must list each word form (suicide, suicidal, ...). (Changed 2026-12-10, AUDIT Gate 4 C1) A rule whose unless phrases include one present in either form does not fire (the exception cancels that rule only, never another). Then match crisisAllOfRules: one fires when, in one form, every group has at least one phrase present, unless one of its own unless phrases is present; its id follows the phrase-rule ids. (Changed 2026-12-10, AUDIT Gate 4 C2) An unless phrase no longer cancels a rule wherever it appears: it excuses only the matched occurrence it covers (when it is built around the matched phrase, e.g. 'dont want to die like' around 'want to die') or sits within normalization.unlessWindowWords words of (any other unless phrase, e.g. 'when i was drinking' near 'hurt my son'). A rule fires when any occurrence is left unexcused; an all-of rule fires when every group still has an unexcused hit. So 'i want to die tonight, i dont want to die like my dad' stays crisis. (Changed 2026-12-10, AUDIT Gate 4 C3) A phrase also matches when skippable words (normalization.skippableWords: a, the, is, are) stand between its words in the text, never with one of its own words missing; and an all-of rule with withinWords fires only when one unexcused hit from every group fits inside one stretch of that many words. (Changed 2026-12-10, AUDIT Gate 4 C7)
-	const crisisIds = [...matchPhraseRules(forms, safety.crisisRules, safety.normalization), ...matchAllOfRules(forms, safety.crisisAllOfRules, safety.normalization)];
-// STEP 3: If any crisis rule matched -> { level: 'crisis', matchedRuleIds } (crisis outranks heavy; heavy matches are not collected). Conservative by design: a false positive shows support, a false negative is unacceptable.
-	if (crisisIds.length > 0) return { level: 'crisis', matchedRuleIds: crisisIds };
-// STEP 4: Else match heavyRules the same way; any match -> { level: 'heavy', matchedRuleIds }.
-	const heavyIds = matchPhraseRules(forms, safety.heavyRules, safety.normalization);
-	if (heavyIds.length > 0) return { level: 'heavy', matchedRuleIds: heavyIds };
-// STEP 5: Else -> { level: 'normal', matchedRuleIds: [] }.
-	return { level: 'normal', matchedRuleIds: [] };
+// STEP 3: classifyOnce(text, safety). Get the two text forms from textForms(text, safety.normalization). For each form index (0 plain,
+//         1 alternate) build a Form: its words (split on single spaces; [] for ''), the skippable words for that index (each
+//         normalization.skippableWords entry through phraseForms, taking the same index), a map from each word to its ascending positions,
+//         and, for each position i and for words.length, the first position at or after i whose word is not skippable (words.length when
+//         none). Each Form also carries two memos used only during this call: a phrase's occurrences, and a rule's unexcused hits per phrase.
+//         Then: collect crisis ids (STEP 4 phrase rules in config order, then STEP 7 all-of rules in config order); if any, return
+//         { level: 'crisis', matchedRuleIds: those ids } and do not look at heavy rules. Else match heavyRules as STEP 4 does; if any, return
+//         { level: 'heavy', matchedRuleIds }. Else return { level: 'normal', matchedRuleIds: [] }. Empty text gives empty forms, which match
+//         no phrase, so it is normal.
+/** Hits [start, end) of word positions, ascending by start, with the running largest end. */
+interface Hits {
+	readonly starts: readonly number[];
+	readonly ends: readonly number[];
+	readonly maxEnd: readonly number[];
 }
 
-/** One text form: its index (0 plain, 1 alternate), its words, the skippable words in that form, each word's positions, and this call's memos. */
+/** One text form and the lookups and per-call memos built on it. */
 interface Form {
 	index: number;
 	words: readonly string[];
 	skip: ReadonlySet<string>;
-	at: ReadonlyMap<string, readonly number[]>;
-	nextKept: readonly number[];
-	memo: Map<string, Occurrences>;
-	live: Map<readonly string[], Map<string, readonly Hit[]>>;
+	at: Map<string, number[]>;
+	kept: readonly number[];
+	occurrences: Map<string, Hits>;
+	unexcused: Map<readonly string[], Map<string, Hits>>;
 }
 
-/** One matched occurrence: word positions [start, end) in one form's word list. */
-interface Hit { start: number; end: number }
+const skippableByConfig = new Map<SafetyNormalizationConfig, Map<number, ReadonlySet<string>>>();
 
-/** A phrase's occurrences in one form, ascending by start, their starts, and the largest end among the first k + 1 of them at index k. */
-interface Occurrences { hits: readonly Hit[]; starts: readonly number[]; maxEnd: readonly number[] }
+function classifyOnce(text: string, safety: SafetyConfig): SafetyAssessment {
+	const norm = safety.normalization;
+	const forms = textForms(text, norm).map((form, index) => buildForm(form, index, norm));
+	const crisis = new Set<string>();
+	matchPhraseRules(safety.crisisRules, forms, norm, crisis);
+	for (const rule of safety.crisisAllOfRules) if (forms.some((form) => allOfFires(rule, form, norm))) crisis.add(rule.ruleId);
+	if (crisis.size > 0) return { level: 'crisis', matchedRuleIds: [...crisis] };
+	const heavy = new Set<string>();
+	matchPhraseRules(safety.heavyRules, forms, norm, heavy);
+	if (heavy.size > 0) return { level: 'heavy', matchedRuleIds: [...heavy] };
+	return { level: 'normal', matchedRuleIds: [] };
+}
 
-/** The shared answer for a phrase that does not occur in a form (AUDIT R9-1). */
-const NO_OCCURRENCES: Occurrences = Object.freeze({ hits: Object.freeze([]), starts: Object.freeze([]), maxEnd: Object.freeze([]) });
-
-/** An unless phrase as it applies to one matched phrase: whether it is built around that phrase, and its occurrences. */
-interface Exception { covers: boolean; occ: Occurrences }
-
-/** Each word of a form mapped to the ascending positions where it stands. */
-function positionsOf(words: readonly string[]): ReadonlyMap<string, readonly number[]> {
+function buildForm(text: string, index: number, norm: SafetyNormalizationConfig): Form {
+	const words = text === EMPTY ? [] : text.split(SPACE);
+	const byIndex = remember(skippableByConfig, norm, () => new Map<number, ReadonlySet<string>>());
+	const skip = remember(byIndex, index, () => new Set(norm.skippableWords.map((word) => phraseForms(word, norm)[index] ?? EMPTY)));
 	const at = new Map<string, number[]>();
-	words.forEach((word, i) => {
-		const list = at.get(word);
-		if (list === undefined) at.set(word, [i]);
-		else list.push(i);
+	words.forEach((word, i) => remember(at, word, () => []).push(i));
+	const kept: number[] = [words.length];
+	for (let i = words.length - 1; i >= 0; i -= 1) kept.push(skip.has(words[i] ?? EMPTY) ? (kept[kept.length - 1] ?? words.length) : i);
+	return { index, words, skip, at, kept: kept.reverse(), occurrences: new Map(), unexcused: new Map() };
+}
+
+// STEP 4: Phrase rules. A rule matches when, in at least one form, its phrase has an occurrence (STEP 5) that none of its own unless phrases
+//         excuses (STEP 6). Its id is collected once, in rule order. Speed: for each rule list, work out once (remembered per list object)
+//         each rule's phrase's first word per form index; a rule whose first word is absent from a form's word map is passed over in that form
+//         with one lookup, so the ~3,000 configured phrases cost a lookup each and a short share classifies in well under a millisecond.
+const firstWordsByList = new Map<readonly SafetyPhraseRule[], Map<SafetyNormalizationConfig, Map<number, readonly string[]>>>();
+
+function firstWords(rules: readonly SafetyPhraseRule[], norm: SafetyNormalizationConfig, index: number): readonly string[] {
+	const byIndex = remember(remember(firstWordsByList, rules, () => new Map()), norm, () => new Map<number, readonly string[]>());
+	return remember(byIndex, index, () => rules.map((rule) => (phraseForms(rule.phrase, norm)[index] ?? EMPTY).split(SPACE)[0] ?? EMPTY));
+}
+
+function matchPhraseRules(rules: readonly SafetyPhraseRule[], forms: readonly Form[], norm: SafetyNormalizationConfig, ids: Set<string>): void {
+	const firsts = forms.map((form) => firstWords(rules, norm, form.index));
+	rules.forEach((rule, r) => {
+		const fires = (form: Form, f: number): boolean => form.at.has(firsts[f]?.[r] ?? EMPTY) && unexcused(rule.phrase, rule.unless, form, norm).starts.length > 0;
+		if (!ids.has(rule.ruleId) && forms.some(fires)) ids.add(rule.ruleId);
 	});
-	return at;
 }
 
-/** For each position i (and words.length), the first position at or after i whose word is not skippable; words.length when none. */
-function nextKeptOf(words: readonly string[], skip: ReadonlySet<string>): readonly number[] {
-	const next: number[] = [words.length];
-	for (let i = words.length - 1; i >= 0; i -= 1) next.push(skip.has(words[i] ?? String()) ? (next[next.length - 1] ?? words.length) : i);
-	return next.reverse();
-}
+// STEP 5: Occurrences of a phrase in one form, remembered per form for this call. Take the phrase's form of the same index (phraseForms). A
+//         phrase whose form is '' never occurs. A phrase whose first word is not in the form's word map has no occurrence (answer from the
+//         map before building anything; share one frozen empty answer). Otherwise, for each position of its first word, try to match the rest:
+//         the phrase's words must follow in order as whole words, and between two of them the text may hold any run of skippable words, never
+//         another word and never with a phrase word missing. To find each next phrase word, take the first kept (not skippable) position at
+//         or after the current one; when the phrase word is itself skippable, use its first position at or after the current one if that is
+//         not past the kept position (binary search in its position list); else the kept position, which must hold the word. Each step is a
+//         lookup or a binary search, so a run of thousands of "the" costs nothing per start. Record each match as a hit [start, end) of word
+//         positions, ascending by start, with the starts list and, at index k, the largest end among hits 0..k.
+//         So "gun is in my lap" matches "gun in my lap", "want to die" never matches "want to diet", "end my life" never matches "spend my
+//         life".
+const NONE: Hits = Object.freeze({ starts: Object.freeze([]), ends: Object.freeze([]), maxEnd: Object.freeze([]) });
 
-/** The phrase's form for this text form; '' when it normalizes to nothing. */
-function formOf(phrase: string, form: Form, norm: SafetyNormalizationConfig): string {
-	return phraseForms(phrase, norm)[form.index] ?? String();
-}
-
-/** Every occurrence of a phrase in one form: its words in order, whole words, with only skippable words between them. An empty phrase never matches (content-validator rejects it). Remembered per form for this call. */
-function occurrences(form: Form, phrase: string, norm: SafetyNormalizationConfig): Occurrences {
-	const known = form.memo.get(phrase);
+function occurrences(phrase: string, form: Form, norm: SafetyNormalizationConfig): Hits {
+	const known = form.occurrences.get(phrase);
 	if (known !== undefined) return known;
-	const target = formOf(phrase, form, norm);
-	// (Changed 2026-12-12, AUDIT R9-1) A phrase whose first word is not in this form has no occurrence: answered from the word index
-	// before any list is built, so the ~3,000 configured phrases cost a lookup each and a short share no longer takes ~4 ms.
-	const space = target.indexOf(' ');
-	if (target.length === 0 || !form.at.has(space < 0 ? target : target.slice(0, space))) return NO_OCCURRENCES;
-	const words = target.split(' ');
-	const hits: Hit[] = [];
+	const parts = (phraseForms(phrase, norm)[form.index] ?? EMPTY).split(SPACE);
+	const firsts = form.at.get(parts[0] ?? EMPTY);
+	if (firsts === undefined) return NONE;
 	const starts: number[] = [];
+	const ends: number[] = [];
 	const maxEnd: number[] = [];
-	for (const i of form.at.get(words[0] ?? String()) ?? []) {
-		const end = matchFrom(form, words, i);
-		if (end < 0) continue;
-		hits.push({ start: i, end });
-		starts.push(i);
-		maxEnd.push(Math.max(end, maxEnd[maxEnd.length - 1] ?? end));
+	for (const start of firsts) {
+		let cur = start + 1;
+		for (let k = 1; k < parts.length && cur > 0; k += 1) cur = nextWord(parts[k] ?? EMPTY, cur, form) + 1;
+		if (cur <= 0) continue;
+		starts.push(start);
+		ends.push(cur);
+		maxEnd.push(Math.max(cur, maxEnd[maxEnd.length - 1] ?? 0));
 	}
-	const found: Occurrences = { hits, starts, maxEnd };
-	form.memo.set(phrase, found);
-	return found;
+	const hits = { starts, ends, maxEnd };
+	form.occurrences.set(phrase, hits);
+	return hits;
 }
 
-/** The end of a match of the target words starting at word `start`, or -1. Between two target words, skippable text words are passed over.
- *  The next target word is the first word at or after `at` that equals it, provided only skippable words stand before it: the first kept
- *  (not skippable) word, or, for a skippable target word, its first position before that kept word. Each step is a lookup or a binary
- *  search, so a long run of skippable words costs nothing per start. (Changed 2026-12-11, AUDIT Y2: the old loop walked the whole run from
- *  every start, so "the" repeated 4,000 times took about a second.) */
-function matchFrom(form: Form, target: readonly string[], start: number): number {
-	if (form.words[start] !== target[0]) return -1;
-	let at = start + 1;
-	for (const word of target.slice(1)) {
-		const kept = form.nextKept[at] ?? form.words.length;
-		const found = form.skip.has(word) ? firstAtLeast(form.at.get(word) ?? [], at) : kept;
-		if (found > kept || form.words[found] !== word) return -1;
-		at = found + 1;
+/** The position of the next phrase word at or after cur, past skippable words only; -1 when it is not there. */
+function nextWord(word: string, cur: number, form: Form): number {
+	const kept = form.kept[cur] ?? form.words.length;
+	if (form.skip.has(word)) {
+		const list = form.at.get(word) ?? [];
+		const pos = list[firstAtOrAfter(list, cur)];
+		if (pos !== undefined && pos <= kept) return pos;
 	}
-	return at;
+	return form.words[kept] === word ? kept : -1;
 }
 
-/** The first element >= limit in an ascending list, or Infinity. */
-function firstAtLeast(values: readonly number[], limit: number): number {
-	const k = lastAtMost(values, limit - 1) + 1;
-	return values[k] ?? Number.POSITIVE_INFINITY;
-}
-
-/** The index of the last element <= limit in an ascending list, or -1. */
-function lastAtMost(values: readonly number[], limit: number): number {
-	let low = 0;
-	let high = values.length;
-	while (low < high) {
-		const mid = (low + high) >> 1;
-		if ((values[mid] ?? limit) <= limit) low = mid + 1;
-		else high = mid;
+/** The first index of an ascending list whose value is at least x (list.length when none). */
+function firstAtOrAfter(list: readonly number[], x: number): number {
+	let lo = 0;
+	let hi = list.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if ((list[mid] ?? x) < x) lo = mid + 1;
+		else hi = mid;
 	}
-	return low - 1;
+	return lo;
 }
 
-/** True when some occurrence starts at or before `startAtMost` and ends at or after `endAtLeast`. */
-function reaches(occ: Occurrences, startAtMost: number, endAtLeast: number): boolean {
-	const k = lastAtMost(occ.starts, startAtMost);
-	return k >= 0 && (occ.maxEnd[k] ?? -1) >= endAtLeast;
+// STEP 6: Unless phrases. For a matched phrase in a form, each unless phrase of the same rule is either built around it (its form, padded
+//         with one space each side, contains the phrase's form padded the same way) or not. An occurrence is excused when some unless phrase
+//         built around the phrase has an occurrence that starts at or before the hit's start and ends at or after the hit's end, or when some
+//         other unless phrase has an occurrence that starts at or before hit.end + normalization.unlessWindowWords and ends at or after
+//         hit.start - normalization.unlessWindowWords (answer each with a binary search on the starts list and the running largest end). A
+//         phrase's unexcused hits are remembered per form, per unless list object and per phrase for this call. An unless phrase excuses only
+//         occurrences it covers or sits near, never the rule as a whole: "i want to die tonight, i dont want to die like my dad" stays crisis.
+function unexcused(phrase: string, unless: readonly string[], form: Form, norm: SafetyNormalizationConfig): Hits {
+	const hits = occurrences(phrase, form, norm);
+	if (hits.starts.length === 0 || unless.length === 0) return hits;
+	const byPhrase = remember(form.unexcused, unless, () => new Map<string, Hits>());
+	return remember(byPhrase, phrase, () => {
+		const own = SPACE + (phraseForms(phrase, norm)[form.index] ?? EMPTY) + SPACE;
+		const guards = unless.map((u) => ({ around: (SPACE + (phraseForms(u, norm)[form.index] ?? EMPTY) + SPACE).includes(own), hits: occurrences(u, form, norm) }));
+		const reach = norm.unlessWindowWords;
+		const left = { starts: [] as number[], ends: [] as number[], maxEnd: [] as number[] };
+		hits.starts.forEach((start, k) => {
+			const end = hits.ends[k] ?? start;
+			if (guards.some((g) => (g.around ? reaches(g.hits, start, end) : reaches(g.hits, end + reach, start - reach)))) return;
+			left.starts.push(start);
+			left.ends.push(end);
+			left.maxEnd.push(Math.max(end, left.maxEnd[left.maxEnd.length - 1] ?? 0));
+		});
+		return left;
+	});
 }
 
-/** True when one of the rule's unless phrases excuses this occurrence: an unless phrase built around the matched phrase must cover it; any other must sit within norm.unlessWindowWords words of it. */
-function excused(hit: Hit, exceptions: readonly Exception[], norm: SafetyNormalizationConfig): boolean {
-	const near = norm.unlessWindowWords;
-	return exceptions.some(({ covers, occ }) => (covers ? reaches(occ, hit.start, hit.end) : reaches(occ, hit.end + near, hit.start - near)));
+/** Whether some hit starts at or before startBound and ends at or after endBound. */
+function reaches(hits: Hits, startBound: number, endBound: number): boolean {
+	const k = firstAtOrAfter(hits.starts, startBound + 1) - 1;
+	return k >= 0 && (hits.maxEnd[k] ?? -1) >= endBound;
 }
 
-/** The rule's unless phrases as they apply to one matched phrase in this form. */
-function exceptionsFor(form: Form, phrase: string, unless: readonly string[], norm: SafetyNormalizationConfig): readonly Exception[] {
-	const inner = ' ' + formOf(phrase, form, norm) + ' ';
-	return unless.map((exception) => ({ covers: (' ' + formOf(exception, form, norm) + ' ').includes(inner), occ: occurrences(form, exception, norm) }));
+// STEP 7: All-of rules. A rule fires when, in at least one form, every group has an unexcused hit (each group's phrases checked as STEPs 5 and
+//         6 do, with the rule's unless list) and one unexcused hit from every group lies inside one stretch of at most rule.withinWords words:
+//         for some group's hit taken as the anchor, every group has a hit starting at or after the anchor's start whose end minus the
+//         anchor's start is at most withinWords. Speed: first check the groups smallest first (order worked out once per rule object), each
+//         stopping at its first unexcused hit and the rule stopping at the first group with none; only a rule whose every group has a hit
+//         collects all hits. For the window, sort each group's hits by start and keep, at index k, the smallest end among hits k and after, so
+//         each anchor costs one binary search per group. Ids follow the phrase-rule ids, in rule order, each once.
+/** One group's unexcused hits sorted by start, with the smallest end among hits k and after. */
+interface Spread {
+	starts: readonly number[];
+	minEnd: readonly number[];
 }
 
-/** The occurrences of the phrase in this form that no unless phrase excuses. Remembered per form and unless list for this call. */
-function liveHits(form: Form, phrase: string, unless: readonly string[], norm: SafetyNormalizationConfig): readonly Hit[] {
-	if (occurrences(form, phrase, norm).hits.length === 0) return NO_OCCURRENCES.hits;
-	const byPhrase = form.live.get(unless) ?? new Map<string, readonly Hit[]>();
-	form.live.set(unless, byPhrase);
-	const known = byPhrase.get(phrase);
-	if (known !== undefined) return known;
-	const hits = occurrences(form, phrase, norm).hits;
-	const exceptions = hits.length === 0 ? [] : exceptionsFor(form, phrase, unless, norm);
-	const live = hits.filter((hit) => !excused(hit, exceptions, norm));
-	byPhrase.set(phrase, live);
-	return live;
+const groupOrders = new Map<SafetyAllOfRule, readonly (readonly string[])[]>();
+
+function allOfFires(rule: SafetyAllOfRule, form: Form, norm: SafetyNormalizationConfig): boolean {
+	const order = remember(groupOrders, rule, () => [...rule.groups].sort((x, y) => x.length - y.length));
+	const hit = (phrase: string): boolean => unexcused(phrase, rule.unless, form, norm).starts.length > 0;
+	if (!order.every((group) => group.some(hit))) return false;
+	const spreads = rule.groups.map((group) => spread(group.map((phrase) => unexcused(phrase, rule.unless, form, norm))));
+	const inside = (s: Spread, start: number): boolean => {
+		const k = firstAtOrAfter(s.starts, start);
+		return k < s.starts.length && !((s.minEnd[k] ?? start) - start > rule.withinWords);
+	};
+	return spreads.some((anchors) => anchors.starts.some((start) => spreads.every((s) => inside(s, start))));
 }
 
-/** (Added 2026-12-12, AUDIT R9-1) Each rule list's first phrase word per form index, worked out once per list: a rule whose first word is
- *  absent from a form is passed over with one set lookup, so a share is not slowed by the size of the rule list. */
-const firstWordsByRules = new Map<readonly SafetyPhraseRule[], readonly (readonly string[])[]>();
-
-function firstWords(rules: readonly SafetyPhraseRule[], norm: SafetyNormalizationConfig): readonly (readonly string[])[] {
-	const known = firstWordsByRules.get(rules);
-	if (known !== undefined) return known;
-	const forms = rules.map((rule) => phraseForms(rule.phrase, norm).map((form) => form.split(' ')[0] ?? String()));
-	firstWordsByRules.set(rules, forms);
-	return forms;
+function spread(lists: readonly Hits[]): Spread {
+	const pairs = lists.flatMap((h) => h.starts.map((start, k) => [start, h.ends[k] ?? start] as const)).sort((x, y) => x[0] - y[0]);
+	const minEnd: number[] = [];
+	for (let k = pairs.length - 1; k >= 0; k -= 1) minEnd.push(Math.min(pairs[k]?.[1] ?? 0, minEnd[minEnd.length - 1] ?? Infinity));
+	return { starts: pairs.map((pair) => pair[0]), minEnd: minEnd.reverse() };
 }
-
-function matchPhraseRules(forms: readonly Form[], rules: readonly SafetyPhraseRule[], norm: SafetyNormalizationConfig): readonly string[] {
-	const matched: string[] = [];
-	const first = firstWords(rules, norm);
-	for (let i = 0; i < rules.length; i += 1) {
-		const rule = rules[i];
-		if (rule === undefined) continue;
-		for (const form of forms) {
-			if (!form.at.has(first[i]?.[form.index] ?? String()) || liveHits(form, rule.phrase, rule.unless, norm).length === 0) continue;
-			matched.push(rule.ruleId);
-			break;
-		}
-	}
-	return matched;
-}
-
-/** One group's unexcused hits ascending by start, with the smallest end among hits k and after at index k. */
-interface GroupHits { starts: readonly number[]; minEndFrom: readonly number[]; hits: readonly Hit[] }
-
-function groupHits(hits: readonly Hit[]): GroupHits {
-	const sorted = [...hits].sort((a, b) => a.start - b.start);
-	const minEndFrom: number[] = sorted.map((hit) => hit.end);
-	for (let k = minEndFrom.length - 1; k > 0; k -= 1) minEndFrom[k - 1] = Math.min(minEndFrom[k - 1] ?? 0, minEndFrom[k] ?? 0);
-	return { starts: sorted.map((hit) => hit.start), minEndFrom, hits: sorted };
-}
-
-/** True when every group has an unexcused hit in this form and, with withinWords, one hit per group fits inside one stretch of that many words: for some anchor hit, every group has a hit starting at or after the anchor and ending within the stretch. */
-function allOfFires(form: Form, rule: SafetyAllOfRule, norm: SafetyNormalizationConfig): boolean {
-	// (Changed 2026-12-12, AUDIT R9-1) Same answer, less work: the groups are first checked smallest first, each stopping at its first
-	// unexcused hit, and the rule stops at the first group with none; only a rule whose every group has a hit collects all the hits.
-	if (rule.groups.length === 0 || !everyGroupPresent(form, rule, norm)) return false;
-	const live = rule.groups.map((group) => group.flatMap((phrase) => liveHits(form, phrase, rule.unless, norm)));
-	const within = rule.withinWords;
-	if (within === undefined) return true;
-	const groups = live.map(groupHits);
-	return groups.some((anchors) => anchors.hits.some((anchor) => groups.every((group) => {
-		const k = lastAtMost(group.starts, anchor.start - 1) + 1;
-		return k < group.starts.length && (group.minEndFrom[k] ?? anchor.start + within + 1) - anchor.start <= within;
-	})));
-}
-
-/** (Added 2026-12-12, AUDIT R9-1) Each all-of rule's groups, smallest first, worked out once per rule. */
-const smallestFirst = new Map<SafetyAllOfRule, readonly (readonly string[])[]>();
-
-/** True when every group of the rule has at least one unexcused hit in this form; stops at the first group with none. */
-function everyGroupPresent(form: Form, rule: SafetyAllOfRule, norm: SafetyNormalizationConfig): boolean {
-	let groups = smallestFirst.get(rule);
-	if (groups === undefined) {
-		groups = [...rule.groups].sort((a, b) => a.length - b.length);
-		smallestFirst.set(rule, groups);
-	}
-	for (const group of groups) {
-		let found = false;
-		for (const phrase of group) {
-			if (liveHits(form, phrase, rule.unless, norm).length === 0) continue;
-			found = true;
-			break;
-		}
-		if (!found) return false;
-	}
-	return true;
-}
-
-function matchAllOfRules(forms: readonly Form[], rules: readonly SafetyAllOfRule[], norm: SafetyNormalizationConfig): readonly string[] {
-	const matched: string[] = [];
-	for (const rule of rules) {
-		if (forms.some((form) => allOfFires(form, rule, norm))) matched.push(rule.ruleId);
-	}
-	return matched;
-}
-// STEP 6: Empty text -> normal. The function never returns or logs the person's words; only ruleIds leave it. Callers send telemetry a count or one joined string, never the array (contracts/seams/telemetry.ts).
-// Empty text gives empty forms, which match no non-empty phrase, so it is 'normal'. Only rule ids leave this file.
-// STEP 7: This is triage, never a diagnosis. Phrases live only in src/wiring/content/safety-phrases.data.ts. That file now assembles the phrases from its sibling safety-phrases-*.data.ts files, and the normalization maps live in src/wiring/content/safety-normalization.data.ts. (Changed 2026-12-10, AUDIT Gate 4 C2)

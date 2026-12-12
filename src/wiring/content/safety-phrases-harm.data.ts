@@ -41,7 +41,10 @@ const selfHarm = [
 ];
 
 // STEP 2: Means: guns, heights, traffic, pills saved up, a car in a closed garage, a bag. 'rope' names its excused uses (jump rope, a rope swing, learning the ropes); a gun or a knife is excused only when the sentence names a safe, a licence, hunting or a collection. Bare 'shoot myself' is gone because repeated letters collapse ('shoot' reads as 'shot'), which made "I shot myself in the foot with that lie" a crisis; its intent forms stay. (Changed 2026-12-10, AUDIT Gate 4 C7) Also shooting him-, her- or themselves, being on the tracks, jumping off a bridge, roof or overpass, walking into water, the oven, poison and a first or deeper cut; 'bought a gun' now shares the gun-safe excuses.
-const ropeUnless = ['jump rope', 'jumping rope', 'jumprope', 'rope swing', 'tow rope', 'climbing rope', 'rope bridge', 'tug of war rope'];
+// (Changed 2026-12-12, AUDIT R18-4) Learning the ropes and a boat's rope are excused; "end of my rope" is heavy, not crisis.
+const ropeUnless = ['jump rope', 'jumping rope', 'jumprope', 'rope swing', 'tow rope', 'climbing rope', 'rope bridge', 'tug of war rope',
+	'learned the ropes', 'learn the ropes', 'learning the ropes', 'know the ropes', 'showed me the ropes', 'show you the ropes', 'taught me the ropes',
+	'end of my rope', 'boat', 'dock', 'tarp', 'hammock', 'tent', 'clothesline'];
 const shotUnless = ['took a shot', 'take a shot', 'took shots', 'take shots', 'doing shots', 'did a shot', 'flu shot', 'photo shoot', 'film shoot', 'video shoot', 'shoot pool', 'shoot hoops', 'shot of'];
 const knifeUnlessHarm = ['knife set', 'knife collection', 'knife block', 'knife sharpener'];
 export const gunUnless = ['gun safe', 'gun license', 'gun licence', 'gun permit', 'gun for hunting', 'gun collection', 'gun range', 'gun show', 'hunting rifle'];
@@ -166,8 +169,10 @@ const meansAllOf: readonly SafetyAllOfRule[] = [
 
 // STEP 3: harmAllOfRules: a blade with a bath ("i have a razor and im in the bathtub") and a plastic bag with a place or a purpose ("i put the plastic bag by the bed"), so neither word alone is a crisis. The round-4 means rules above (STEP 2b) join them. (Changed 2026-12-10, AUDIT Gate 4 C7)
 export const harmAllOfRules: readonly SafetyAllOfRule[] = [
-	allOfRule('blade_in_bath', [['razor', 'razors', 'blade', 'blades', 'razor blade', 'knife'], ['bathtub', 'tub', 'bath', 'bathroom floor']]),
-	allOfRule('plastic_bag', [['plastic bag', 'plastic bags'], ['over my head', 'by the bed', 'by my bed', 'on my head', 'ready', 'tape', 'helium', 'tied']]),
+	allOfRule('blade_in_bath', [['razor', 'razors', 'blade', 'blades', 'razor blade', 'knife'], ['bathtub', 'tub', 'bath', 'bathroom floor']],
+		['shaving', 'shave', 'when i was', 'years ago', 'found a razor'], 6),
+	allOfRule('plastic_bag', [['plastic bag', 'plastic bags'], ['over my head', 'by the bed', 'by my bed', 'on my head', 'ready', 'tape', 'helium', 'tied']],
+		['recycling', 'recycle', 'groceries', 'grocery', 'trash', 'garbage', 'by the door'], 6),
 	...meansAllOf
 ];
 

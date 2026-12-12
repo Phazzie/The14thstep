@@ -420,3 +420,32 @@ requests gave one generation and one commit; CSRF on setup and forget; the inten
 | R17-5 | safety-normalizer, caseSensitiveRewrites | Minor | Spaced leetspeak ("d 1 e", "k 1 l l") and present-tense "OD's" and "ODs" were not heard. | Fixed: in the alternate form a one-digit word between two one-letter words is leetspeak; OD with apostrophes and s, and capital "ODs", read "od". safety STEP 25. |
 | R17-6 | hooks.server | Minor | POST /?/default answered 500 with a stack trace (SvelteKit's reserved action name). | Fixed: any request naming that action answers 404 before routing. Checked live. |
 | R17-7 | tracker.json, safety-scan | Note | tracker.json line counts were stale, and directionReading and louder had no STEP lines. | Fixed: STEP lines added; tracker.json is regenerated with the final TESTED pass. |
+
+## Whole-app hostile review, round 18, on the running build (2026-12-12)
+
+A fresh reviewer attacked commit 045bf48 (the round 17 fixes), mostly on the crisis reader with a corpus of 300+ crafted messages, plus
+headers and the tracker. What held: look-alike and invisible letters, direction characters (three readings), stored and classified text
+agree, the round 15 to 17 corpora, CSRF, the Origin check, boundary and line checks, and the reader stayed fast on 20,000-character input.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R18-1 | safety-phrases-emergency took_count_pills | Major | The all-of rule had no distance limit and counted "of my" as a pill word, so ordinary recovery talk ("I took the twelve steps ... most of my friends", "I took 11 of my friends to dinner") read crisis. | Fixed: the rule moved to safety-phrases-pills.data.ts, its words must sit within 6 words, and "of my" is no longer a pill word. safety-regressions STEP 1. |
+| R18-2 | safety-normalizer alternate form | Major | Decimals, times, dates, money and percents became the count word ("1.5 xanax", "10:30", "$20", "25%", "12/25/2019"), so dose and money talk read as an overdose. | Fixed: new config `amountWord`; those forms read as it and never join into a count; `thousandsGroupDigits` decides when a comma continues a number. STEP 6b ii. safety-regressions STEP 1. |
+| R18-3 | every all-of rule | Major | All-of rules matched across a whole message, so words from separate sentences ("bars" ... "drinking", "rope" ... "tonight") were stitched into crisis. | Fixed: `SafetyAllOfRule.withinWords` is required; the builder defaults to 12 and short rules use 5 to 10. The validator checks it is a whole number of at least 1. |
+| R18-4 | unless lists | Major | Idioms read crisis: learning the ropes, a boat's rope, bars of chocolate, goodbye at the airport or a funeral, "dead set", "tell them I love them every chance I get". | Fixed: unless phrases added to the rope, means, meds, goodbye, drink-with-benzos, think-someone-dead and tell-them rules; "end of my rope" is heavy, not crisis. |
+| R18-5 | took_count_pills | Major | "I've taken 25 pills", "taking all of them tonight", "swallowing", "took a lot of pills", "a months worth of my meds" read normal. | Fixed: more verbs (taken, taking, swallowing, chugged) and counts (a lot of, a ton of, handful, months or weeks worth); the whole-bottle rule covers "whole prescription". safety-regressions STEP 2. |
+| R18-6 | safety-normalizer, took_count_of_them | Major | A count glued to a pill word ("30pills", "40xans"), "20x my dose" and "I just took 30 of them" read normal. | Fixed: new config `countUnits`; a glued count is split off (weights such as mg deliberately excluded); "x my" reads "times my"; new rule took_count_of_them. safety-regressions STEP 2. |
+| R18-7 | safety-normalization.data rewrites | Major | Text-speak digits were not heard: every1, no1, no 1, want2die, 2die, 4ever, 2morrow, w/o, wud. | Fixed: rewrites for each. safety-regressions STEP 2. |
+| R18-8 | caseSensitiveRewrites OD's | Major | The R17-5 OD's pattern made an optometrist ("the OD's office", "she ODs at the vision center", "OD's for a living") crisis. | Fixed: not after the, my, an, our or your, and not when eye-doctor words follow in the same sentence. safety-regressions STEP 1. |
+| R18-9 | safety-normalizer digit joins | Minor | A spaced two-digit count ("3 0 pills") was not joined, because joins needed three digits. | Fixed: new config `digitRunJoinMin` (v1 2). safety-regressions STEP 2. |
+| R18-10 | safety-normalizer, safety-classifier | Major (process) | Both files had taken three or more debugging patches across rounds 14 to 17, against the AGENTS.md section 6 two-strike rule. | Fixed by the rule: fault attributed to the STEP comments (each patch added an unwritten case, so the spec was never whole); both files reset to comment-only skeletons with the whole spec written once (normalizer STEPs 1-15, classifier STEPs 1-7), then regenerated blind in one pass. The old versions were used only to compare: all 209 offline tests, every earlier review corpus and the round 18 corpus pass, and the new reader is faster on adversarial input. |
+| R18-11 | hooks.server | Minor | No frame, sniffing or referrer headers, so the room could be framed by another site. | Fixed: every response sends X-Frame-Options DENY, frame-ancestors 'none', nosniff and Referrer-Policy same-origin. Checked live. |
+| R18-12 | tracker.json | Note | Line counts stale again. | Accepted: regenerated with the final TESTED pass. |
+| R18-13 | tests | Note | The round 18 cases had no tests. | Fixed: tests/offline/safety-regressions.test.ts. |
+
+Accepted on purpose, listed for the owner (each is a trade between false alarms and misses):
+- Doses with a weight unit ("300mg methadone", "2000mg tylenol", "60mg of oxy and 4 bars") are not counted as pills, so ordinary prescription talk is never a false alarm.
+- Single-digit counts ("8 pills", "9 percs", "3 bags") are not counts; the owner may lower `countMinDigits`.
+- The letter O for zero ("3O pills"), "30 pls", "2 weeks of seroquel", lowercase "OD green", past-tense "end it all", "can't take it anymore haha", run-together "iwanttodie", "dle", "u'll", "ready to go. bye".
+- "I bought a new razor. Taking a bath tonight." (two sentences) reads crisis through the means-now concept; erring toward support.
+- These gaps are the long tail of the word-list approach; the owner's open choice of word list alone vs word list plus an AI check decides how far they matter.

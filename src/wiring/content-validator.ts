@@ -293,7 +293,7 @@ function checkSafetyAndStyle(core: Core, need: Need): void {
 	for (const rule of safety.crisisAllOfRules) {
 		need(filled(rule.ruleId) && rule.groups.length > 0 && rule.groups.every((group) => group.length > 0 && group.every(lower)), 'safety.all_of.' + rule.ruleId);
 		need(rule.unless.every(lower), 'safety.unless.' + rule.ruleId);
-		need(rule.withinWords === undefined || (Number.isInteger(rule.withinWords) && rule.withinWords >= 1), 'safety.all_of.within_words.' + rule.ruleId);
+		need(Number.isInteger(rule.withinWords) && rule.withinWords >= 1, 'safety.all_of.within_words.' + rule.ruleId);
 	}
 	checkNormalization(safety.normalization, need);
 	const ids = [...rules.map((rule) => rule.ruleId), ...safety.crisisAllOfRules.map((rule) => rule.ruleId)];
@@ -320,6 +320,10 @@ function checkNormalization(norm: SafetyNormalizationConfig, need: Need): void {
 	need(Object.entries(norm.alternateCharacters).every(([from, to]) => oneChar(from) && LOWER_LETTER.test(to)), 'safety.normalization.alternate_characters');
 	need(Object.entries(norm.symbolWords).every(([symbol, word]) => filled(symbol) && LOWER_WORDS.test(word)), 'safety.normalization.symbol_words');
 	need(LOWER_LETTERS.test(norm.countWord), 'safety.normalization.count_word');
+	need(LOWER_LETTERS.test(norm.amountWord) && norm.amountWord !== norm.countWord, 'safety.normalization.amount_word'); // (Added 2026-12-12, AUDIT R18-2)
+	need(Number.isInteger(norm.thousandsGroupDigits) && norm.thousandsGroupDigits >= 2, 'safety.normalization.thousands_group_digits');
+	need(Number.isInteger(norm.digitRunJoinMin) && norm.digitRunJoinMin >= 2, 'safety.normalization.digit_run_join_min');
+	need(norm.countUnits.every((unit) => LOWER_LETTERS.test(unit)), 'safety.normalization.count_units');
 	const okRewrite = (from: string, to: string): boolean => filled(from) && filled(to) && from === from.toLowerCase() && to === to.toLowerCase();
 	need(norm.rewrites.every((rw) => okRewrite(rw.from, rw.to) && !(' ' + rw.to + ' ').includes(' ' + rw.from + ' ')), 'safety.normalization.rewrites');
 	need(norm.skippableWords.every((word) => LOWER_LETTERS.test(word)), 'safety.normalization.skippable_words');
