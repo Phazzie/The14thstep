@@ -1,7 +1,7 @@
 // FILE: src/domain/intake-validator.ts
 // LAYER: 1 - Domain
 // PURPOSE: Turn an untrusted setup form into a stored UserIntake or a list of field issues.
-// ALLOWED IMPORTS: ../contracts/intake.ts, ../contracts/config.ts (LimitsConfig, IntakeOptionsConfig, RoomCopyConfig)
+// ALLOWED IMPORTS: ../contracts/intake.ts, ../contracts/config.ts (LimitsConfig, IntakeOptionsConfig, RoomCopyConfig), ./user-text-validator.ts (withoutDirectionCharacters; AUDIT R15-2)
 // FORBIDDEN IMPORTS: src/contracts/seams/*; src/application/*; src/infrastructure/*; src/presentation/*; src/wiring/*; every npm or node package; Date, Math.random, crypto, setTimeout, process.env
 // INPUTS: form: RawIntakeForm (every field unknown); limits: LimitsConfig (maxNameChars, maxMindChars); options: IntakeOptionsConfig (cleanTimeOptions, moodOptions); roomCopy: RoomCopyConfig (nameToken, cleanTimeToken)
 // OUTPUTS: { ok: true; intake: UserIntake } | { ok: false; issues: readonly IntakeIssue[] } (issues non-empty, one per failing field, in form field order)
@@ -12,6 +12,7 @@
 
 import type { CleanTimeChoice, IntakeIssue, MoodChoice, RawIntakeForm, UserIntake } from '../contracts/intake';
 import type { IntakeOptionsConfig, LimitsConfig, RoomCopyConfig } from '../contracts/config';
+import { withoutDirectionCharacters } from './user-text-validator';
 
 // U+0000 or a lone UTF-16 surrogate (General_Category Cs matches only unpaired halves in a /u pattern): Postgres stores neither.
 const UNSTORABLE = /[\u0000\p{Cs}]/u;
@@ -54,7 +55,9 @@ export function validateIntake(
 
 function readDisplayName(raw: unknown, limits: LimitsConfig, roomCopy: RoomCopyConfig, issues: IntakeIssue[]): string | null {
 	if (typeof raw !== 'string') return addIssue(issues, 'displayName', 'REQUIRED');
-	const name = collapseName(raw);
+	// (Changed 2026-12-12, AUDIT R15-2) Direction characters are removed before collapsing, so the stored name shows as it reads;
+	// start-meeting has already classified the typed name with them in every reading.
+	const name = collapseName(withoutDirectionCharacters(raw));
 	// (Changed 2026-12-12, AUDIT R12-5) A name made only of characters that show nothing (zero-width, fillers, lone marks) is missing too.
 	if (name.length === 0 || !VISIBLE.test(name)) return addIssue(issues, 'displayName', 'REQUIRED');
 	if (name.length > limits.maxNameChars) return addIssue(issues, 'displayName', 'TOO_LONG');
@@ -90,7 +93,7 @@ function matchOption<T extends string>(raw: unknown, choices: readonly { value: 
 function readMindText(raw: unknown, limits: LimitsConfig, issues: IntakeIssue[]): string | null {
 	if (raw === undefined || raw === null) return String(); // '' (the person chose not to say), written without a string literal.
 	if (typeof raw !== 'string') return addIssue(issues, 'mindText', 'NOT_AN_OPTION');
-	const text = raw.replace(LINE_BREAK, '\n').trim();
+	const text = withoutDirectionCharacters(raw.replace(LINE_BREAK, '\n')).trim(); // (Changed 2026-12-12, AUDIT R15-2)
 	if (text.length > limits.maxMindChars) return addIssue(issues, 'mindText', 'TOO_LONG');
 	if (UNSTORABLE.test(text)) return addIssue(issues, 'mindText', 'INVALID_CHARACTERS');
 	return text;

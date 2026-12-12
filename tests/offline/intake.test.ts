@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import type { IntakeIssue, RawIntakeForm } from '../../src/contracts/intake';
 import { buildTestConfig, createTestServices, TEST_VIEWER_ID } from '../../src/wiring/test-wiring';
 import { validateIntake } from '../../src/domain/intake-validator';
+import { validateShareText } from '../../src/domain/user-text-validator';
 import type { IntakeOptionsConfig } from '../../src/contracts/config';
 
 const { limits, intakeOptions, roomCopy } = buildTestConfig().core;
@@ -132,5 +133,19 @@ describe('names that show nothing', () => {
 	it('STEP 12: an invisible name counts as no name', () => {
 		for (const displayName of ['\u200B', '\u3164', '\u2800', '\u00AD\u200E', '\u0301']) expect(validate({ displayName }).ok ? [] : (validate({ displayName }) as { issues: readonly IntakeIssue[] }).issues).toEqual([{ field: 'displayName', code: 'REQUIRED' }]);
 		expect(validate({ displayName: '\u200BSam' }).ok).toBe(true);
+	});
+});
+
+describe('direction characters', () => {
+// STEP 13 (added 2026-12-12, AUDIT R15-2): Given a name, mind text or share holding direction marks, embeddings, overrides or isolates,
+//          Then they are removed before the text is stored, so it always shows in the order it is written; a name made only of them is
+//          REQUIRED.
+	it('STEP 13: direction characters never reach stored text', () => {
+		const result = validate({ displayName: '⁧ Sam‏ the‏ driver ⁩', mindText: '‫myself‏ tired‬' });
+		expect(result.ok && [result.intake.displayName, result.intake.mindText]).toEqual(['Sam the driver', 'myself tired']);
+		expect(validate({ displayName: '‮⁩' }).ok).toBe(false);
+		const share = validateShareText('  ⁧die‏ to‏ want‏ i⁩ ', limits);
+		expect(share.ok && share.value).toBe('die to want i');
+		expect(validateShareText('‏‮', limits).ok).toBe(false);
 	});
 });

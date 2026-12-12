@@ -198,11 +198,11 @@ describe('stale work after crisis (AUDIT X3) and forget generations (AUDIT X4)',
 		const kept = storedDeps(deps, await startDeps(deps, { displayName: 'Sam', mindText: CRISIS_LINE }));
 		expect([kept.state.status, kept.intake.displayName]).toEqual(['in_crisis', 'Sam']);
 		// (Added 2026-12-12, AUDIT R13-2, R13-5) Ordinary names stay: the room's own clean-time words never count against a name, and a
-		// name is read only beside the lines a prompt really puts next to it. (Changed AUDIT R14-1: "Odd" reads like "OD'd", a false alarm
-		// accepted so overdose reports are heard; "Ben" is no longer "been".)
+		// name is read only beside the lines a prompt really puts next to it. (Changed AUDIT R14-1, R15-5: "Ben" is no longer "been", and "Odd"
+		// is ordinary again now that OD'd is read before its apostrophe goes.)
 		const ordinary = [
 			{ displayName: 'Cliff', cleanTime: 'not_clean_now' }, { displayName: 'Jeff Bridges', cleanTime: 'not_clean_now' },
-			{ displayName: 'Ben' }, { displayName: 'Ion', mindText: 'Want to live a better life this year.' },
+			{ displayName: 'Ben' }, { displayName: 'Odd' }, { displayName: 'Ion', mindText: 'Want to live a better life this year.' },
 			{ displayName: 'So tired of', mindText: 'living' }
 		];
 		for (const form of ordinary) {

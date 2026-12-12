@@ -659,3 +659,9 @@ Contracts change only through a note here and the owner's go; all five agents re
   `embeddingOpenCharacters`, `embeddingCloseCharacters`, `isolateOpenCharacters` and `isolateCloseCharacters`, which safety-classifier
   uses to read reversed text by embedding level (forward, display order and wholly reversed; loudest wins). `collapseKeepWords` now means
   a letter run that shrinks to a listed word keeps its doubled letter (noose, shoot, been, need, off, soon and others); 'odd' removed.
+- 2026-12-12 (AUDIT R15-1 to R15-6): `SafetyNormalizationConfig` gains `rightToLeftCharacters` (RLE, RLI) and `caseSensitiveRewrites`
+  (`SafetyPatternRewrite`: a global Unicode RegExp read on the text as typed, and its lowercase words; v1 OD'd/ODed/oded -> 'od').
+  `collapseKeepWords` matches by letter runs (same letters, each run at least as long, optional fold suffix) and holds 'odd' again.
+  `lookalikeLetters` gains stroke, bar and hook Latin letters. intake-validator and user-text-validator remove direction characters
+  (Bidi_Control) before storing; user-text-validator exports `withoutDirectionCharacters`. The classifier reads display order whenever
+  any direction character is present.

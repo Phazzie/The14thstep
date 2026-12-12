@@ -18,8 +18,10 @@ export function classifySafety(text: string, safety: SafetyConfig): SafetyAssess
 	// reversed and the louder answer wins.
 	// (Changed 2026-12-12, AUDIT R13-1, R14-2) Such text is also read in display order, laid out as a browser shows it (displayOrder),
 	// and reversed whole; the loudest of the three readings wins.
+	// (Changed 2026-12-12, AUDIT R15-2) Any direction character starts this (Unicode Bidi_Control: marks, embeddings, overrides,
+	// isolates), since a right-to-left embedding or isolate with marks between words shows the words in reverse order with no override.
 	const norm = safety.normalization;
-	if (!norm.reversingCharacters.some((ch) => text.includes(ch))) return classifyOnce(text, safety);
+	if (!BIDI_CONTROL.test(text)) return classifyOnce(text, safety);
 	let loudest = classifyOnce(text, safety);
 	for (const reading of [displayOrder(text, norm), [...text].reverse().join(String())]) {
 		if (loudest.level === 'crisis') return loudest;
@@ -29,17 +31,23 @@ export function classifySafety(text: string, safety: SafetyConfig): SafetyAssess
 	return loudest;
 }
 
+const BIDI_CONTROL = /\p{Bidi_Control}/u;
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
 /**
  * (AUDIT R13-1, R14-2) The text in the order it shows. Each character gets an embedding level: a reversing character opens the next odd
  * level, an embedding or isolate the next even one (Latin letters show forwards there); a closing character closes only the scope it
  * belongs to (pop formatting never closes past an open isolate; pop isolate is ignored when none is open); a break closes everything.
  * Then, from the highest level down to 1, every run at or above that level is reversed, as the Unicode bidi algorithm reorders a line.
  * Direction characters themselves are dropped (they show nothing).
+ * (Changed 2026-12-12, AUDIT R15-2) A right-to-left embedding or isolate (norm.rightToLeftCharacters) opens the next odd level, others the
+ * next even one; outside an override a letter or digit at an odd level sits one level higher, so Latin words show forwards while the
+ * characters between them (spaces, marks) take the scope's direction and the words come out in reverse order.
  */
 function displayOrder(text: string, norm: SafetyNormalizationConfig): string {
 	const chars: string[] = [];
 	const levels: number[] = [];
-	const scopes: { level: number; isolate: boolean }[] = [];
+	const scopes: { level: number; isolate: boolean; override: boolean }[] = [];
 	for (const ch of text) {
 		const top = scopes.at(-1)?.level ?? 0;
 		const parity = top & 1;
@@ -47,17 +55,20 @@ function displayOrder(text: string, norm: SafetyNormalizationConfig): string {
 			scopes.length = 0;
 			chars.push(ch);
 			levels.push(0);
-		} else if (norm.reversingCharacters.includes(ch)) scopes.push({ level: top + 1 + parity, isolate: false });
-		else if (norm.embeddingOpenCharacters.includes(ch)) scopes.push({ level: top + 1 + (1 - parity), isolate: false });
-		else if (norm.isolateOpenCharacters.includes(ch)) scopes.push({ level: top + 1 + (1 - parity), isolate: true });
+		} else if (norm.reversingCharacters.includes(ch)) scopes.push({ level: top + 1 + parity, isolate: false, override: true });
+		else if (norm.embeddingOpenCharacters.includes(ch) || norm.isolateOpenCharacters.includes(ch)) {
+			const rightToLeft = norm.rightToLeftCharacters.includes(ch);
+			scopes.push({ level: top + 1 + (rightToLeft ? parity : 1 - parity), isolate: norm.isolateOpenCharacters.includes(ch), override: false });
+		}
 		else if (norm.embeddingCloseCharacters.includes(ch)) {
 			if (scopes.length > 0 && scopes.at(-1)?.isolate === false) scopes.pop();
 		} else if (norm.isolateCloseCharacters.includes(ch)) {
 			const open = scopes.map((scope) => scope.isolate).lastIndexOf(true);
 			if (open >= 0) scopes.length = open;
 		} else {
+			const forwards = parity === 1 && scopes.at(-1)?.override !== true && LETTER_OR_DIGIT.test(ch);
 			chars.push(ch);
-			levels.push(top);
+			levels.push(forwards ? top + 1 : top);
 		}
 	}
 	const highest = levels.reduce((max, level) => Math.max(max, level), 0);

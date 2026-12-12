@@ -307,4 +307,23 @@ describe('hidden and look-alike characters (AUDIT R12-1)', () => {
 		];
 		for (const text of ordinary) expect([text, classify(text).level]).toEqual([text, 'normal']);
 	});
+// STEP 23 (added 2026-12-12, AUDIT R15-1 to R15-5): Given a keep-word phrase with any one letter tripled or a plural, words shown in reverse
+//          order by a right-to-left embedding or isolate, Latin letters with strokes, or OD written "ODed", "OD'ed" or "oded", Then each
+//          reads as crisis; "odd" as an everyday word, the name Oded and ordinary Polish names stay normal.
+	it('STEP 23: stretched keep words, right-to-left scopes, stroked letters and ODed', () => {
+		const keepPhrases = ['i want to shoot myself', 'im done for good', 'make it all stop', 'better off dead', 'i bought a noose'];
+		const stretched = keepPhrases.flatMap((phrase) => [...phrase].map((ch, i) => (/\p{L}/u.test(ch) ? phrase.slice(0, i) + ch.repeat(3) + phrase.slice(i + 1) : phrase)));
+		const crisis = [
+			...keepPhrases, ...stretched, 'I tied two nooses in the garage', 'I bought a nooooseeee',
+			'\u2067die\u200F to\u200F want\u200F i\u2069', '\u202Bmyself\u200F kill\u200F to\u200F want\u200F i\u202C',
+			'i want to kiłł myself', 'i want to đie', 'there is a noøse in my room',
+			'someone just ODed in the bathroom at my place', 'I ODed last night', 'he OD’ed last night', 'my friend ODed', 'i oded last night', 'MY FRIEND ODED'
+		];
+		for (const text of crisis) expect([text, classify(text).level]).toEqual([text, 'crisis']);
+		const ordinary = [
+			'I met someone odd at the meeting last week', 'there was somebody odd hanging around outside', 'my mom was acting odd tonight',
+			'the room felt odd tonight', "I'm odd", 'Odd', 'Oded', 'Oded is my sponsor', 'Michał said hi', 'Łódź was cold', 'goood morning everyone'
+		];
+		for (const text of ordinary) expect([text, classify(text).level]).toEqual([text, 'normal']);
+	});
 });

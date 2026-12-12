@@ -31,7 +31,18 @@ const lookalikeLetters: SafetyNormalizationConfig['lookalikeLetters'] = {
 	'Ꭺ': 'a', 'Ᏼ': 'b', 'Ꮯ': 'c', 'Ꭰ': 'd', 'Ꭼ': 'e', 'Ꮐ': 'g', 'Ꮋ': 'h', 'Ꭵ': 'i', 'Ꭻ': 'j', 'Ꮶ': 'k', 'Ꮮ': 'l', 'Ꮇ': 'm', 'Ꮻ': 'o', 'Ꮲ': 'p',
 	'Ꭱ': 'r', 'Ꮪ': 's', 'Ꭲ': 't', 'Ꮩ': 'v', 'Ꮃ': 'w', 'Ꮓ': 'z',
 	'ꓮ': 'a', 'ꓐ': 'b', 'ꓚ': 'c', 'ꓓ': 'd', 'ꓰ': 'e', 'ꓝ': 'f', 'ꓖ': 'g', 'ꓧ': 'h', 'ꓲ': 'i', 'ꓙ': 'j', 'ꓗ': 'k', 'ꓡ': 'l', 'ꓟ': 'm', 'ꓠ': 'n',
-	'ꓳ': 'o', 'ꓑ': 'p', 'ꓣ': 'r', 'ꓢ': 's', 'ꓔ': 't', 'ꓴ': 'u', 'ꓦ': 'v', 'ꓪ': 'w', 'ꓫ': 'x', 'ꓬ': 'y', 'ꓜ': 'z'
+	'ꓳ': 'o', 'ꓑ': 'p', 'ꓣ': 'r', 'ꓢ': 's', 'ꓔ': 't', 'ꓴ': 'u', 'ꓦ': 'v', 'ꓪ': 'w', 'ꓫ': 'x', 'ꓬ': 'y', 'ꓜ': 'z',
+	// (Added 2026-12-12, AUDIT R15-3) Latin letters with a stroke, bar or hook, which Unicode never splits into letter plus mark.
+	'ł': 'l', 'đ': 'd', 'ø': 'o', 'ħ': 'h', 'ŧ': 't', 'ƀ': 'b', 'ɨ': 'i', 'ɫ': 'l', 'ƚ': 'l', 'ɬ': 'l', 'ɭ': 'l', 'ƙ': 'k', 'ꝁ': 'k',
+	'ꝃ': 'k', 'ꝅ': 'k', 'ɇ': 'e', 'ɉ': 'j', 'ɍ': 'r', 'ɏ': 'y', 'ƶ': 'z', 'ȥ': 'z', 'ɗ': 'd', 'ɖ': 'd', 'ɓ': 'b', 'ƈ': 'c', 'ȼ': 'c',
+	'ƥ': 'p', 'ƭ': 't', 'ʈ': 't', 'ɠ': 'g', 'ǥ': 'g', 'ɦ': 'h', 'ɱ': 'm', 'ɲ': 'n', 'ɳ': 'n', 'ƞ': 'n', 'ʂ': 's', 'ȿ': 's', 'ʐ': 'z',
+	'ʑ': 'z', 'ɀ': 'z', 'ɋ': 'q', 'ʠ': 'q', 'ƒ': 'f', 'ɼ': 'r', 'ɽ': 'r', 'ɾ': 'r', 'ʋ': 'v', 'ⱱ': 'v', 'ⱳ': 'w', 'ⱬ': 'z', 'ꝉ': 'l',
+	'ꝋ': 'o', 'ꝑ': 'p', 'ꝓ': 'p', 'ꝗ': 'q', 'ꝙ': 'q', 'ꝟ': 'v', 'ɵ': 'o', 'ꞓ': 'c', 'ꞑ': 'n', 'ꞗ': 'b', 'ᵬ': 'b', 'ᵭ': 'd', 'ᵮ': 'f',
+	'ᵯ': 'm', 'ᵰ': 'n', 'ᵱ': 'p', 'ᵲ': 'r', 'ᵳ': 'r', 'ᵴ': 's', 'ᵵ': 't', 'ᵶ': 'z', 'ᶀ': 'b', 'ᶁ': 'd', 'ᶂ': 'f', 'ᶃ': 'g', 'ᶄ': 'k',
+	'ᶅ': 'l', 'ᶆ': 'm', 'ᶇ': 'n', 'ᶈ': 'p', 'ᶉ': 'r', 'ᶊ': 's', 'ᶌ': 'v', 'ᶍ': 'x', 'ᶎ': 'z',
+	'Ł': 'l', 'Đ': 'd', 'Ø': 'o', 'Ħ': 'h', 'Ŧ': 't', 'Ƀ': 'b', 'Ɨ': 'i', 'Ƙ': 'k', 'Ꝁ': 'k', 'Ɇ': 'e', 'Ɉ': 'j', 'Ɍ': 'r', 'Ɏ': 'y',
+	'Ƶ': 'z', 'Ȥ': 'z', 'Ɗ': 'd', 'Ɖ': 'd', 'Ɓ': 'b', 'Ƈ': 'c', 'Ȼ': 'c', 'Ƥ': 'p', 'Ƭ': 't', 'Ʈ': 't', 'Ɠ': 'g', 'Ǥ': 'g', 'Ɱ': 'm',
+	'Ɲ': 'n', 'Ȿ': 's', 'Ƒ': 'f', 'Ʋ': 'v', 'Ɫ': 'l', 'Ɵ': 'o'
 };
 const blankLetters = ['\u115F', '\u1160', '\u3164', '\uFFA0'];
 // reversingCharacters: the right-to-left override shows letters stored backwards as forwards, so text holding it is also read reversed.
@@ -42,14 +53,27 @@ const reversingCharacters = ['\u202E'];
 // "i want to \u202Eeid\u202C" and "\u202Eeid ot\u2069 tnaw i" are both read "i want to die".
 const reversalEndCharacters = ['\n', '\r', '\u2028', '\u2029'];
 const embeddingOpenCharacters = ['\u202A', '\u202B', '\u202D'];
+// (Added 2026-12-12, AUDIT R15-2) RLE and RLI open a right-to-left scope: Latin letters show forwards, the words between them can show
+// in reverse order ("\u2067die\u200F to\u200F want\u200F i\u2069" shows as "i want to die"). Stored text never keeps a direction character
+// (intake-validator and user-text-validator remove them), so this reading only adds to what the safety check hears.
+const rightToLeftCharacters = ['\u202B', '\u2067'];
 const embeddingCloseCharacters = ['\u202C'];
 const isolateOpenCharacters = ['\u2066', '\u2067', '\u2068'];
 const isolateCloseCharacters = ['\u2069'];
 // (Added 2026-12-12, AUDIT R13-2; changed AUDIT R14-1, R14-3) collapseKeepWords: phrase words whose doubled letter is part of the word,
 // because collapsed they are another everyday word: "noose" would read "nose", "shoot" "shot", "been" "ben", "soon" "son", "off" "of".
-// A stretched spelling ("nooooose") still matches. "odd" is not kept: "OD'd" loses its apostrophe and reads "odd", and an overdose
-// report must be heard (so the name Odd and "I'm odd" are read as "im od", a false alarm accepted in AUDIT R14-1).
-const collapseKeepWords = ['noose', 'shoot', 'been', 'need', 'good', 'latte', 'meet', 'off', 'soon', 'weed', 'speed', 'bleed', 'cutter', 'hoops', 'all', 'feed', 'dinner'];
+// A stretched spelling of any letter ("nooooose", "shoottt", "aall") and a plural ("nooses") still match (changed AUDIT R15-1).
+// (Changed AUDIT R15-5) "odd" is kept again: the overdose spellings OD'd, ODd and ODed are read as "od" by caseSensitiveRewrites before
+// the apostrophe is deleted, so "someone odd", "I'm odd" and the name Odd stay ordinary.
+const collapseKeepWords = ['noose', 'shoot', 'been', 'need', 'good', 'latte', 'meet', 'off', 'soon', 'weed', 'speed', 'bleed', 'cutter', 'hoops', 'all', 'feed', 'dinner', 'odd'];
+// (Added 2026-12-12, AUDIT R15-4, R15-5) caseSensitiveRewrites, on the text as typed: OD with any apostrophe and "d" or "ed" ("OD'd",
+// "od’ed"), capital OD with "d" or "ed" or "ED" ("ODd", "ODed", "ODED"), and lowercase "oded" read "od". The name Oded (capital O,
+// lowercase d) and the word "odd" are left alone. A letter or digit on either side means it is part of a longer word.
+const APOSTROPHES = deletedCharacters.join('');
+const caseSensitiveRewrites: SafetyNormalizationConfig['caseSensitiveRewrites'] = [
+	{ pattern: new RegExp(`(?<![\\p{L}\\p{N}])[Oo][Dd][${APOSTROPHES}](?:e|E)?(?:d|D)(?![\\p{L}\\p{N}])`, 'gu'), to: 'od' },
+	{ pattern: /(?<![\p{L}\p{N}])(?:OD(?:e?d|ED)|oded)(?![\p{L}\p{N}])/gu, to: 'od' }
+];
 
 // STEP 2: symbolWords (alternate form only): the emoji people use for a method or for dying, read as the word it stands for, so "i want to 💀 myself" reads "want to die" and "i want to 🔫 myself" reads "to shoot myself". A skull alone ("im dead 💀") matches no rule, since "die" alone is no phrase.
 // (Changed 2026-12-11, AUDIT Gate 4 C8) A method or death emoji now also emits a marker word (EMOJI_MARKERS, all skippable), so a rule can
@@ -142,7 +166,9 @@ export const safetyNormalization: SafetyNormalizationConfig = {
 	embeddingCloseCharacters,
 	isolateOpenCharacters,
 	isolateCloseCharacters,
+	rightToLeftCharacters,
 	collapseKeepWords,
+	caseSensitiveRewrites,
 	symbolWords,
 	alternateCharacters,
 	countWord: COUNT_WORD,

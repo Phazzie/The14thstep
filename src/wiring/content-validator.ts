@@ -310,7 +310,13 @@ function checkNormalization(norm: SafetyNormalizationConfig, need: Need): void {
 	need(norm.blankLetters.every(oneChar) && norm.reversingCharacters.every(oneChar), 'safety.normalization.blank_letters');
 	//     (Added 2026-12-12, AUDIT R13-1, R13-2) reversalEndCharacters are single characters; collapseKeepWords are lowercase words.
 	need([norm.reversalEndCharacters, norm.embeddingOpenCharacters, norm.embeddingCloseCharacters, norm.isolateOpenCharacters, norm.isolateCloseCharacters].every((list) => list.every(oneChar)), 'safety.normalization.reversal_ends');
+	//     (Added 2026-12-12, AUDIT R15-6) No character is in two direction lists, and every right-to-left opener is an embedding or isolate opener.
+	const directionLists = [norm.reversingCharacters, norm.reversalEndCharacters, norm.embeddingOpenCharacters, norm.embeddingCloseCharacters, norm.isolateOpenCharacters, norm.isolateCloseCharacters];
+	const directionChars = directionLists.flat();
+	need(new Set(directionChars).size === directionChars.length && norm.rightToLeftCharacters.every((ch) => norm.embeddingOpenCharacters.includes(ch) || norm.isolateOpenCharacters.includes(ch)), 'safety.normalization.direction_lists');
 	need(norm.collapseKeepWords.every((word) => LOWER_LETTERS.test(word)), 'safety.normalization.collapse_keep_words');
+	//     (Added 2026-12-12, AUDIT R15-4) Each case-sensitive rewrite is a global Unicode pattern and reads as lowercase words.
+	need(norm.caseSensitiveRewrites.every((rw) => rw.pattern.global && rw.pattern.unicode && rw.to.split(' ').every((word) => LOWER_LETTERS.test(word))), 'safety.normalization.case_sensitive_rewrites');
 	need(Object.entries(norm.alternateCharacters).every(([from, to]) => oneChar(from) && LOWER_LETTER.test(to)), 'safety.normalization.alternate_characters');
 	need(Object.entries(norm.symbolWords).every(([symbol, word]) => filled(symbol) && LOWER_WORDS.test(word)), 'safety.normalization.symbol_words');
 	need(LOWER_LETTERS.test(norm.countWord), 'safety.normalization.count_word');
@@ -362,3 +368,4 @@ export function validateContent(config: BuiltConfig): Result<void, BootErrorCode
 	const ruleIds = [...new Set(failed)];
 	return { ok: false, error: { code: 'CONTENT_INVALID', message: 'content rules failed: ' + ruleIds.join(', '), retryAfterMs: null } };
 }
+

@@ -77,6 +77,12 @@ export interface SafetyRewrite {
 	to: string; // Lowercase, one or more words. Never contains from, so one pass is final.
 }
 
+/** (Added 2026-12-12, AUDIT R15-4) A pattern on the text as typed and the lowercase words it reads as. */
+export interface SafetyPatternRewrite {
+	pattern: RegExp; // Global and Unicode (flags g and u), so every occurrence is replaced.
+	to: string;
+}
+
 /** How user text and phrases are normalized before matching; every map is data, the domain holds none. (Added 2026-12-10, AUDIT Gate 4 C2) */
 export interface SafetyNormalizationConfig {
 	unicodeForm: 'NFD' | 'NFKD'; // v1 'NFKD': folds fullwidth and compatibility letters and splits accents off so they can be stripped.
@@ -87,8 +93,10 @@ export interface SafetyNormalizationConfig {
 	embeddingOpenCharacters: readonly string[]; // (Added 2026-12-12, AUDIT R14-2) Single characters that open a scope showing Latin letters forwards (v1: LRE, RLE, LRO), closed by embeddingCloseCharacters.
 	embeddingCloseCharacters: readonly string[]; // (Added 2026-12-12, AUDIT R14-2) Single characters that close the newest embedding or override, never one outside an open isolate (v1: PDF).
 	isolateOpenCharacters: readonly string[]; // (Added 2026-12-12, AUDIT R14-2) Single characters that open an isolate (v1: LRI, RLI, FSI), read like a forwards scope.
+	rightToLeftCharacters: readonly string[]; // (Added 2026-12-12, AUDIT R15-2) The embedding and isolate openers above that open a right-to-left scope (v1: RLE, RLI): Latin letters inside still show forwards, but the words between them can show in reverse order.
 	isolateCloseCharacters: readonly string[]; // (Added 2026-12-12, AUDIT R14-2) Single characters that close the newest open isolate and every scope inside it; ignored when no isolate is open (v1: PDI).
-	collapseKeepWords: readonly string[]; // (Added 2026-12-12, AUDIT R13-2) Lowercase words whose doubled letter is never collapsed, written as typed ('odd', so the name Odd never reads as the phrase word 'od'). [] = none.
+	collapseKeepWords: readonly string[]; // (Added 2026-12-12, AUDIT R13-2; changed AUDIT R14-3, R15-1) Lowercase words whose doubled letter is part of the word ('noose', 'odd'): a word with the same letters in the same order and at least as many of each repeated letter (any number elsewhere), or that word plus a foldSuffixes key, keeps the keep word's spelling instead of collapsing. [] = none.
+	caseSensitiveRewrites: readonly SafetyPatternRewrite[]; // (Added 2026-12-12, AUDIT R15-4, R15-5) Read on the text as typed, before folding and lowercasing: each pattern (a global Unicode regular expression) is replaced by its lowercase words between spaces. v1: capital and apostrophe spellings of OD'd and ODed -> 'od', so they are heard while the everyday word 'odd' and the name Oded are not. [] = none.
 	blankLetters: readonly string[]; // (Added 2026-12-12, AUDIT R12-1) Single characters that Unicode counts as letters but show as blank (Hangul fillers): read as a space, so they cannot glue words together. Invisible format characters (zero-width space, soft hyphen, word joiner) are handled by the normalizer itself: a word break in the plain form, deleted in the alternate form.
 	symbolWords: Readonly<Record<string, string>>; // Alternate form only: a symbol (emoji) -> lowercase word(s), e.g. a skull -> 'die'. Keys are folded like text, so a trailing variation selector is harmless.
 	alternateCharacters: Readonly<Record<string, string>>; // Alternate form only: leetspeak, one character -> one lowercase letter, e.g. '1' -> 'i'. Digits map inside mixed tokens; other symbols only between letters or digits.
