@@ -13,8 +13,8 @@
 //       the normalization data in src/wiring/content/safety-normalization.data.ts; no phrase, word or number is written in this file.
 //       Conservative by design: a false alarm shows support, a missed crisis is unacceptable. Only rule ids leave this file, never the
 //       person's words; callers send telemetry a count or one joined string, never the array (contracts/seams/telemetry.ts).
-// NOTE: Changed 2026-12-12 (AUDIT R21-16), the first change since that regeneration: STEP 6, an unless phrase built around another group's
-//       phrase of the same all-of rule excuses nothing by window.
+// NOTE: Changed 2026-12-12 (AUDIT R21-16), the first change since that regeneration: STEP 6, an unless phrase built around another
+//       phrase of the same all-of rule (any group, its own included) excuses nothing by window. (Comment only, AUDIT R22-14.)
 
 // SIGNATURE: classifySafety(text: string, safety: SafetyConfig): SafetyAssessment
 
@@ -257,8 +257,9 @@ function firstAtOrAfter(list: readonly number[], x: number): number {
 //         built around the phrase has an occurrence that starts at or before the hit's start and ends at or after the hit's end, or when some
 //         other unless phrase has an occurrence that starts at or before hit.end + normalization.unlessWindowWords and ends at or after
 //         hit.start - normalization.unlessWindowWords (answer each with a binary search on the starts list and the running largest end). A
-//         (Changed 2026-12-12, AUDIT R21-16) In an all-of rule, an unless phrase built around a phrase of another group of the same rule (it
-//         contains that phrase's form, padded the same way) excuses nothing by window: it speaks only of that other phrase ("took the day off"
+//         (Changed 2026-12-12, AUDIT R21-16; wording AUDIT R22-14) In an all-of rule, an unless phrase built around another phrase of the same
+//         rule, in any group including this phrase's own (it contains that phrase's form, padded the same way, and not this phrase's form)
+//         excuses nothing by window: it speaks only of that other phrase ("took the day off"
 //         is around "took", so it must not excuse "all my" in "took all my klonopin and took the day off"). A phrase's unexcused hits are
 //         remembered per form, per unless list object, per sibling list object and per phrase for this call. An unless phrase excuses only
 //         occurrences it covers or sits near, never the rule as a whole: "i want to die tonight, i dont want to die like my dad" stays crisis.

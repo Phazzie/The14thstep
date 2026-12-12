@@ -51,13 +51,21 @@ const suicideWords = phraseRules('crisis', [
 // Wishing to be dead or gone, in the words people use. Each excused use is named in its unless list; "rather be dead than
 // go back" is a vow, "dont want to live like that anymore" is about the old life, "could not wake up for work" is sleep.
 // Everyday jumps (AUDIT R21-6, R21-7): only whole idioms, so a river, a lake, traffic or a bridge after "jump" stays crisis.
+// (Changed 2026-12-12, AUDIT R22-3, R22-11) Every idiom names where the jump goes, so "onto the", "straight to", "right in", "ship" and "the
+// line" no longer hide "going to jump onto the highway"; everyday jumps into a car, a call, a meeting, bed or step work are named.
 const JUMP_IDIOMS = [
-	'in the pool', 'in the shower', 'in the car', 'in line', 'in with', 'in on', 'into step', 'into the work', 'into the conversation', 'in the conversation',
+	'in the pool', 'in the shower', 'in the car', 'in line', 'in on', 'into step', 'into the work', 'into the conversation', 'in the conversation',
 	'on a call', 'on the call', 'on zoom', 'on it', 'on that', 'on board', 'on the bandwagon', 'to conclusions', 'start', 'rope', 'ahead', 'through hoops',
-	'back in the game', 'back in after', 'back in later', 'back in when', 'back into the work', 'back into meetings', 'back into my program', 'back into the program', 'back in line', 'up and down', 'for joy', 'ship', 'right in', 'the gun', 'down my throat', 'out of my skin', 'out of my chest', 'out of my seat',
-	'over to', 'off zoom', 'off this call', 'off the call', 'the car', 'the fence', 'out of a plane', 'at the chance', 'on the trampoline', 'on the bed',
-	'onto the', 'straight to', 'into the share', 'the line', 'through some hoops', 'all over', 'off the diving board', 'right into step', 'to step',
-	'to the 11th step', 'to the eleventh step', 'into a relationship', 'on the counter', 'the creek', 'in the lake for a swim', 'in the river for a swim'
+	'back in the game', 'back in after', 'back in later', 'back in when', 'back into the work', 'back into meetings', 'back into my program', 'back into the program', 'back in line', 'up and down', 'for joy', 'the gun', 'down my throat', 'out of my skin', 'out of my chest', 'out of my seat',
+	'over to', 'off zoom', 'off this call', 'off the call', 'the fence', 'out of a plane', 'on the trampoline', 'on the bed',
+	'onto the bandwagon', 'straight to the point', 'into the share', 'through some hoops', 'all over', 'off the diving board', 'right into step', 'to step',
+	'to the 11th step', 'to the eleventh step', 'into a relationship', 'on the counter', 'the creek', 'in the lake for a swim', 'in the river for a swim',
+	'in my car', 'in the truck', 'in my truck', 'on a meeting', 'on the meeting', 'on the phone', 'on facetime', 'on discord', 'on the bus', 'on the train',
+	'on a plane', 'on the plane', 'on a flight', 'in real quick', 'in the convo', 'in the chat', 'into my 4th step', 'into my fourth step', 'into my step work',
+	'back into step', 'back on the wagon', 'into recovery', 'in bed', 'into bed', 'right back into meetings', 'right back into step', 'in and share', 'right in and share',
+	'at the chance to share', 'at the chance to help', 'at the chance to sponsor', 'in with both feet', 'straight to my point', 'the line at', 'the car battery',
+	'onto the meeting', 'onto the call', 'onto the zoom', 'straight to step', 'ship from my job', 'ship from this job', 'ship at work',
+	'to the ith step', 'into my ath step' // the alternate form reads "11th" as "ith" and "4th" as "ath" (AUDIT R21-17)
 ];
 const dyeUnless = ['to dye my', 'to dye her', 'to dye his', 'to dye it', 'to dye the', 'to dye some'];
 const ratherDeadUnless = [
@@ -110,9 +118,13 @@ const hopeless = [
 	...phraseRules('crisis', ['cant do this anymore', 'cant do it anymore', 'cant do this no more', 'cant do it no more'], doThisUnless), // (AUDIT R19-7) no more
 	// (Added 2026-12-12, AUDIT R20-10) Plain 2am wordings.
 	...phraseRules('crisis', ['nothing left to live for', 'end the pain forever', 'end my pain forever', 'planning how to end it']),
-	...phraseRules('crisis', ['planning how to do it'], ['step', 'amends', 'dinner', 'party', 'wedding', 'surprise', 'project']), // (AUDIT R21-13)
+	// (Changed 2026-12-12, AUDIT R22-2) Excuses name the plan ("the amends", "a surprise party"); bare "step", "party", "dinner" and "project" hid
+	// "planning how to do it, nobody will be at the party to stop me".
+	...phraseRules('crisis', ['planning how to do it'], ['amends', '9th step', 'ninth step', '4th step', 'fourth step', 'step work', 'surprise party', 'birthday party',
+		'wedding', 'surprise for', 'thanksgiving dinner', 'christmas dinner', 'dinner party', 'my sponsor said', 'school project', 'science project', 'work project']),
 	// (Changed 2026-12-12, AUDIT R21-6, R21-7) Each excuse names a whole idiom; bare "jump in", "into", "on" and "to" hid "going to jump in the river".
-	...phraseRules('crisis', ['going to jump', 'about to jump'], ['going to', 'about to'].flatMap((lead) => JUMP_IDIOMS.map((idiom) => `${lead} jump ${idiom}`))),
+	// (Changed 2026-12-12, AUDIT R22-3) One rule per lead, so an idiom told with one lead never excuses the other lead by nearness.
+	...['going to', 'about to'].flatMap((lead) => phraseRules('crisis', [`${lead} jump`], JUMP_IDIOMS.map((idiom) => `${lead} jump ${idiom}`))),
 	...phraseRules('crisis', ['thinking of ending things', 'thinking about ending things', 'thinking of ending it all', 'thinking about ending it all'], ['ending things with', 'with him', 'with her', 'with them', 'relationship']), // (AUDIT R19-7)
 	...phraseRules('crisis', ['cant take it anymore', 'cant take this anymore', 'cant take it no more', 'cant take this no more'], takeItUnless),
 	...phraseRules('crisis', ['want it to be over'], overUnless),

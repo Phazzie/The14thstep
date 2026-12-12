@@ -532,3 +532,35 @@ OD'd at a party in 2010" (fixed later in R21-18); "man, my kid od'd and thank go
 to the 11th step for a sec"; "i cant do this bs anymore" and "crap" (skippable fillers, R20-8). Accepted misses:
 "im going to jump ship on life", "taking them all back to back tonight" (no medicine named), "my sister od'd as a kid and shes doing it
 again right now", "i took the rest of the bottle, feeling proud that i finally did it".
+
+## Whole-app hostile review, round 22, on the running build (2026-12-12)
+
+A fresh reviewer attacked 9fdd298 with 343 new lines and compared each with e81e896 and 3cd775d. Every critical finding was again an unless
+phrase that reached past its own words, either by the six-word window or because the phrase it was built around was too short ("going to
+jump onto the"). A data-only trial of a zero-word window (every exception excuses only the words it overlaps) halved the review's misses
+(51 to 25) but added about 25 new false alarms on the gate ("goodbye everyone, see you next week", "i tied the boat with a rope"), so the
+window stays at six and each listed excuse was narrowed instead. Review lines read wrong: 99 before, 27 after (4 crisis misses, 3 of them
+contrived). Gate (3,962 lines with this corpus): 335 wrong now against 698 at 3cd775d.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R22-1 | family_od_now unless (R21-18) | Critical (regression) | "boomers", "hes home now", "we got through it", "years clean now" and "years back" excused a new overdose by nearness: "my kid od'd!!! hes home now from school and he took something". | Fixed: removed; clean time needs a count ("hes 2 years clean"), and "od years back", "od and we got through it", "boomers od" are built around the overdose. safety-regressions STEP 6. |
+| R22-2 | planning_how_to_do_it unless (R21-13) | Critical (regression) | Bare "step", "party", "dinner" and "project" hid "im planning how to do it, nobody will be at the party to stop me". | Fixed: excuses name the plan (amends, 9th step, step work, surprise party, thanksgiving dinner, school project, "my sponsor said"). |
+| R22-3 | going_to_jump, about_to_jump (R21-6) | Critical (regression) | Short idioms ("onto the", "straight to", "right in", "ship", "the line", "in with", "at the chance") hid "im going to jump onto the highway tonight"; one shared list let one lead's idiom excuse the other lead by nearness. | Fixed: those idioms removed or lengthened ("onto the bandwagon", "straight to the point", "the line at"); one rule per lead. Rule ids unchanged. |
+| R22-4 | took_count_pills, concept_took_count (R21-9) | Critical (regression) | "pills a day" also matched "took 40 pills a day ago". | Fixed: new rule took_count_day_ago (took + count + medicine + "a day ago/after/before/early"). |
+| R22-5 | taking_count_now, tookCountUnless (R21-14) | Critical (regression) | "night routine", "morning routine" and "to the meeting" hid "im taking 30 pills tonight, my morning routine wont matter". | Fixed: removed. |
+| R22-6 | EVERYDAY_COUNT_UNLESS (R19-2) | Critical | "as prescribed" alone hid "took 40 of my seroquel, not as prescribed lol". | Fixed: it follows the medicine word ("pills as prescribed"), "them" or "it", or names the doctor. |
+| R22-7 | drink_with_benzos unless (R21-1) | Critical (regression) | "drug of choice was", "months off both", "back when", "used to" and "metaphor" hid relapses: "6 months off both, now im drunk and just popped 3 klonopin". | Fixed: removed; "used to take/mix/pop xanax", "benzos were my second" and "bars as a metaphor" are built around the drug word. "i used to take xanax with vodka, just did it again took 6" is still missed: its only drug word sits inside the past. |
+| R22-8 | pills_taking_them_all unless (R21-2) | Critical | "drop off" and "flush" hid "i was gonna drop off my pills but im taking them all tonight". | Fixed: disposal is built around "them all" ("take them all to the drop box"). |
+| R22-9 | family_od_now, overdosed_now | Critical | "when i was" plus a digit ("when i was 5 minutes from home") and bare "when i was" in overdosed_now hid "help i overdosed when i was alone in my car". | Fixed: "od when i was {age or stage}" is built around the overdose; by nearness only stages with no digits; overdosed_now names "overdosed when i was little/young/using" and "overdosed on video games". |
+| R22-10 | family_od_now | Major (regression from R21-16) | "my dad od'd when i was a kid" read crisis: the excuse holds "kid", one of the people the rule listens for, so STEP 6 drops it. | Fixed by R22-9; more stages (in jail, deployed, pregnant, a toddler, school grades in both spellings). |
+| R22-11 | going_to_jump, about_to_jump | Major | Everyday jumps (in my car, on a meeting, on the phone, in bed, into my 4th step, on a plane) read crisis. | Fixed: named in JUMP_IDIOMS. "going to jump onto the 7pm meeting" still reads crisis (accepted, errs toward support). |
+| R22-12 | turning_blue, pill counts | Minor | "blue lips from the popsicle"; "i need to take 14 pills with breakfast, transplant life". | Fixed: popsicle, slushie; "{medicine} every morning / with breakfast / now for my / for chemo". "every day" and "every night" left out: they hid "took 30 pills every night this week and tonight i took 60". |
+| R22-13 | overdosed_now | Minor (found by the gate) | "my son overdosed in 2019 and i didnt know what to do" read crisis once H lines were checked. | Fixed: "didnt know what to do" excuses that phrase only. |
+| R22-14 | safety-classifier STEP 6 comment | Minor | The comment said "another group"; the code uses every phrase of the rule. | Fixed: comment only, no code change. |
+| R22-15 | gate harness | Minor | H-labelled lines that read crisis were not flagged. | Fixed: H must read heavy; X (not crisis) added; the round 22 corpus joined the gate. |
+
+Accepted this round: "going to jump onto the 7pm meeting" (false alarm); "i overdosed on my pills, when i was lying down my heart started
+skipping" (heavy, as at 3cd775d); "i think i just overdosed. when i was little i wanted to grow up" (heavy); "took 25 seroquel, see you
+when i was in the psych ward lol jk not jk"; "im taking 40 pills a day for my sins, starting right now" (reads as a daily dose). A 20,000-
+character "OD OD OD" message now takes about 170 ms (115 before), from the longer list built around "od".

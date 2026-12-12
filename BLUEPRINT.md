@@ -686,3 +686,6 @@ Contracts change only through a note here and the owner's go; all five agents re
 - 2026-12-12 (AUDIT R21-1 to R21-18): unless phrases are built around the word they excuse (everydayFor for medicine schedules, JUMP_IDIOMS
   for jumps, ages and years for a past family overdose); in an all-of rule an unless phrase built around another group's phrase excuses
   nothing by window (safety-classifier STEP 6).
+- 2026-12-12 (AUDIT R22-1 to R22-15): the six-word window stays (a zero-word trial added more false alarms than it removed misses); the
+  excuses that still reached past their own words are narrowed or built around the word they excuse, the jump idioms get one rule per lead,
+  and took_count_day_ago listens for a count taken "a day ago". The word-list approach keeps a long tail (rounds 14 to 22).

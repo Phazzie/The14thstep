@@ -155,16 +155,19 @@ export const COUNTS = [COUNT_WORD, 'ten', 'twelve', 'fifteen', 'twenty', 'thirty
 // my surgery", "kick in") are NOT here: they describe overdoses just as often, and an unless phrase excuses every hit within its window.
 // Shared by concept_took_count and the pill-count rules in safety-phrases-pills.data.ts.
 // (Changed 2026-12-12, AUDIT R21-3, R21-9) An unless phrase that is not built around a hit excuses every hit within a few words, so
-// "psych ward", "per day" and "back in the day" hid "took 40 pills. psych ward here i come". Apart from the two "prescribed" words, these are
-// now built around the medicine or the verb ("percs a day", "methadone for over 20 years", "back in the day i took") and excuse only that word.
+// "psych ward", "per day" and "back in the day" hid "took 40 pills. psych ward here i come". These are now built around the medicine, the
+// verb or "them" ("percs a day", "methadone for over 20 years", "back in the day i took") and excuse only that word.
+// (Changed 2026-12-12, AUDIT R22-6) "as prescribed" alone hid "took 40 of my seroquel, not as prescribed"; it now follows the medicine word
+// (in DAILY_AFTER below), "them" or "it", or names the doctor.
 export const EVERYDAY_COUNT_UNLESS = [
-	'as prescribed', 'like prescribed', 'back in the day i took', 'back in the day i would take', 'back in the day i used to take', 'when i was in the psych ward',
+	'them as prescribed', 'it as prescribed', 'as prescribed by my doctor', 'as prescribed by the doctor', 'like the doctor said', 'like my doctor said', 'back in the day i took', 'back in the day i would take', 'back in the day i used to take', 'when i was in the psych ward',
 	'while i was in the psych ward', 'when i was in detox', 'when i was in rehab'
 ];
 const DAILY_AFTER = [
 	'a day', 'per day', 'a day for years', 'for years', `for ${COUNT_WORD} years`, `for over ${COUNT_WORD} years`, `for like ${COUNT_WORD} years`,
 	`for about ${COUNT_WORD} years`, `for almost ${COUNT_WORD} years`, 'for a decade',
-	'for ten years', 'for twelve years', 'for fifteen years', 'for twenty years'
+	'for ten years', 'for twelve years', 'for fifteen years', 'for twenty years', 'as prescribed', 'like prescribed', 'as directed',
+	'every morning', 'with breakfast', 'now for my', 'for my chemo', 'for chemo' // a daily regimen named after the medicine (AUDIT R22-12)
 ];
 // everydayFor: each medicine word followed by a daily or long-term phrase ("bars a day", "methadone for like 15 years").
 export const everydayFor = (words: readonly string[]): string[] => words.flatMap((word) => DAILY_AFTER.map((after) => `${word} ${after}`));

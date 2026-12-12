@@ -158,7 +158,7 @@ const people = [
 	'girlfriend', 'husband', 'wife', 'brother', 'sister', 'son', 'daughter', 'mom', 'dad', 'baby', 'homie', 'buddy', 'partner', 'him', 'her'
 ];
 const blueUnless = [
-	'feeling blue', 'feel blue', 'felt blue', 'kinda blue', 'bit blue', 'little blue', 'blue about', 'blue lately', 'blue today', 'blue eyes',
+	'feeling blue', 'feel blue', 'felt blue', 'kinda blue', 'bit blue', 'little blue', 'blue about', 'blue lately', 'blue today', 'blue eyes', 'popsicle', 'slushie', 'blue raspberry', 'blue candy', // (AUDIT R22-12)
 	'gray hair', 'grey hair', 'blue hair', 'purple hair', 'hair', 'haired', 'dyed', 'wore', 'wearing', 'favorite color', 'painted', 'paint',
 	'blue ribbon', 'blue collar', 'out of blue', 'blue moon', 'baby blue', 'navy blue', 'sky blue', 'royal blue', 'blue team', 'gray area',
 	'grey area', 'blue car', 'blue truck', 'blue shirt', 'blue dress', 'blue jeans'
@@ -207,9 +207,9 @@ const roundFourAllOf: readonly SafetyAllOfRule[] = [
 	], [ // (Changed 2026-12-12, AUDIT R20-5) a past overdose told beside "right now" or "what to do with" the grief
 		// (Changed 2026-12-12, AUDIT R21-5, R21-10, R21-12) Clean time, "grief", "twice" and "right now i have" alone hid "help i think i overdosed
 		// right now i have nobody here"; the count-word entry could never excuse the plain form.
-		'what to do with the grief', 'last year', 'years ago', 'when i was', 'before i got clean',
-		'screen time', 'video games', 'on sugar', 'on candy', 'right now shes doing', 'right now hes doing', 'asked for help', 'got help', 'help is out there',
-		'if you ever', 'finally asked for help'
+		'what to do with the grief', 'last year', 'years ago', 'before i got clean', 'right now shes doing', 'right now hes doing', 'asked for help', 'got help', 'help is out there', 'if you ever', 'finally asked for help', 'didnt know what to do', 'did not know what to do',
+		...['overdosed', 'overdosing', 'od', 'oded'].flatMap((v) => ['little', 'a kid', 'young', 'younger', 'a teen', 'a teenager', 'using', 'in high school', 'in college'].map((w) => `${v} when i was ${w}`)), // (AUDIT R22-9)
+		...['overdosed', 'overdosing', 'od'].flatMap((v) => ['screen time', 'video games', 'sugar', 'candy'].map((x) => `${v} on ${x}`)) // built around the overdose word (AUDIT R22-9)
 	], 16), // (Changed 2026-12-12, AUDIT R19-4) 16, not 10; and "dont know what to do"
 	allOfRule('fading_after_using', [[
 		'cant keep my eyes open', 'cant keep eyes open', 'keep my eyes open', 'nodding hard', 'nod hard', 'nodding out', 'nodding off', 'getting real sleepy',
@@ -283,10 +283,10 @@ export const emergencyAllOfRules: readonly SafetyAllOfRule[] = [
 		['drank', 'drinking', 'drunk', 'a fifth', 'beers', 'alcohol', 'booze', 'liquor', 'vodka', 'whiskey', 'wine'],
 		['benzos', 'benzo', 'xanax', 'bars', 'klonopin', 'valium', 'ativan', 'sleeping pills', 'oxy', 'opioids', 'fent', 'methadone', 'percs', 'downers', 'gabapentin'],
 		['took', 'popped', 'ate', 'swallowed', 'mixed', 'on top of', 'im so', 'with my', 'and my', 'taken', 'taking', 'mixing', 'mix', 'right now', 'tonight']
-	], ['used to mix', 'used to take', 'used to drink', 'lived in bars', 'hung out in bars', 'in bars', 'bars of chocolate', 'chocolate bars', 'candy bars',
-		// (Changed 2026-12-12, AUDIT R21-1) Clean time and "drug of choice" alone hid relapses ("had 18 months clean and tonight i took 6 xanax
-		// and drank a fifth"); only a quit told around the drug word stays.
-		'metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', 'back when', 'months off both', 'drug of choice was'], 20), // (Changed 2026-12-12, AUDIT R19-4) 20, not 12
+	], [...['take', 'mix', 'pop', 'drink on', 'drink with'].flatMap((v) => ['benzos', 'xanax', 'bars', 'klonopin'].map((d) => `used to ${v} ${d}`)), 'lived in bars', 'hung out in bars', 'in bars', 'bars of chocolate', 'chocolate bars', 'candy bars',
+		// (Changed 2026-12-12, AUDIT R21-1, R22-7) Clean time, "drug of choice", "back when" and "metaphor" alone hid relapses ("6 months off both, now
+		// im drunk and just popped 3 klonopin"); only a past told around the drug word stays ("benzos were my second" drug, "bars as a metaphor").
+		'bars as a metaphor', 'quit drinking', 'years ago', 'when i was drinking', 'when i was drunk', ...['benzos', 'xanax', 'bars', 'klonopin'].flatMap((d) => [`${d} were my second`, `${d} was my second`])], 20), // (AUDIT R19-4) 20, not 12
 	allOfRule('impaired_driving_kids', [
 		drunkOrHigh, ['drive', 'driving', 'drove', 'behind the wheel', 'pick up', 'picking up', 'backseat', 'back seat', 'in the car', 'car seat', 'carseat'], kids
 	], pastDriving, 25),
