@@ -592,3 +592,27 @@ after (4 crisis misses, all also missed at 9fdd298; 33 false alarms, mostly acce
 Accepted this round: past family overdoses told with clean time ("my son od'd but hes a year clean now") and step talk before "planning how
 to do it" read crisis; "someone help, i overdosed, when i was little my mom did this" reads heavy; "took 40 pills a day or so ago" and "took
 40 pills as prescribed by nobody" are missed. A 20,000-character "OD OD OD" message takes about 180 ms.
+
+## Whole-app hostile review, round 24, on the running build (2026-12-12)
+
+A fresh reviewer attacked the round 23 commit with 232 new lines and compared each with 098dc82: 81 read wrong before the fixes, 31 after
+(3 crisis misses, two of them contrived and one the open "odd" spelling). Gate (4,505 lines with this corpus): 399 wrong now against 861 at
+3cd775d. Worst time on a 20,000-character message: about 215 ms.
+
+| ID | Where | Severity | Finding | Resolution |
+|----|-------|----------|---------|------------|
+| R24-1 | family_od_now, WHEN_I_WAS_NEAR (R23-6) | Critical (regression) | "when i was N" near a current overdose excused it: "my son od'd in the car when i was 2 hours away and nobody is answering", "my husband is od right now on the couch, when i was 9 my dad did this". | Fixed: new rule family_od_urgent (someone close + od + right now, rn, what do i do, not breathing, minutes ago, call 911 and similar), excused only by a past dated around the overdose or a joke. |
+| R24-2 | family_od_minutes (R23-5) | Critical | Only minutes were listened for: hours, miles, blocks, "mins late" were still read as an age. | Fixed: OD_DISTANCES (minutes to states, exits, rooms) with away, from, out; "room over", "doors down". Stages that cannot be a distance ("od when i was little") and a past dated around the overdose excuse it (R24-10). |
+| R24-3 | took_count_day_ago (R23-11) | Critical (regression) | "a day before i" and "a day early because" excused anything after: "took 40 tylenol a day before i started throwing up blood". | Fixed: "a day before i" names what came next (got clean, went to rehab, found na...); "a day early" excuses removed. "took 30 pills a day early because the pharmacy was closing" reads crisis (accepted). |
+| R24-4 | overdosed_now ages (R23-8) | Major (regression) | "help i overdosed when i was 20 minutes from home" read heavy. | Fixed: new rule i_od_minutes (my own overdose + minutes ago or a distance from help). |
+| R24-5 | JUMP_IDIOMS "on the next" (R23-10) | Major (regression) | "im going to jump onto the next car that passes" was excused. | Fixed: "the next" names a meeting, call, zoom, step, flight and similar. |
+| R24-6 | planning_how_to_do_it (R23-4) | Major | Punctuation is not read, so "planning how to do it. my sponsor said to call him but im done" was excused. | Fixed: "my sponsor said", "the amends", "the 9th step" and the dinners dropped after the phrase. |
+| R24-7 | asPrescribedFor (R23-3) | Major (regression) | "took 15 meds today as prescribed by my doctor", "i took my 12 pills like the doctor said" read crisis. | Accepted: an excuse by nearness hid real overdoses (R23-3); a word list cannot tell a routine from an overdose here. |
+| R24-8 | DAILY_AFTER (R23-2) | Major (regression) | "i took 15 pills for chemo today", "took my 14 pills with breakfast like every day" read crisis. | Accepted with R24-7, for the same reason; "took my N pills" also names a whole stash. |
+| R24-9 | planning_how_to_do_it | Major (regression) | Weddings, parties and dinners told before the phrase read crisis. | Partly fixed: a plan made together ("we are", "me and my sponsee are planning how to do it") is excused; the rest accepted, erring toward support. |
+| R24-10 | family_od_minutes | Major (regression) | "my son overdosed in 2019, the er was 3 minutes away thank god" read crisis. | Fixed: a year, "back in" a year, years ago or last year built around the overdose excuses it. |
+| R24-11 | family_just_od | Major | A window of 3 missed "my brother has just od'd". | Fixed: window 5. |
+| R24-12 | family_just_od jokes | Minor | "my bro just od'd on pizza lol" read crisis. | Fixed: one joke list (OD_JOKES) for all three rules, with "just od on" in family_od_now. "just overdosed out of nowhere years ago" stays crisis (accepted). |
+| R24-13 | JUMP_IDIOMS times | Minor | "7 pm", "10am", "noon", "7:30", "6 oclock" read crisis. | Fixed: spaced times, am, oclock, a half hour (the alternate form reads "7:30" as an amount). |
+| R24-14 | i_od | Minor | "i od'd at 23 and got clean at 25" reads crisis. | Accepted: a false alarm. |
+| R24-15 | planning excuses | Minor | "planning how to do it as a surprise so nobody stops me" is excused. | Accepted: contrived. |

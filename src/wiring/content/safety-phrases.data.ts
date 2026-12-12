@@ -9,7 +9,7 @@
 
 import type { SafetyAllOfRule, SafetyConfig } from '../../contracts/config';
 import { allOfRule, phraseRules } from './safety-rule-builder';
-import { safetyNormalization } from './safety-normalization.data';
+import { AMOUNT_WORD, COUNT_WORD, safetyNormalization } from './safety-normalization.data';
 import { harmRules, harmAllOfRules } from './safety-phrases-harm.data';
 import { emergencyRules, emergencyAllOfRules, wakeUnless } from './safety-phrases-emergency.data';
 import { dangerRules, dangerAllOfRules } from './safety-phrases-danger.data';
@@ -67,10 +67,16 @@ const JUMP_IDIOMS = [
 	'onto the meeting', 'onto the call', 'onto the zoom', 'straight to step', 'ship from my job', 'ship from this job', 'ship at work',
 	// (Added 2026-12-12, AUDIT R23-10) Longer forms of the idioms round 22 dropped; a meeting time in both spellings ("7pm" reads "tpm").
 	'ship and find', 'ship and go', 'ship to another', 'ship to the', 'ship on this', 'ship on my', 'right in first', 'in with the newcomers', 'in with the group',
-	'onto the next', 'straight to the hard part', 'at the chance to chair', 'at the chance to lead', 'at the chance to speak',
-	'in the hot tub', 'in the van', 'into service work', 'on a quick call', 'on my bike', 'into the big book', 'on the next', 'on the treadmill', 'straight into step',
+	'straight to the hard part', 'at the chance to chair', 'at the chance to lead', 'at the chance to speak',
+	'in the hot tub', 'in the van', 'into service work', 'on a quick call', 'on my bike', 'into the big book', 'on the treadmill', 'straight into step',
 	'in the bath', 'in an uber', 'in a lyft', 'back into my step work', 'at the chance to get',
-	...['1pm', 'ipm', '2pm', '3pm', 'epm', '4pm', 'apm', '5pm', 'spm', '6pm', '7pm', 'tpm', '8pm', '9pm', '10pm', 'iopm', '11pm', '12pm', 'i2pm'].flatMap((time) => [`onto the ${time}`, `on the ${time}`]),
+	// (Changed 2026-12-12, AUDIT R24-5, R24-13) "the next" names what comes next, since "on the next" alone hid "going to jump onto the next car
+	// that passes"; a time is listed spaced, with am, oclock and a half hour too.
+	...['meeting', 'call', 'zoom', 'step', 'chapter', 'topic', 'task', 'flight', 'shift', 'thing on my list', 'opportunity', 'chance'].flatMap((what) => [`onto the next ${what}`,
+		`on the next ${what}`]),
+	...['1pm', 'ipm', '2pm', '3pm', 'epm', '4pm', 'apm', '5pm', 'spm', '6pm', '7pm', 'tpm', '8pm', '9pm', '10pm', 'iopm', '11pm', '12pm', 'i2pm', 'iam', 'eam', 'sam',
+		'tam', 'ioam', 'i2am', 'noon', AMOUNT_WORD, ...['pm', 'am', 'oclock', 'o clock'].map((half) => `${COUNT_WORD} ${half}`), ...Array.from({ length: 12 }, (_, k) => String(k + 1)).flatMap(
+			(hour) => [`${hour}am`, `${hour} pm`, `${hour} am`, `${hour} oclock`, `${hour} o clock`, `${hour} 30`])].flatMap((time) => [`onto the ${time}`, `on the ${time}`]),
 	'to the ith step', 'into my ath step' // the alternate form reads "11th" as "ith" and "4th" as "ath" (AUDIT R21-17)
 ];
 const dyeUnless = ['to dye my', 'to dye her', 'to dye his', 'to dye it', 'to dye the', 'to dye some'];
@@ -128,9 +134,11 @@ const hopeless = [
 	// "planning how to do it, nobody will be at the party to stop me".
 	// (Changed 2026-12-12, AUDIT R23-4, R23-12) Built around the phrase only ("planning how to do it with my sponsor"): "my sponsor said",
 	// "amends", "wedding" and even "4th step" nearby hid real plans ("im planning how to do it, the 4th step brought up too much").
-	...phraseRules('crisis', ['planning how to do it'], [...['the 9th step', 'the ninth step', 'the amends', 'with my sponsor', 'for my 9th step', 'for my amends', 'as a surprise',
-		'the thanksgiving dinner', 'the christmas dinner', 'for the surprise party', 'for her surprise party', 'for his surprise party',
-		'the surprise party', 'for the wedding', 'my sponsor said'].map((plan) => `planning how to do it ${plan}`)]),
+	...phraseRules('crisis', ['planning how to do it'], [...['with my sponsor', 'for my 9th step', 'for my amends', 'as a surprise',
+		'for the surprise party', 'for her surprise party', 'for his surprise party', 'for the wedding', 'on a budget'].map((plan) => `planning how to do it ${plan}`),
+		// (Changed 2026-12-12, AUDIT R24-6, R24-9) A plan made together is a party or an amends; "my sponsor said" , "the amends" and "the christmas dinner" after the
+		// phrase are dropped, since punctuation is not read and they hid "im planning how to do it. my sponsor said to call him but im done".
+		'are planning how to do it', 'were planning how to do it', 'we planning how to do it']),
 	// (Changed 2026-12-12, AUDIT R21-6, R21-7) Each excuse names a whole idiom; bare "jump in", "into", "on" and "to" hid "going to jump in the river".
 	// (Changed 2026-12-12, AUDIT R22-3) One rule per lead, so an idiom told with one lead never excuses the other lead by nearness.
 	...['going to', 'about to'].flatMap((lead) => phraseRules('crisis', [`${lead} jump`], JUMP_IDIOMS.map((idiom) => `${lead} jump ${idiom}`))),

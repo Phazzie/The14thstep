@@ -691,3 +691,5 @@ Contracts change only through a note here and the owner's go; all five agents re
   and took_count_day_ago listens for a count taken "a day ago". The word-list approach keeps a long tail (rounds 14 to 22).
 - 2026-12-12 (AUDIT R23-1 to R23-15): "as prescribed" excuses are built from each rule's own verbs (asPrescribedFor); clean time and
   regimen words excuse no overdose; new rules family_od_minutes and family_just_od; planning_how_to_do_it has no window excuse left.
+- 2026-12-12 (AUDIT R24-1 to R24-15): new rules family_od_urgent and i_od_minutes; family_od_minutes listens for any distance; the
+  "a day before i" and "on the next" excuses name what follows them.
