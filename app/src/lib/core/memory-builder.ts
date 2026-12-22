@@ -1,10 +1,10 @@
 import { SeamErrorCodes, err, ok, type SeamResult } from './seam';
-import type { ShareRecord, UserProfile } from '$lib/seams/database/contract';
+import type { CallbackLookup, ShareRecord, UserProfile } from '$lib/seams/database/contract';
 import type { CallbackRecord } from './types';
 
 export interface MemoryBuilderDatabasePort {
 	getHeavyMemory(userId: string): Promise<SeamResult<ShareRecord[]>>;
-	getActiveCallbacks?(input: { characterId: string; meetingId: string }): Promise<SeamResult<CallbackRecord[]>>;
+	getActiveCallbacks?(input: CallbackLookup): Promise<SeamResult<CallbackRecord[]>>;
 	getUserById?(userId: string): Promise<SeamResult<UserProfile>>;
 }
 
@@ -107,22 +107,26 @@ export async function buildPromptContext(
 	const profile = profileResult && profileResult.ok ? profileResult.value : null;
 
 	const callbacksResult = input.database.getActiveCallbacks
-		? await input.database.getActiveCallbacks({ characterId: input.characterId, meetingId: input.meetingId })
+		? await input.database.getActiveCallbacks({ characterId: input.characterId, userId: input.userId })
 		: ok<CallbackRecord[]>([]);
 	if (!callbacksResult.ok) {
 		return err(callbacksResult.error.code, callbacksResult.error.message, callbacksResult.error.details);
 	}
 
-	const callbacks = callbacksResult.value
-		.filter((callback) => callback.status === 'active' || callback.status === 'legend')
-		.filter((callback) => callback.scope === 'room' || callback.characterId === input.characterId)
-		.slice(0, 12);
+	const eligible = callbacksResult.value.filter(
+		(callback) => callback.scope === 'room' || callback.characterId === input.characterId
+	);
+	const active = eligible.filter((callback) => callback.status === 'active' || callback.status === 'legend');
+	// One dormant candidate can make a rare return through the probability engine.
+	// Never include it in unrolled prompt lines or let retired lines crowd out active ones.
+	const dormant = eligible.find((callback) => callback.status === 'stale' || callback.status === 'retired');
+	const callbacks = dormant ? [...active.slice(0, 11), dormant] : active.slice(0, 12);
 
 	return ok({
 		heavyMemory,
 		callbacks,
 		heavyMemoryLines: heavyMemory.map(formatMemoryLine),
-		callbackLines: callbacks.map(formatCallbackLine),
+		callbackLines: active.slice(0, 12).map(formatCallbackLine),
 		continuityLines: buildContinuityLines({ profile, heavyMemory, recentMeetingIds })
 	});
 }

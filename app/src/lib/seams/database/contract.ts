@@ -1,4 +1,5 @@
 import type {
+	CharacterNarrativeProfile,
 	CharacterRole,
 	CharacterStatus,
 	CharacterTier,
@@ -42,7 +43,7 @@ export interface ShareRecord {
 	createdAt: string;
 }
 
-export interface MeetingParticipantSeed {
+export interface MeetingParticipantSeed extends Partial<CharacterNarrativeProfile> {
 	id: string;
 	name: string;
 	tier: CharacterTier;
@@ -74,6 +75,8 @@ export type CallbackScope = 'character' | 'room';
 export type CallbackStatus = 'active' | 'stale' | 'retired' | 'legend';
 
 export interface CallbackRecord {
+	/** Lookup-only. Age never-repeated material from its source, without claiming it was used. */
+	originCreatedAt?: string;
 	id: string;
 	originShareId: string;
 	characterId: string;
@@ -125,9 +128,50 @@ export interface GetMeetingCountAfterDateInput {
 	startedAfter: string;
 }
 
+export interface CompletedRoster {
+	/** Character IDs only. The roster read never returns transcript text. */
+	breakthroughCharacterIds?: string[];
+	meetingId: string;
+	userId: string;
+	endedAt: string;
+	participants: MeetingParticipant[];
+}
+
+export interface RosterHistoryInput {
+	userId: string;
+	before: string;
+}
+
+export const ROSTER_HISTORY_LIMIT = 20;
+
+export function validateRosterHistoryInput(value: unknown): value is RosterHistoryInput {
+	return isObject(value) && isNonEmptyString(value.userId) &&
+		isNonEmptyString(value.before) && Number.isFinite(Date.parse(value.before));
+}
+
+export function validateCompletedRosters(value: unknown, input: RosterHistoryInput): value is CompletedRoster[] {
+	return Array.isArray(value) && value.length <= ROSTER_HISTORY_LIMIT &&
+		value.every((row: unknown) => isObject(row) && isNonEmptyString(row.meetingId) &&
+			row.userId === input.userId && isNonEmptyString(row.endedAt) &&
+			Date.parse(row.endedAt) < Date.parse(input.before) &&
+			(row.breakthroughCharacterIds === undefined ||
+				(Array.isArray(row.breakthroughCharacterIds) && row.breakthroughCharacterIds.every(isNonEmptyString))) &&
+			Array.isArray(row.participants) && row.participants.every(validateMeetingParticipant));
+}
+
 export interface GetOwnedMeetingInput {
 	meetingId: string;
 	userId: string;
+}
+
+/** The owner comes from the authenticated session, never the request body. */
+export interface CallbackLookup {
+	userId: string;
+	characterId: string;
+}
+
+export function validateCallbackLookup(value: unknown): value is CallbackLookup {
+	return isObject(value) && isNonEmptyString(value.userId) && isNonEmptyString(value.characterId);
 }
 
 export interface DatabasePort {
@@ -142,6 +186,7 @@ export interface DatabasePort {
 		meetingId: string;
 		participants: MeetingParticipantSeed[];
 	}): Promise<SeamResult<MeetingParticipant[]>>;
+	getCompletedRosters?(input: RosterHistoryInput): Promise<SeamResult<CompletedRoster[]>>;
 	getMeetingParticipants(meetingId: string): Promise<SeamResult<MeetingParticipant[]>>;
 	getHeavyMemory(userId: string): Promise<SeamResult<ShareRecord[]>>;
 	getShareById(shareId: string): Promise<SeamResult<ShareRecord>>;
@@ -149,11 +194,7 @@ export interface DatabasePort {
 	updateMeetingPhase(meetingId: string, phaseState: MeetingPhaseState): Promise<SeamResult<void>>;
 	getMeetingPhase(meetingId: string): Promise<SeamResult<MeetingPhaseState | null>>;
 	createCallback(input: CreateCallbackInput): Promise<SeamResult<CallbackRecord>>;
-	getActiveCallbacks(input: {
-		characterId: string;
-		meetingId: string;
-		scopeToMeeting?: boolean;
-	}): Promise<SeamResult<CallbackRecord[]>>;
+	getActiveCallbacks(input: CallbackLookup): Promise<SeamResult<CallbackRecord[]>>;
 	markCallbackReferenced(callbackId: string): Promise<SeamResult<CallbackRecord>>;
 	completeMeeting(input: CompleteMeetingInput): Promise<SeamResult<MeetingRecord>>;
 	updateCallback(input: UpdateCallbackInput): Promise<SeamResult<CallbackRecord>>;

@@ -12,6 +12,9 @@ The behavior is visible in two ways. The join redirect contains only `/meeting/<
 
 ## Progress
 
+- [x] (2026-12-22 06:54Z) Exercised private callback history and returning visitors on top of #97 for #78.
+- [ ] Verify on a dedicated Supabase stack with the real service adapters. Track recovery under #71 and live evidence under #91.
+
 - [x] (2026-09-19) Audited PR #97 head `6e7f26f`: CI contracts, core, and composition pass; lint, fixtures, and e2e fail. No inline review threads were returned.
 - [x] (2026-12-22) Consolidated both guest entry paths. A verified session survives resubmission. Both paths publish the session only after profile creation succeeds. Preserved the generic owner denial and provider failure statuses. All 28 targeted tests and all 401 unit and component checks passed. The local streaming probe received five chunks in seven events. Live auth, database and model checks are still outstanding under #71 and #91.
 - [x] (2026-09-19) Removed four unused declarations; local lint passes. All 394 server-project tests pass across 44 files.
@@ -31,6 +34,8 @@ The behavior is visible in two ways. The join redirect contains only `/meeting/<
 - [ ] Milestone 7: prove the complete local user story and update the governing artifacts.
 
 ## Surprises & Discoveries
+
+A caller could ask for unscoped callbacks while aging a room. The two-owner probe reproduced cross-owner retirement even with route access checks.
 
 - Observation (2026-09-19): the two failing browser stories never reached their meeting assertions. Verify run 35384501689 timed out selecting mood options absent from `SetupFlow.svelte`. Use actual UI values while preserving every downstream assertion.
 - Observation (2026-09-19): server-only verification can run independently of the unavailable local browser. `npm run test:unit -- --run --project server` passes 394 tests; this does not establish browser or live-service success.
@@ -71,6 +76,8 @@ The behavior is visible in two ways. The join redirect contains only `/meeting/<
   Evidence: any two names beginning `20260912_` both have version `20260912`; descriptive counters after that underscore do not make them distinct or order them.
 
 ## Decision Log
+
+On December 22, 2026 we made this decision. Remove the unscoped option. Require an owner in both reads, join through the originating share to its meeting, and reject missing or mismatched owners. The roster read requests score metadata without share text.
 
 - Decision: repair the existing lint and browser-input failures as a bounded verification slice, without changing seam fixtures, production behavior, or acceptance gates.
   Rationale: these failures are independently evidenced and can be repaired while credential-dependent privacy proof remains blocked. User authorization permits merging ready PRs, not treating incomplete proof as success.
@@ -132,6 +139,8 @@ The behavior is visible in two ways. The join redirect contains only `/meeting/<
   Date/Author: 2026-09-14 / Codex
 
 ## Outcomes & Retrospective
+
+A second simulated guest could neither retrieve nor retire the first guest’s joke. Reload retained the original roster, even across a later promotion. Guest and member flows on hosted infrastructure remain unverified. From app run `npm run verify:composition` and `npm run test:e2e`. Use `node --env-file-if-exists=.env.local --import tsx probes/rosterHistoryProbe.ts` with a dedicated test identity after a completed visit. The workspace has no live Supabase URL, service credential, probe account or xAI key. The local stream probe passed. Keep the freshness gate in place.
 
 2026-09-19 checkpoint: PR #97 contains implementation but has not demonstrated the complete privacy story. Lint repairs and 394 passing server tests are verified locally; corrected browser inputs await execution. The earlier planning-only assessment below records the original state, not the current branch. Finish the real-system probe, captured fixtures, full browser story, and current-head checks before declaring any implementation milestone complete or merging. The user-provided database has been bootstrapped separately; its hosted baseline must be reconciled with the repository migration history before any CLI push. A database bootstrap does not establish app runtime connectivity.
 
@@ -398,3 +407,5 @@ The only true cross-plan dependency is this plan before `plans/server-owned-meet
 2026-09-14: Closed the direct-database bypass left by a route-only ownership gate. The privacy migration now enables row-level security with no browser policies, revokes current and default table, sequence, and function privileges from public client roles, and requires real anon-key and authenticated-JWT PostgREST denial probes alongside a passing service-role adapter path.
 
 2026-09-14: Renamed the planned privacy migration to `20260912000100_private_meeting_intake.sql`. Supabase uses the leading numeric segment as the migration version, so the earlier date-plus-counter shape would have collided with later same-day plans instead of enforcing dependency order.
+
+December 22, 2026 revision. Recorded the owner-scoped continuity checks and the remaining hosted verification because earlier tests covered a single visit.

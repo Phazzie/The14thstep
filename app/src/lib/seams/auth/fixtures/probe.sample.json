@@ -1,6 +1,10 @@
 {
-  "probedAt": "2026-02-19T13:20:00.000Z",
+  "probedAt": "2026-12-22T08:09:39.752Z",
   "environment": "local",
   "probe": "auth-session",
-  "notes": "Auth seam fixture freshness marker for verify pipeline."
+  "scope": "signed-guest-only",
+  "status": "PASS",
+  "missingCookie": "UNAUTHORIZED",
+  "sameGuest": true,
+  "clerkTested": false
 }

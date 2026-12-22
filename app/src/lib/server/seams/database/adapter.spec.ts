@@ -929,7 +929,7 @@ describe('database supabase adapter', () => {
 		expect(userUpdateSpy).toHaveBeenCalledWith({ is_anonymous: false });
 		expect(result.ok).toBe(true);
 	});
-	it('loads active callbacks scoped to the meeting and maps character ids', async () => {
+	it('loads callbacks scoped to the owner and maps character ids', async () => {
 		const marcusDbId = '00000000-0000-4000-8000-000000000001';
 		const { adapter } = createHarness({
 			heavyMemorySelect: {
@@ -946,7 +946,7 @@ describe('database supabase adapter', () => {
 						last_referenced_at: '2026-02-18T10:00:00.000Z',
 						status: 'active',
 						parent_callback_id: null,
-						shares: { meeting_id: 'meeting-1' }
+						shares: { meetings: { user_id: 'user-1' } }
 					}
 				],
 				error: null,
@@ -956,7 +956,7 @@ describe('database supabase adapter', () => {
 
 		const result = await adapter.getActiveCallbacks({
 			characterId: 'marcus',
-			meetingId: 'meeting-1'
+			userId: 'user-1'
 		});
 
 		expect(result.ok).toBe(true);

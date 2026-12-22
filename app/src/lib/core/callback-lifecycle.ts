@@ -1,7 +1,15 @@
-import type { CallbackRecord, CallbackScope, CallbackStatus, CreateCallbackInput } from '$lib/seams/database/contract';
+import { detectCrisisContent, detectHeavyDisclosureContent } from './meeting';
+import type {
+	CallbackRecord,
+	CallbackScope,
+	CallbackStatus,
+	CreateCallbackInput
+} from '$lib/seams/database/contract';
 
 export const CALLBACK_STALE_THRESHOLD = 12;
 export const CALLBACK_RETIRE_MEETING_GAP = 15;
+// A character connection scores seven. Waiting for eight would require a heavy disclosure.
+const LEGEND_SIGNIFICANCE = 7;
 
 interface CallbackTokenStats {
 	overlapCount: number;
@@ -49,6 +57,33 @@ function normalizeSpace(text: string): string {
 	return text.replace(/\s+/g, ' ').trim();
 }
 
+function phraseWords(text: string): string[] {
+	return (
+		text
+			.normalize('NFC')
+			.toLowerCase()
+			.replaceAll('’', "'")
+			.match(/[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*/gu) ?? []
+	);
+}
+
+/** Only credit a full, multi-word quote. Topic overlap and paraphrases are not proof of reuse. */
+export function referencedCallbacks(
+	suggestions: CallbackRecord[],
+	acceptedText: string
+): CallbackRecord[] {
+	const share = ' ' + phraseWords(acceptedText).join(' ') + ' ';
+	const credited = new Set<string>();
+	return suggestions.filter((callback) => {
+		const words = phraseWords(callback.originalText);
+		if (words.length < 2) return false;
+		const phrase = words.join(' ');
+		if (credited.has(phrase) || !share.includes(' ' + phrase + ' ')) return false;
+		credited.add(phrase);
+		return true;
+	});
+}
+
 function detectMeaningfulEvolution(originalText: string, generatedShareText: string): boolean {
 	const original = normalizeSpace(originalText).toLowerCase();
 	const generated = normalizeSpace(generatedShareText).toLowerCase();
@@ -58,7 +93,10 @@ function detectMeaningfulEvolution(originalText: string, generatedShareText: str
 	return tokenStats.overlapCount >= 2 && tokenStats.novelCount >= 4;
 }
 
-function nextScopeForReference(callback: CallbackRecord, referencingCharacterId: string): CallbackScope {
+function nextScopeForReference(
+	callback: CallbackRecord,
+	referencingCharacterId: string
+): CallbackScope {
 	if (callback.scope === 'room') return 'room';
 	if (callback.characterId === referencingCharacterId) return callback.scope;
 	return 'room';
@@ -70,8 +108,8 @@ function nextStatusAfterReference(input: {
 	evolved: boolean;
 	significanceScore: number;
 }): CallbackStatus {
-	if (input.callback.status === 'retired' && input.significanceScore >= 8) {
-		return 'legend';
+	if (input.callback.status === 'retired') {
+		return input.significanceScore >= LEGEND_SIGNIFICANCE ? 'legend' : 'retired';
 	}
 	if (!input.evolved && input.timesReferenced >= CALLBACK_STALE_THRESHOLD) {
 		return 'stale';
@@ -89,13 +127,25 @@ function buildEvolutionCandidate(input: {
 	significanceScore: number;
 	nextScope: CallbackScope;
 }): Omit<CreateCallbackInput, 'originShareId'> | null {
-	if (!detectMeaningfulEvolution(input.callback.originalText, input.generatedShareText)) {
+	// A first handoff establishes the existing quote. It does not establish every
+	// other detail the second speaker mentioned as a new room-wide joke.
+	if (input.callback.scope !== input.nextScope) return null;
+	if (input.callback.status === 'retired' && input.significanceScore < LEGEND_SIGNIFICANCE)
+		return null;
+	// Only a self-contained sentence can become a variant. The next sentence
+	// could be about somebody else's private experience.
+	if (detectCrisisContent(input.generatedShareText) || detectHeavyDisclosureContent(input.generatedShareText))
+		return null;
+	const line = normalizeSpace(input.generatedShareText)
+		.split(/(?<=[.!?])\s+/)
+		.find((sentence) => referencedCallbacks([input.callback], sentence).length > 0);
+	if (!line || line.length > 400 || !detectMeaningfulEvolution(input.callback.originalText, line)) {
 		return null;
 	}
 
 	return {
 		characterId: input.referencingCharacterId,
-		originalText: normalizeSpace(input.generatedShareText).slice(0, 400),
+		originalText: line,
 		callbackType: input.callback.callbackType,
 		scope: input.nextScope,
 		potentialScore: Math.min(10, Math.max(input.callback.potentialScore, input.significanceScore)),
@@ -103,7 +153,9 @@ function buildEvolutionCandidate(input: {
 	};
 }
 
-export function applyReferenceLifecycle(input: ApplyReferenceLifecycleInput): ReferenceLifecycleUpdate {
+export function applyReferenceLifecycle(
+	input: ApplyReferenceLifecycleInput
+): ReferenceLifecycleUpdate {
 	const nowIso = input.nowIso ?? new Date().toISOString();
 	const timesReferenced = input.callback.timesReferenced + 1;
 	const nextScope = nextScopeForReference(input.callback, input.referencingCharacterId);

@@ -2,6 +2,12 @@
 
 This file captures practical lessons we want future work to reuse.
 
+## 2026-12-22
+
+- Test the second visit and a second owner together. A same-meeting filter hid the first guest’s joke, while removing that filter during retirement put another guest’s joke at risk.
+- Follow a callback past the model prompt into the saved response. Suggested lines can be ignored by the model or replaced by a fallback.
+- Run migrations against populated data as well as a clean database. Two existing seats were sufficient to reproduce a duplicate-key failure that an empty install missed.
+
 ## 2026-03-19 (Restore Planning)
 
 ### Process

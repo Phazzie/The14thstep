@@ -17,6 +17,23 @@ function parseIsoTimestamp(value) {
 	return Number.isFinite(parsed) ? parsed : null;
 }
 
+// A partial write or a redated provider failure is not a successful probe.
+function grokPairProblem(captures) {
+	const sample = captures.get('probe.sample.json');
+	const fault = captures.get('probe.fault.json');
+	if (!sample || !fault) return 'both probe.sample.json and probe.fault.json are required';
+	if (sample.environment !== 'live' || fault.environment !== 'live')
+		return 'both captures must be live';
+	if (sample.probedAt !== fault.probedAt) return 'both captures must have the same probedAt';
+	if (sample.status !== 200 || typeof sample.text !== 'string' || !sample.text.trim()) {
+		return 'probe.sample.json must contain HTTP 200 and nonempty generated text';
+	}
+	if (fault.status !== 400 || fault.error !== 'Invalid model') {
+		return 'probe.fault.json must contain HTTP 400 and the normalized Invalid model error';
+	}
+	return null;
+}
+
 async function main() {
 	const raw = await readFile(registryPath, 'utf8');
 	const parsed = JSON.parse(raw);
@@ -49,6 +66,8 @@ async function main() {
 			continue;
 		}
 
+		const passes = [];
+		const captures = new Map();
 		for (const fixtureRelPath of fixturePaths) {
 			if (typeof fixtureRelPath !== 'string' || fixtureRelPath.trim().length === 0) {
 				failures.push(`${seamId}: fixture path is missing or invalid`);
@@ -81,6 +100,10 @@ async function main() {
 
 			const ageDays = (now - probedAtMs) / DAY_MS;
 			checkedFiles += 1;
+			if (ageDays < 0) {
+				failures.push(`${seamId}: fixture ${fixtureRelPath} has a probedAt in the future`);
+				continue;
+			}
 			if (ageDays > freshnessDays) {
 				failures.push(
 					`${seamId}: fixture ${fixtureRelPath} is stale (${ageDays.toFixed(1)} days > ${freshnessDays})`
@@ -88,10 +111,20 @@ async function main() {
 				continue;
 			}
 
-			console.log(
+			captures.set(path.basename(fixtureRelPath), fixtureParsed);
+			passes.push(
 				`[verify:fixtures] PASS ${seamId} ${fixtureRelPath} age=${ageDays.toFixed(1)}d limit=${freshnessDays}d`
 			);
 		}
+		if (seamId === 'grok-ai') {
+			if (passes.length !== fixturePaths.length) continue;
+			const problem = grokPairProblem(captures);
+			if (problem) {
+				failures.push(`grok-ai: ${problem}. Run npm run probe:grok-contract`);
+				continue;
+			}
+		}
+		for (const pass of passes) console.log(pass);
 	}
 
 	if (failures.length > 0) {

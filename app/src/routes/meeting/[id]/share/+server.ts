@@ -1,6 +1,8 @@
 import { CORE_CHARACTERS, validateCharacterNarrativeFields } from '$lib/core/characters';
 import { shouldIncludeCallback } from '$lib/core/callback-engine';
-import { applyReferenceLifecycle } from '$lib/core/callback-lifecycle';
+import { handoffSource, safeForHandoff, witnessedCallback } from '$lib/core/callback-handoff';
+import { applyReferenceLifecycle, referencedCallbacks } from '$lib/core/callback-lifecycle';
+import { bestEffortRandom } from '$lib/core/random-utils';
 import { isMeetingInCrisis } from '$lib/core/crisis-engine';
 import { buildPromptContext } from '$lib/core/memory-builder';
 import { addShare, scoreSignificance, type ShareInteractionType } from '$lib/core/meeting';
@@ -34,7 +36,8 @@ import {
 import type { CharacterProfile, MeetingPhaseState } from '$lib/core/types';
 import { MeetingPhase } from '$lib/core/types';
 import { SeamErrorCodes, err, ok, type SeamErrorCode, type SeamResult } from '$lib/core/seam';
-import type { CallbackScope, CallbackStatus, CallbackType } from '$lib/seams/database/contract';
+import type { CallbackRecord, ShareRecord } from '$lib/seams/database/contract';
+import { loadCallbackMeetingGaps } from '$lib/server/callback-meeting-gaps';
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
@@ -120,16 +123,6 @@ function formatCallbackLine(callback: {
 	originalText: string;
 }): string {
 	return `${callback.callbackType} [${callback.scope}] score ${callback.potentialScore}: ${callback.originalText}`;
-}
-
-function estimateMeetingsSinceLastReferenced(lastReferencedAt: string | null): number | undefined {
-	if (!lastReferencedAt) return 10;
-	const timestamp = Date.parse(lastReferencedAt);
-	if (!Number.isFinite(timestamp)) return undefined;
-	const elapsedMs = Date.now() - timestamp;
-	if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return undefined;
-
-	return Math.floor(elapsedMs / (24 * 60 * 60 * 1000));
 }
 
 function isShareInteractionType(value: unknown): value is ShareInteractionType {
@@ -356,8 +349,7 @@ function pickCharacterForPhase(
 		case MeetingPhase.SHARING_ROUND_3: {
 			const fallbackCharacter = characters.find(
 				(character) =>
-					character.id !== 'marcus' &&
-					!phaseState.charactersSpokenThisRound.includes(character.id)
+					character.id !== 'marcus' && !phaseState.charactersSpokenThisRound.includes(character.id)
 			);
 			return fallbackCharacter ?? characters[sequenceOrder % characters.length];
 		}
@@ -518,6 +510,24 @@ function mapRecentSharesFromMeeting(
 	});
 }
 
+function promptForInteraction(
+	character: CharacterProfile,
+	phase: MeetingPhase,
+	interaction: ShareInteractionType
+) {
+	if (
+		interaction === 'crosstalk' ||
+		interaction === 'hard_question' ||
+		interaction === 'farewell'
+	) {
+		return interaction;
+	}
+	if (phase === MeetingPhase.TOPIC_SELECTION && interaction === 'respond_to') {
+		return 'topic_acknowledgment';
+	}
+	return selectPromptForPhase(phase, character);
+}
+
 export function _buildInteractionAwarePrompt(
 	character: CharacterProfile,
 	currentPhase: MeetingPhase,
@@ -531,7 +541,8 @@ export function _buildInteractionAwarePrompt(
 	callbackLines?: string[],
 	continuityLines?: string[]
 ): string {
-	if (interactionType === 'crosstalk') {
+	const promptType = promptForInteraction(character, currentPhase, interactionType);
+	if (promptType === 'crosstalk') {
 		return buildCrosstalkReactionPrompt(
 			character,
 			recentShares.at(-1)?.content ?? 'The room just went quiet.',
@@ -539,7 +550,7 @@ export function _buildInteractionAwarePrompt(
 		);
 	}
 
-	if (interactionType === 'hard_question') {
+	if (promptType === 'hard_question') {
 		const userShareHistory = recentTranscript
 			.filter((share) => share.isUserShare)
 			.map((share) => share.content)
@@ -547,16 +558,13 @@ export function _buildInteractionAwarePrompt(
 		return buildHardQuestionPrompt(userName, userShareHistory);
 	}
 
-	if (interactionType === 'farewell') {
+	if (promptType === 'farewell') {
 		return buildGoodbyePrompt(character, userName);
 	}
 
-	if (currentPhase === MeetingPhase.TOPIC_SELECTION && interactionType === 'respond_to') {
+	if (promptType === 'topic_acknowledgment') {
 		return buildTopicAcknowledgmentPrompt(topic);
 	}
-
-	// Select prompt type based on phase
-	const promptType = selectPromptForPhase(currentPhase, character);
 
 	switch (promptType) {
 		case 'opening':
@@ -593,7 +601,7 @@ export function _buildInteractionAwarePrompt(
 function createShareStream(
 	meetingId: string,
 	input: ShareStreamRequest,
-	characters: CharacterProfile[],
+	persistedShares: ShareRecord[],
 	recentShares: Array<{ speaker: string; content: string; isUserShare: boolean }>,
 	locals: App.Locals
 ): Response {
@@ -654,21 +662,14 @@ function createShareStream(
 				const memoryUserId = locals.userId ?? null;
 				let heavyMemoryLines: string[] | undefined;
 				let continuityLines: string[] | undefined;
-				let selectedCallbacks: Array<{
-					id: string;
-					originShareId: string;
-					characterId: string;
-					callbackType: CallbackType;
-					scope: CallbackScope;
-					potentialScore: number;
-					originalText: string;
-					timesReferenced: number;
-					lastReferencedAt: string | null;
-					status: CallbackStatus;
-					parentCallbackId: string | null;
-				}> = [];
+				let selectedCallbacks: CallbackRecord[] = [];
 
-				if (memoryUserId) {
+				if (
+					memoryUserId &&
+					!input.crisisMode &&
+					currentPhase !== MeetingPhase.CRISIS_MODE &&
+					promptForInteraction(selectedCharacter, currentPhase, interactionType) === 'share'
+				) {
 					const memoryResult = await buildPromptContext({
 						userId: memoryUserId,
 						characterId: selectedCharacter.id,
@@ -684,8 +685,13 @@ function createShareStream(
 						const originatedCallbacksCount = memoryResult.value.callbacks.filter(
 							(callback) => callback.characterId === selectedCharacter.id
 						).length;
+						const meetingGaps = await loadCallbackMeetingGaps(
+							memoryUserId,
+							memoryResult.value.callbacks,
+							locals.seams.database
+						);
 
-						selectedCallbacks = memoryResult.value.callbacks
+						const suggestions = memoryResult.value.callbacks
 							.filter((callback) => {
 								const decision = shouldIncludeCallback({
 									callback,
@@ -693,26 +699,54 @@ function createShareStream(
 									currentCharacterMeetingCount: selectedCharacter.meetingCount,
 									originatedCallbacksCount,
 									latestUserShareText: latestUserShare,
-									meetingsSinceLastReferenced: estimateMeetingsSinceLastReferenced(
-										callback.lastReferencedAt
-									)
+									meetingsSinceLastReferenced: callback.lastReferencedAt
+										? meetingGaps.get(callback.lastReferencedAt)
+										: undefined
 								});
 								return decision.include;
 							})
-							.slice(0, 3)
-							.map((callback) => ({
-								id: callback.id,
-								originShareId: callback.originShareId,
-								characterId: callback.characterId,
-								callbackType: callback.callbackType,
-								scope: callback.scope,
-								potentialScore: callback.potentialScore,
-								originalText: callback.originalText,
-								timesReferenced: callback.timesReferenced,
-								lastReferencedAt: callback.lastReferencedAt,
-								status: callback.status,
-								parentCallbackId: callback.parentCallbackId
-							}));
+							.slice(0, 3);
+
+						if (suggestions.length < 3 && interactionType === 'standard') {
+							const source = handoffSource(
+								{
+									meetingId,
+									characterId: selectedCharacter.id,
+									presentCharacterIds: meetingCharacters.map((character) => character.id),
+									sequenceOrder: input.sequenceOrder,
+									shares: persistedShares
+								},
+								bestEffortRandom()
+							);
+							if (source) {
+								const lookup = await locals.seams.database.getActiveCallbacks({
+									userId: memoryUserId,
+									characterId: source.characterId
+								});
+								if (lookup.ok) {
+									const heard = witnessedCallback(source, lookup.value, persistedShares);
+									if (
+										heard &&
+										!suggestions.some((line) => line.originalText === heard.originalText)
+									) {
+										suggestions.push(heard);
+									}
+								}
+							}
+						}
+						selectedCallbacks = suggestions.map((callback) => ({
+							id: callback.id,
+							originShareId: callback.originShareId,
+							characterId: callback.characterId,
+							callbackType: callback.callbackType,
+							scope: callback.scope,
+							potentialScore: callback.potentialScore,
+							originalText: callback.originalText,
+							timesReferenced: callback.timesReferenced,
+							lastReferencedAt: callback.lastReferencedAt,
+							status: callback.status,
+							parentCallbackId: callback.parentCallbackId
+						}));
 					}
 				}
 
@@ -851,7 +885,10 @@ function createShareStream(
 
 				let phaseStateAfterShare = currentPhaseState;
 				if (!(currentPhase === MeetingPhase.TOPIC_SELECTION && interactionType === 'standard')) {
-					const recordCharacterResult = recordCharacterSpoke(currentPhaseState, selectedCharacter.id);
+					const recordCharacterResult = recordCharacterSpoke(
+						currentPhaseState,
+						selectedCharacter.id
+					);
 					if (recordCharacterResult.ok) {
 						phaseStateAfterShare = recordCharacterResult.value;
 					} else {
@@ -920,11 +957,20 @@ function createShareStream(
 				}
 
 				const callbackLifecycleWarnings: string[] = [];
-				for (const callback of selectedCallbacks) {
+				const callbacksUsed = generated.value.fallbackUsed || significanceScore >= 8
+					? []
+					: referencedCallbacks(selectedCallbacks, saved.value.content).filter(
+							(callback) =>
+								callback.scope === 'room' ||
+								callback.characterId === selectedCharacter.id ||
+								safeForHandoff(saved.value)
+						);
+				for (const callback of callbacksUsed) {
 					const lifecycle = applyReferenceLifecycle({
 						callback,
 						referencingCharacterId: selectedCharacter.id,
-						generatedShareText: fullText,
+						generatedShareText: saved.value.content,
+						nowIso: saved.value.createdAt,
 						significanceScore
 					});
 
@@ -972,7 +1018,7 @@ function createShareStream(
 								attempts: generated.value.attempts,
 								fallbackUsed: generated.value.fallbackUsed
 							},
-							callbacksUsed: selectedCallbacks,
+							callbacksUsed,
 							character: {
 								id: selectedCharacter.id,
 								name: selectedCharacter.name,
@@ -1096,7 +1142,7 @@ async function handleShareRequest(
 	return createShareStream(
 		meetingId,
 		{ ...input, crisisMode: persistedCrisisMode || input.crisisMode },
-		meetingCharacters,
+		meetingSharesResult.value,
 		recentShares,
 		locals
 	);

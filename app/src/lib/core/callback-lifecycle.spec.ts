@@ -3,6 +3,7 @@ import {
 	applyReferenceLifecycle,
 	CALLBACK_RETIRE_MEETING_GAP,
 	CALLBACK_STALE_THRESHOLD,
+	referencedCallbacks,
 	shouldRetireForInactivity
 } from './callback-lifecycle';
 import type { CallbackRecord } from '$lib/seams/database/contract';
@@ -23,6 +24,35 @@ function makeCallback(overrides: Partial<CallbackRecord> = {}): CallbackRecord {
 		...overrides
 	};
 }
+
+describe('referencedCallbacks', () => {
+	it('credits a complete phrase once despite punctuation, casing, or repeated suggestions', () => {
+		const used = makeCallback({ originalText: 'María’s chipped coffee cup' });
+		const unused = makeCallback({ id: 'cb-2', originalText: 'coffee stained shoes' });
+		expect(
+			referencedCallbacks(
+				[unused, used, { ...used, id: 'cb-3' }],
+				"That's MARÍA'S chipped, coffee cup. María’s chipped coffee cup!"
+			)
+		).toEqual([used]);
+	});
+
+	it.each([
+		['chipped coffee cup', 'We chipped in. Had coffee, then washed every cup.'],
+		['chipped coffee cup', 'My chipped coffee cupboard.'],
+		['coffee', 'Somebody should buy coffee.'],
+		['!!!', '!!!'],
+		['chipped coffee cup', '']
+	])('ignores incidental matches for %s in "%s"', (originalText, text) => {
+		expect(referencedCallbacks([makeCallback({ originalText })], text)).toEqual([]);
+	});
+
+	it('requires the same evidence for a rare retired callback as an active one', () => {
+		const retired = makeCallback({ status: 'retired' });
+		expect(referencedCallbacks([retired], 'I walked down the hallway.')).toEqual([]);
+		expect(referencedCallbacks([retired], retired.originalText)).toEqual([retired]);
+	});
+});
 
 describe('callback lifecycle', () => {
 	it('increments references and timestamps', () => {
@@ -63,6 +93,30 @@ describe('callback lifecycle', () => {
 		expect(result.evolutionCandidate?.originalText).toContain('kitchen');
 	});
 
+	it('can revive the coffee cup through a connection without saving the entire speech', () => {
+		const callback = makeCallback({ status: 'retired', originalText: 'chipped coffee cup' });
+		const result = applyReferenceLifecycle({
+			callback,
+			referencingCharacterId: 'marcus',
+			generatedShareText:
+				'I stayed for that chipped coffee cup. We were the two things still here.',
+			significanceScore: 7,
+			nowIso: '2026-02-01T00:00:00Z'
+		});
+		expect(result.status).toBe('legend');
+		expect(result.evolutionCandidate).toBeNull();
+	});
+
+	it('does not turn sensitive shares into new variants', () => {
+		const result = applyReferenceLifecycle({
+			callback: makeCallback({ originalText: 'chipped coffee cup' }),
+			referencingCharacterId: 'marcus',
+			generatedShareText: 'That chipped coffee cup was my only dish after I got out of prison.',
+			significanceScore: 8
+		});
+		expect(result.evolutionCandidate).toBeNull();
+	});
+
 	it('moves active callbacks to stale at threshold when no evolution occurs', () => {
 		const result = applyReferenceLifecycle({
 			callback: makeCallback({ status: 'active', timesReferenced: CALLBACK_STALE_THRESHOLD - 1 }),
@@ -99,16 +153,23 @@ describe('callback lifecycle', () => {
 		expect(result.status).toBe('legend');
 	});
 
-	it('does not revive retired callbacks on low-significance reuse', () => {
-		const result = applyReferenceLifecycle({
-			callback: makeCallback({ status: 'retired' }),
-			referencingCharacterId: 'marcus',
-			generatedShareText: 'trust the process in the hallway came back tonight',
-			significanceScore: 6
-		});
+	it.each([
+		'trust the process in the hallway came back tonight',
+		'trust the process in the hallway became our kitchen prayer after midnight coffee'
+	])(
+		'does not revive or fork a retired callback on low-significance reuse',
+		(generatedShareText) => {
+			const result = applyReferenceLifecycle({
+				callback: makeCallback({ status: 'retired', timesReferenced: CALLBACK_STALE_THRESHOLD }),
+				referencingCharacterId: 'marcus',
+				generatedShareText,
+				significanceScore: 6
+			});
 
-		expect(result.status).toBe('retired');
-	});
+			expect(result.status).toBe('retired');
+			expect(result.evolutionCandidate).toBeNull();
+		}
+	);
 
 	it('retires active/stale callbacks after inactivity gap', () => {
 		expect(

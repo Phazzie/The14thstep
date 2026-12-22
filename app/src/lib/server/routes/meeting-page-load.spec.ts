@@ -172,6 +172,31 @@ describe('meeting page server load', () => {
 		).rejects.toMatchObject({ status: 404 });
 	});
 
+	it('does not fill gaps in an owned record with intake answers from a link', async () => {
+		const result = await load({
+			params: { id: 'meeting-123' },
+			locals: {
+				userId: 'user-1',
+				meetingContext: {
+					id: 'meeting-123',
+					userId: 'user-1',
+					userDisplayName: null,
+					userCleanTime: null,
+					topic: 'One day at a time',
+					listeningOnly: false
+				},
+				seams: { database: createDatabaseStub() }
+			},
+			url: new URL('http://localhost/meeting/meeting-123?name=Someone&cleanTime=wrong&mood=wrong&listen=1')
+		} as never);
+		expect(result).toMatchObject({
+			initialUserName: 'You',
+			initialCleanTime: null,
+			initialMood: 'present',
+			listeningOnly: false
+		});
+	});
+
 	it('loads intake snapshot fields from locals.meetingContext on clean URL', async () => {
 		const event = storedIntakeEvent({
 			id: 'meeting-123',
