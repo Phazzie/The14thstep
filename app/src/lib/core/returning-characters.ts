@@ -3,6 +3,24 @@ import type { CharacterProfile } from './types';
 import type { CompletedRoster } from '$lib/seams/database/contract';
 import { validateUuid } from '$lib/seams/uuid/contract';
 
+function canReturn(profile: CharacterProfile): boolean {
+	return (
+		validateUuid(profile.id) &&
+		profile.status === 'active' &&
+		profile.tier !== 'core' &&
+		profile.tier !== 'archived' &&
+		validateCharacterNarrativeFields(profile).ok
+	);
+}
+
+function isRegular(character: CharacterProfile, seat: CharacterProfile, roster: CompletedRoster) {
+	return (
+		character.meetingCount >= 5 ||
+		(seat.tier === 'regular' && seat.meetingCount > 0) ||
+		roster.breakthroughCharacterIds?.includes(seat.id)
+	);
+}
+
 // Treat pool membership as belonging to this user's history. Never reclassify a
 // shared character row or count duplicate seats as evidence of another visit.
 export function returningCharacters(history: readonly CompletedRoster[]) {
@@ -15,16 +33,8 @@ export function returningCharacters(history: readonly CompletedRoster[]) {
 		seenMeetings.add(roster.meetingId);
 		const seen = new Set<string>();
 		for (const participant of roster.participants) {
-			const { id, status, tier } = participant;
-			if (
-				!validateUuid(id) ||
-				seen.has(id) ||
-				status !== 'active' ||
-				tier === 'core' ||
-				tier === 'archived' ||
-				!validateCharacterNarrativeFields(participant).ok
-			)
-				continue;
+			const { id } = participant;
+			if (seen.has(id) || !canReturn(participant)) continue;
 			seen.add(id);
 			if (seenMeetings.size <= 2) recent.add(id);
 			const character = candidates.get(id) ?? {
@@ -39,13 +49,7 @@ export function returningCharacters(history: readonly CompletedRoster[]) {
 			appearances.set(id, observed);
 			const prior = participant.isVisitor ? 0 : participant.meetingCount;
 			character.meetingCount = Math.max(character.meetingCount, prior + observed);
-			if (
-				character.meetingCount >= 5 ||
-				(tier === 'regular' && prior > 0) ||
-				roster.breakthroughCharacterIds?.includes(id)
-			) {
-				character.tier = 'regular';
-			}
+			if (isRegular(character, participant, roster)) character.tier = 'regular';
 			candidates.set(id, character);
 		}
 	}

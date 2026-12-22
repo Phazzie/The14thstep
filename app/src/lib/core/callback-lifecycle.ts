@@ -62,7 +62,7 @@ function phraseWords(text: string): string[] {
 		text
 			.normalize('NFC')
 			.toLowerCase()
-			.replace(/’/g, "'")
+			.replaceAll('’', "'")
 			.match(/[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*/gu) ?? []
 	);
 }

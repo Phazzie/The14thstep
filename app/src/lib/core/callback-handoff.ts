@@ -26,7 +26,7 @@ export function handoffSource(
 ): (ShareRecord & { characterId: string }) | undefined {
 	if (!(roll >= 0 && roll < HANDOFF_PROBABILITY)) return;
 	const line = turn.shares.at(-1);
-	if (!line || line.meetingId !== turn.meetingId || line.sequenceOrder >= turn.sequenceOrder)
+	if (line?.meetingId !== turn.meetingId || line.sequenceOrder >= turn.sequenceOrder)
 		return;
 	if (!line.characterId || line.characterId === turn.characterId) return;
 	if (!turn.presentCharacterIds.includes(line.characterId) || !safeForHandoff(line)) return;

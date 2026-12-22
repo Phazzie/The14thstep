@@ -338,6 +338,14 @@ function readVisitorNarrative(profile: unknown): CharacterNarrativeProfile | und
 	};
 }
 
+function seatHistory(participant: MeetingParticipantSeed) {
+	const returning = participant.tier === 'pool' || participant.tier === 'regular';
+	return {
+		prior_regular: participant.tier === 'regular' && participant.meetingCount > 0,
+		prior_appearances: returning ? participant.meetingCount : 0
+	};
+}
+
 function mapMeetingParticipantRow(row: unknown): MeetingParticipant | null {
 	if (!isObject(row)) return null;
 	const character = isObject(row.characters) ? row.characters : null;
@@ -864,25 +872,17 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 			}> = [];
 
 			for (const participant of participants) {
-				let dbCharacterId: string;
-				if (participant.isVisitor) {
-					const createdVisitor = await createVisitorCharacter('saveMeetingParticipants', participant);
-					if (!createdVisitor.ok) return createdVisitor;
-					dbCharacterId = createdVisitor.value;
-				} else {
-					const resolved = await resolveDbCharacterId('saveMeetingParticipants', participant.id);
-					if (!resolved.ok) return resolved;
-					dbCharacterId = resolved.value;
-				}
+				const identity = participant.isVisitor
+					? await createVisitorCharacter('saveMeetingParticipants', participant)
+					: await resolveDbCharacterId('saveMeetingParticipants', participant.id);
+				if (!identity.ok) return identity;
 
 				persistedRows.push({
 					meeting_id: input.meetingId,
-					character_id: dbCharacterId,
+					character_id: identity.value,
 					role: participant.role,
 					seat_order: participant.seatOrder,
-					prior_regular: participant.tier === 'regular' && participant.meetingCount > 0,
-					prior_appearances:
-						participant.tier === 'pool' || participant.tier === 'regular' ? participant.meetingCount : 0,
+					...seatHistory(participant),
 					shares_count: 0
 				});
 			}

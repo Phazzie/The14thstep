@@ -129,7 +129,7 @@ function containsQuote(content: string, quote: string): boolean {
 	while (start !== -1) {
 		const end = start + quote.length;
 		const cutsStart = word.test(quote.charAt(0)) && word.test(content.charAt(start - 1));
-		const cutsEnd = word.test(quote.charAt(quote.length - 1)) && word.test(content.charAt(end));
+		const cutsEnd = word.test(quote.at(-1) ?? '') && word.test(content.charAt(end));
 		if (!cutsStart && !cutsEnd) return true;
 		start = content.indexOf(quote, start + 1);
 	}
@@ -184,8 +184,7 @@ export async function scanForCallbacks(
 		const source = byId.get(candidate.originShareId);
 		const originalText = candidate.originalText.trim();
 		if (
-			!source ||
-			source.characterId !== candidate.characterId ||
+			source?.characterId !== candidate.characterId ||
 			!containsQuote(source.content, originalText)
 		) {
 			continue;
