@@ -1,3 +1,4 @@
+import { detectCrisisContent, detectHeavyDisclosureContent } from './meeting';
 import { SeamErrorCodes, err, ok, type SeamResult } from './seam';
 import type { CallbackType, ShareInteractionType } from './types';
 import type { GrokAiPort } from '$lib/seams/grok-ai/contract';
@@ -15,6 +16,8 @@ export interface CompletedShare {
 	id: string;
 	meetingId: string;
 	characterId: string | null;
+	isUserShare?: boolean;
+	significanceScore?: number;
 	content: string;
 	interactionType: ShareInteractionType;
 }
@@ -65,9 +68,9 @@ function buildScannerPrompt(meetingId: string, shares: CompletedShare[]): string
 		'Each item must include exactly these keys:',
 		'originShareId, characterId, originalText, callbackType, scope, potentialScore.',
 		`Allowed callbackType values: ${CALLBACK_TYPES.join(', ')}`,
-		"Allowed scope values: character, room. potentialScore must be integer 1-10.",
+		'Allowed scope values: character, room. potentialScore must be integer 1-10.',
 		'Only include lines that are concrete, quotable, and likely to be referenced again; skip generic encouragement or summary language.',
-		'originShareId must match a provided share id. characterId must match a speaker from provided shares.',
+		'Use the id and characterId of the same share. Copy originalText verbatim as a continuous quote from that share.',
 		`Shares:\n${serializedShares}`
 	].join('\n\n');
 }
@@ -75,7 +78,10 @@ function buildScannerPrompt(meetingId: string, shares: CompletedShare[]): string
 function stripCodeFences(text: string): string {
 	const trimmed = text.trim();
 	if (!trimmed.startsWith('```')) return trimmed;
-	return trimmed.replace(/^```(?:json)?\s*/i, '').replace(/```$/, '').trim();
+	return trimmed
+		.replace(/^```(?:json)?\s*/i, '')
+		.replace(/```$/, '')
+		.trim();
 }
 
 function parseCandidates(rawText: string): CallbackCandidate[] | null {
@@ -115,6 +121,21 @@ function parseCandidates(rawText: string): CallbackCandidate[] | null {
 	return candidates;
 }
 
+function containsQuote(content: string, quote: string): boolean {
+	// Check literal text with word boundaries, without treating model output as a regular expression.
+	const word = /[\p{L}\p{M}\p{N}]/u;
+	if (!word.test(quote)) return false;
+	let start = content.indexOf(quote);
+	while (start !== -1) {
+		const end = start + quote.length;
+		const cutsStart = word.test(quote.charAt(0)) && word.test(content.charAt(start - 1));
+		const cutsEnd = word.test(quote.charAt(quote.length - 1)) && word.test(content.charAt(end));
+		if (!cutsStart && !cutsEnd) return true;
+		start = content.indexOf(quote, start + 1);
+	}
+	return false;
+}
+
 export async function scanForCallbacks(
 	input: ScanForCallbacksInput
 ): Promise<SeamResult<CallbackScanResult>> {
@@ -122,10 +143,21 @@ export async function scanForCallbacks(
 		return err(SeamErrorCodes.INPUT_INVALID, 'scanForCallbacks requires meetingId and shares');
 	}
 
+	const sources = input.shares.filter(
+		(share) =>
+			share.meetingId === input.meetingId &&
+			!share.isUserShare &&
+			(share.significanceScore ?? 0) < 8 &&
+			!detectCrisisContent(share.content) &&
+			!detectHeavyDisclosureContent(share.content) &&
+			isNonEmptyString(share.characterId)
+	);
+	if (!sources.length) return ok({ detected: 0, saved: 0, skipped: 0, failed: 0 });
+	const byId = new Map(sources.map((share) => [share.id, share]));
 	const response = await input.grokAi.generateShare({
 		meetingId: input.meetingId,
 		characterId: 'callback-scanner',
-		prompt: buildScannerPrompt(input.meetingId, input.shares),
+		prompt: buildScannerPrompt(input.meetingId, sources),
 		contextMessages: [
 			{
 				role: 'system',
@@ -139,13 +171,29 @@ export async function scanForCallbacks(
 
 	const parsed = parseCandidates(response.value.shareText);
 	if (!parsed) {
-		return err(SeamErrorCodes.CONTRACT_VIOLATION, 'Callback scanner response is not valid JSON array');
+		return err(
+			SeamErrorCodes.CONTRACT_VIOLATION,
+			'Callback scanner response is not valid JSON array'
+		);
 	}
 
 	let saved = 0;
 	let failed = 0;
+	const seen = new Set<string>();
 	for (const candidate of parsed) {
-		const result = await input.database.createCallback(candidate);
+		const source = byId.get(candidate.originShareId);
+		const originalText = candidate.originalText.trim();
+		if (
+			!source ||
+			source.characterId !== candidate.characterId ||
+			!containsQuote(source.content, originalText)
+		) {
+			continue;
+		}
+		const key = JSON.stringify([source.id, originalText]);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		const result = await input.database.createCallback({ ...candidate, originalText });
 		if (result.ok) {
 			saved += 1;
 		} else {

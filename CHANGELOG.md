@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22 — Returning to a familiar room
+
+- Keep returning visitors and jokes inside the guest or member's own meeting history. A repeated guest request preserves the session. A signed-in person's meeting no longer fills missing intake fields from a link.
+- Retain a visitor's voice and identity between meetings. A regular can emerge after five completed appearances or a character's connection breakthrough. A historical seat keeps its earlier identity and level of participation.
+- Verify who spoke a line before saving it as a callback. Only an accepted reply that contains the suggested phrase earns a reference. A second speaker can pick up a joke they just heard.
+- Select the speaker relationship explicitly on all four share queries. Use the new participant and attendance migrations before deploying this branch. See the migration notes for existing databases.
+
 ## 2026-09-19 — PR #97 verification repairs
 
 - Removed unused declarations blocking lint and corrected two browser-story mood inputs to choices actually offered by the setup form. Existing meeting and privacy assertions remain in place; browser and live-service verification are still pending.

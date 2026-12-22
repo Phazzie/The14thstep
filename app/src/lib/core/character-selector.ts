@@ -26,6 +26,7 @@ export interface SelectCharactersInput {
 	targetSize?: number;
 	random?: () => number;
 	nowIso?: string;
+	meetingId?: string;
 }
 
 function clampTargetSize(value: number | undefined): number {
@@ -88,12 +89,24 @@ function deriveVisitorCleanTimeStart(cleanTime: string, nowIso: string): Date {
 	return now;
 }
 
-function generateVisitors(random: () => number, nowIso: string): SelectedCharacter[] {
+function generateVisitors(
+	random: () => number,
+	nowIso: string,
+	members: readonly CharacterProfile[],
+	meetingId?: string
+): SelectedCharacter[] {
+	const taken = new Set(members.map((member) => member.name.trim().toLowerCase()));
 	return [0, 1].map((index) => {
-		const name = pickOne(VISITOR_NAME_POOL, random);
+		// One draw per seat: resolving a duplicate must not shift the rest of the profile.
+		const preferred = pickOne(VISITOR_NAME_POOL, random);
+		const name = taken.has(preferred.toLowerCase())
+			? VISITOR_NAME_POOL.find((candidate) => !taken.has(candidate.toLowerCase()))
+			: preferred;
+		if (!name) throw new Error('Visitor name pool exhausted');
+		taken.add(name.toLowerCase());
 		const cleanTime = pickOne(VISITOR_CLEAN_TIMES, random);
 		return {
-			id: visitorId(nowIso, index),
+			id: meetingId ? `visitor-${meetingId}-${index}` : visitorId(nowIso, index),
 			name,
 			tier: 'visitor' as const,
 			status: 'active' as const,
@@ -151,9 +164,12 @@ export function selectCharacters(input: SelectCharactersInput = {}): SelectedCha
 	const preferred = shuffle(nonCore.filter((c) => !recent.has(c.id)), random);
 	const fallback = shuffle(nonCore.filter((c) => recent.has(c.id)), random);
 	const neededFromRegular = Math.max(0, targetSize - selectedCore.length - 2);
-	const selectedRegular = [...preferred, ...fallback].slice(0, neededFromRegular);
-
-	const visitors = generateVisitors(random, nowIso);
-
-	return [...selectedCore.map(toSelectedCharacter), ...selectedRegular.map(toSelectedCharacter), ...visitors];
+	const members: CharacterProfile[] = [...selectedCore];
+	for (const candidate of [...preferred, ...fallback]) {
+		if (members.length >= selectedCore.length + neededFromRegular) break;
+		if (members.some(member => member.name.toLowerCase() === candidate.name.toLowerCase())) continue;
+		members.push(candidate);
+	}
+	const visitors = generateVisitors(random, nowIso, members, input.meetingId);
+	return [...members.map(toSelectedCharacter), ...visitors];
 }

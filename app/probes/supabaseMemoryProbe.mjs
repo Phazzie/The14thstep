@@ -29,7 +29,7 @@ async function main() {
 
 	const startedAt = Date.now();
 
-	const [heavyRes, userHeavyRes, recentMeetingsRes] = await Promise.all([
+	const [heavyRes, userHeavyRes, recentMeetingsRes, callbackRes] = await Promise.all([
 		supabase.from('shares').select('*').gte('significance_score', 7),
 		supabase
 			.from('shares')
@@ -41,8 +41,16 @@ async function main() {
 			.select('id, started_at')
 			.eq('user_id', probeUserId)
 			.order('started_at', { ascending: false })
-			.limit(3)
+			.limit(3),
+		supabase
+			.from('callbacks')
+			.select('id, shares!inner(created_at, meetings!inner(user_id))')
+			.eq('shares.meetings.user_id', probeUserId)
+			.limit(30)
 	]);
+	if (callbackRes.error) throw new Error(`Callback query failed: ${callbackRes.error.message}`);
+	if (callbackRes.data.some((row) => row.shares?.meetings?.user_id !== probeUserId))
+		throw new Error('Unexpected callback owner');
 
 	if (heavyRes.error) throw new Error(`Heavy query failed: ${heavyRes.error.message}`);
 	if (userHeavyRes.error) throw new Error(`User-heavy query failed: ${userHeavyRes.error.message}`);

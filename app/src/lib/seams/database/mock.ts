@@ -1,6 +1,8 @@
 import { SeamErrorCodes, err, ok, type SeamErrorCode } from '$lib/core/seam';
 import type {
+	CallbackLookup,
 	CallbackRecord,
+	CompletedRoster,
 	CompleteMeetingInput,
 	CreateCallbackInput,
 	DatabasePort,
@@ -14,12 +16,15 @@ import type {
 	UserProfile
 } from './contract';
 import {
+	validateCallbackLookup,
 	validateCallbackRecord,
 	validateCompleteMeetingInput,
 	validateCreateCallbackInput,
 	validateEnsureUserProfileInput,
 	validateGetMeetingCountAfterDateInput,
 	validateGetOwnedMeetingInput,
+	validateCompletedRosters,
+	validateRosterHistoryInput,
 	validateMeetingParticipant,
 	validateMeetingParticipantSeed,
 	validateAppendShareInput,
@@ -48,6 +53,7 @@ type DatabaseMethod =
 	| 'getOwnedMeeting'
 	| 'appendShare'
 	| 'saveMeetingParticipants'
+	| 'getCompletedRosters'
 	| 'getMeetingParticipants'
 	| 'getHeavyMemory'
 	| 'getShareById'
@@ -66,6 +72,7 @@ interface DatabaseMockOptions {
 		createMeeting?: MeetingRecord;
 		getOwnedMeeting?: MeetingRecord;
 		appendShare?: ShareRecord;
+		completedRosters?: CompletedRoster[];
 		meetingParticipants?: MeetingParticipant[];
 		getHeavyMemory?: ShareRecord[];
 		getShareById?: ShareRecord;
@@ -213,6 +220,20 @@ export function createDatabaseMock(options: DatabaseMockOptions = {}): DatabaseP
 			return ok(fixtures.meetingParticipants);
 		},
 
+		async getCompletedRosters(input) {
+			if (!validateRosterHistoryInput(input)) {
+				return err(SeamErrorCodes.INPUT_INVALID, 'Invalid roster history input');
+			}
+			if (scenarios.getCompletedRosters === 'fault') {
+				return err(fault.code, fault.message, fault.details);
+			}
+			const history = options.fixtures?.completedRosters ?? [];
+			if (!validateCompletedRosters(history, input)) {
+				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'Invalid completed rosters');
+			}
+			return ok(history);
+		},
+
 		async getMeetingParticipants(meetingId) {
 			if (typeof meetingId !== 'string' || meetingId.trim().length === 0) {
 				return err(SeamErrorCodes.INPUT_INVALID, 'Invalid meetingId');
@@ -292,13 +313,8 @@ export function createDatabaseMock(options: DatabaseMockOptions = {}): DatabaseP
 			return ok(fixtures.createCallback);
 		},
 
-		async getActiveCallbacks(input: { characterId: string; meetingId: string }) {
-			if (
-				typeof input.characterId !== 'string' ||
-				input.characterId.trim().length === 0 ||
-				typeof input.meetingId !== 'string' ||
-				input.meetingId.trim().length === 0
-			) {
+		async getActiveCallbacks(input: CallbackLookup) {
+			if (!validateCallbackLookup(input)) {
 				return err(SeamErrorCodes.INPUT_INVALID, 'Invalid getActiveCallbacks input');
 			}
 			if (scenarios.getActiveCallbacks === 'fault') {

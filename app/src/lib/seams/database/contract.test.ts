@@ -188,9 +188,11 @@ describe('database seam contract', () => {
 			expect(savedParticipants.value).toEqual(getMeetingParticipantsSample);
 		}
 
+		const missingOwner = await mock.getActiveCallbacks({ userId: ' ', characterId: 'marcus' });
+		expect(missingOwner).toMatchObject({ ok: false, error: { code: 'INPUT_INVALID' } });
 		const callbacks = await mock.getActiveCallbacks({
 			characterId: 'marcus',
-			meetingId: '2f5dcf63-cf80-4e09-8e3e-13f93da72cf3'
+			userId: '2f5dcf63-cf80-4e09-8e3e-13f93da72cf3'
 		});
 		expect(callbacks.ok).toBe(true);
 		if (callbacks.ok) {

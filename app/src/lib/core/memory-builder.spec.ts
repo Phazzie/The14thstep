@@ -101,7 +101,14 @@ describe('buildPromptContext', () => {
 			meetingId: 'meeting-1',
 			database: {
 				getHeavyMemory: async () => ok(shares),
-				getActiveCallbacks: async () => ok(callbacks),
+				getActiveCallbacks: async (lookup) => {
+					expect(lookup).toEqual({ userId: 'user-1', characterId: 'marcus' });
+					return ok([
+						...callbacks,
+						{ ...callbacks[0], id: 'c4', status: 'retired' },
+						{ ...callbacks[0], id: 'c5', characterId: 'someone-else' }
+					]);
+				},
 				getUserById: async () =>
 					ok({
 						id: 'user-1',
@@ -117,7 +124,8 @@ describe('buildPromptContext', () => {
 		expect(result.ok).toBe(true);
 		if (result.ok) {
 			expect(result.value.heavyMemory).toHaveLength(3);
-			expect(result.value.callbacks).toHaveLength(2);
+			expect(result.value.callbacks.map((row) => row.id)).toEqual(['c1', 'c2', 'c3']);
+			expect(result.value.callbackLines).toHaveLength(2);
 			expect(result.value.heavyMemoryLines[0]).toContain('score 6');
 			expect(result.value.callbackLines[0]).toContain('quirk_habit');
 			expect(result.value.continuityLines.join(' ')).toContain('Attendance count');

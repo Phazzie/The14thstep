@@ -52,6 +52,10 @@ export function resolveCallbackProbability(input: CallbackEngineInput): {
 	probability: number;
 	rule: string;
 } {
+	// Dormant lines stay rare even when the topic or the speaker happens to match.
+	if (input.callback.status === 'stale') return { probability: 0.05, rule: 'status_stale' };
+	if (input.callback.status === 'retired') return { probability: 0.02, rule: 'status_retired' };
+
 	const userOverlap =
 		typeof input.latestUserShareText === 'string' &&
 		input.latestUserShareText.trim().length > 0 &&
@@ -72,21 +76,9 @@ export function resolveCallbackProbability(input: CallbackEngineInput): {
 			specificity: 60,
 			matches: userOverlap
 		},
-			{
-				rule: 'status_stale',
-				probability: 0.05,
-				specificity: 50,
-				matches: input.callback.status === 'stale'
-			},
-			{
-				rule: 'status_retired',
-				probability: 0.02,
-				specificity: 50,
-				matches: input.callback.status === 'retired'
-			},
-			{
-				rule: 'status_legend',
-				probability: 0.3,
+		{
+			rule: 'status_legend',
+			probability: 0.3,
 			specificity: 50,
 			matches: input.callback.status === 'legend'
 		},

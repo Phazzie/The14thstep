@@ -86,6 +86,18 @@ describe('landing auth route actions', () => {
 		expect((result as { clerkPublishableKeyConfigured: boolean }).clerkPublishableKeyConfigured).toBe(true);
 	});
 
+	it('does not replace an existing session if continueGuest is submitted again', async () => {
+		const { cookies } = createCookieJar();
+		const auth = createAuthSeamStub();
+		await expect(
+			actions.continueGuest?.({
+				cookies,
+				locals: { userId: 'existing', seams: { auth } }
+			} as never)
+		).rejects.toMatchObject({ status: 303, location: '/' });
+		expect(auth.signInGuest).not.toHaveBeenCalled();
+	});
+
 	it('continueGuest creates disposable guest session and redirects', async () => {
 		const { cookies, calls } = createCookieJar();
 		const auth = createAuthSeamStub();

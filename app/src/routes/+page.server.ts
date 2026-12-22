@@ -86,6 +86,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 
 export const actions: Actions = {
 	continueGuest: async ({ cookies, locals }) => {
+		// A repeated form submission must not replace a verified guest or member identity.
+		if (locals.userId) throw redirect(303, '/');
 		const signInResult = await locals.seams.auth.signInGuest();
 		if (!signInResult.ok) {
 			const status = statusFromSeamCode(signInResult.error.code);

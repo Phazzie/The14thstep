@@ -1,4 +1,6 @@
 import { selectCharacters } from '$lib/core/character-selector';
+import { returningCharacters } from '$lib/core/returning-characters';
+import { validateCompletedRosters } from '$lib/seams/database/contract';
 import { detectCrisisContent, isMeetingInCrisis } from '$lib/core/crisis-engine';
 import { createSeededRandom } from '$lib/core/random-utils';
 import { initializeMeetingPhase } from '$lib/core/ritual-orchestration';
@@ -14,11 +16,17 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	}
 
 	const meeting = locals.meetingContext;
-	const initialUserName = meeting?.userDisplayName?.trim() || url.searchParams.get('name')?.trim() || 'You';
-	const initialCleanTime = meeting?.userCleanTime?.trim() || url.searchParams.get('cleanTime')?.trim() || null;
-	const initialMood = meeting?.userMood?.trim() || url.searchParams.get('mood')?.trim() || 'present';
-	const initialMind = meeting?.userMind?.trim() || meeting?.topic?.trim() || url.searchParams.get('mind')?.trim() || 'Staying sober when I want to run';
-	const listeningOnly = meeting ? meeting.listeningOnly : url.searchParams.get('listen') === '1';
+	// Never use a link to fill nullable fields on an owner-verified record.
+	const legacy = meeting ? null : url.searchParams;
+	const initialUserName = meeting?.userDisplayName?.trim() || legacy?.get('name')?.trim() || 'You';
+	const initialCleanTime = meeting?.userCleanTime?.trim() || legacy?.get('cleanTime')?.trim() || null;
+	const initialMood = meeting?.userMood?.trim() || legacy?.get('mood')?.trim() || 'present';
+	const initialMind =
+		meeting?.userMind?.trim() ||
+		meeting?.topic?.trim() ||
+		legacy?.get('mind')?.trim() ||
+		'Staying sober when I want to run';
+	const listeningOnly = meeting ? meeting.listeningOnly : legacy?.get('listen') === '1';
 	const crisisFromSetup = detectCrisisContent(initialMind);
 
 	const sharesResult = await locals.seams.database.getMeetingShares(meetingId);
@@ -63,18 +71,27 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		);
 	}
 
-	const participants =
-		persistedParticipants.ok && persistedParticipants.value.length > 0
-			? persistedParticipants.value
-			: (() => {
-					const generated = selectCharacters({
-						random: createSeededRandom(meetingId),
-						nowIso: phaseState.phaseStartedAt.toISOString()
-					}).map((character, seatOrder) => ({ ...character, seatOrder }));
-					return generated;
-				})();
-
-	if (participants.length > 0 && (!persistedParticipants.ok || persistedParticipants.value.length === 0)) {
+	const participants = persistedParticipants.ok ? [...persistedParticipants.value] : [];
+	if (participants.length === 0) {
+		const database = locals.seams.database;
+		const owned = meeting && meeting.id === meetingId && meeting.userId === locals.userId;
+		let rotation;
+		if (owned && persistedParticipants.ok && database.getCompletedRosters) {
+			const scope = { userId: meeting.userId, before: meeting.startedAt };
+			const history = await database.getCompletedRosters(scope);
+			if (history.ok && validateCompletedRosters(history.value, scope)) {
+				rotation = returningCharacters(history.value.filter(row => row.meetingId !== meetingId));
+			}
+		}
+		const generated = selectCharacters({
+			...rotation,
+			meetingId,
+			random: createSeededRandom(meetingId),
+			nowIso: owned ? meeting.startedAt : phaseState.phaseStartedAt.toISOString()
+		});
+		participants.push(...generated.map((character, seatOrder) => ({
+			...character, seatOrder, sharesCount: 0
+		})));
 		const savedParticipants = await locals.seams.database.saveMeetingParticipants({
 			meetingId,
 			participants

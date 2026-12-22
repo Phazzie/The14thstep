@@ -339,13 +339,7 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 
 	const scanResult = await scanForCallbacks({
 		meetingId,
-		shares: sharesResult.value.map((share) => ({
-			id: share.id,
-			meetingId: share.meetingId,
-			characterId: share.characterId,
-			content: share.content,
-			interactionType: 'standard'
-		})),
+		shares: sharesResult.value,
 		grokAi: locals.seams.grokAi,
 		database: {
 			createCallback: async (candidate) => {

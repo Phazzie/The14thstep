@@ -47,3 +47,13 @@ Use a split/manual strategy instead of editing the committed migration:
 ### Reminder
 
 This file documents **operational rollout guidance**. It does not replace environment-specific DB migration commands (`supabase db push`, SQL editor, CI migration step, etc.).
+
+## Returning visitors and completed attendance
+
+Use a disposable restore first. These changes depend on the private intake and ownership work in #97. Check that the target is a dedicated application database before applying that earlier migration. It changes privileges across the public schema.
+
+For a **legacy database still before the March 19 roster migration**, test `app/supabase/preflight/legacy_seat_order.sql` on the restored copy immediately before that migration. The old default assigned every existing seat zero, which violates its unique index when a room has multiple occupants. The preflight preserves known seats and adds missing positions in deterministic order. The original seat order cannot be recovered from an older schema. Resolve conflicting non-null seats before continuing. Skip this step for new installations or databases that already have the index.
+
+Apply the December 22 migrations in order before rolling out the adapter. The participant migration stores how many times a visitor had appeared and whether they were already a regular when seated. The attendance migration counts completed meetings and refreshes the profile on corrections or removal. Schedule the backfill and index creation during a quiet window. Test `app/supabase/tests/completed_attendance.sql` under the service role on the disposable database. Its transaction rolls back. Confirm that the second guest cannot load the first room or see its callbacks.
+
+For recovery, roll back the application first. Leave the additive fields in place. If the trigger causes trouble, pause writes and have the database operator remove only the `completed_attendance` trigger on `public.meetings`, then reconcile counts from completed meetings after repair. Never change the ownership policies to restore access.

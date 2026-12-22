@@ -21,6 +21,9 @@ This plan also assumes a high-agency implementation style. The executing agent s
 
 ## Progress
 
+- [x] (2026-12-22 06:54Z) Tested returning visitors, voice persistence, private callbacks, and attendance locally under #79 and #71.
+- [ ] Verify on a dedicated Supabase stack with the real service adapters. Track recovery under #71 and live evidence under #91.
+
 - [x] (2026-03-18 09:50Z) Confirmed the live Vercel production project is `app` and that the public domains `14thstep.com`, `www.14thstep.com`, and `the14thstep.vercel.app` point to deployment `dpl_44ARFMByHcJhKrTCXgjEyieVJ8DH`.
 - [x] (2026-03-18 09:50Z) Merged the Clerk session-cookie hotfix as PR `#68` / commit `b7bcdd8`, which fixed the member-session issue where Clerk suffixed cookies such as `__session_*` were ignored by the server.
 - [x] (2026-03-18 09:50Z) Confirmed the user rotated the xAI key and that Vercel reported a fresh successful production deployment after the rotation.
@@ -42,6 +45,8 @@ This plan also assumes a high-agency implementation style. The executing agent s
 - [ ] After production is stable, turn the issue `#17` inventory into the next 2-3 prompt-writing slices instead of one giant rewrite.
 
 ## Surprises & Discoveries
+
+The old seat backfill assigned zero to every participant. A two-seat SQL restore reproduced error 23505. The legacy preflight passes on repeated runs. The shares table also has two separate foreign keys to characters.
 
 - Observation: The repo root and `/home/latro/The14thstep` are linked to the healthy Vercel `app` project, but `app/.vercel/project.json` inside this checkout still points to the retired `the14thstep` project.
   Evidence: The root `.vercel/project.json` contains `"projectName":"app"` while `app/.vercel/project.json` contains `"projectName":"the14thstep"`. Use the repo root, not `app/`, for Vercel env inspection and env mutation.
@@ -71,6 +76,8 @@ This plan also assumes a high-agency implementation style. The executing agent s
   Evidence: Supabase parses the digits before the first underscore as the migration version. Descriptive suffixes such as `_000004_` and `_000005_` do not order files that share the same leading date.
 
 ## Decision Log
+
+On December 22, 2026 we made this decision. Keep the shipped migrations unchanged. Use the legacy preflight only on older restores, apply two additive migrations, and select the speaker by its named foreign key.
 
 - Decision: Treat production recovery as a database-path problem, not an auth/UI problem.
   Rationale: The Clerk cookie bug is already merged and deployed. The remaining production `503` persists after that fix and after xAI rotation, so continuing to tweak auth or prompts would be drift.
@@ -113,6 +120,8 @@ This plan also assumes a high-agency implementation style. The executing agent s
   Date/Author: 2026-09-14 / Codex
 
 ## Outcomes & Retrospective
+
+Seven migrations ran on local PostgreSQL through PGlite. A synthetic 31-meeting run exercised a handoff, stale and retired states, a significant return, a linked variant and a second guest. The Supabase transport and dialogue were simulated. From app run `npm run verify:composition` and `npm run test:e2e`. Use `node --env-file-if-exists=.env.local --import tsx probes/rosterHistoryProbe.ts` with a dedicated test identity after a completed visit. The workspace has no live Supabase URL, service credential, probe account or xAI key. The local stream probe passed. Keep the freshness gate in place.
 
 This section is not complete yet. The current state is that auth reliability improved materially with PR `#68`, but production still has a backend bootstrap outage because the configured backend no longer exists. The main lesson so far is that project-link drift (`app/.vercel` vs root `.vercel`) and env drift can masquerade as app bugs, and that a resolvable host is not the same thing as a live database. The mapped #79 prerequisite is now executable locally in three bounded slices; none of that identity behavior has been implemented by this planning change. The next contributor should assume that external state is part of the production bug until proven otherwise.
 
@@ -371,3 +380,5 @@ After production recovery is complete, subagent usage for backlog mining should 
 2026-03-18 / Codex: Created this plan after confirming that the merged Clerk auth fix is live, the xAI key has been rotated, and the remaining production outage is tied to the stale Supabase project ref still configured in the real `app` Vercel project. Revised the plan the same day to add explicit root-cause review, harsh-critique loops, architecture review gates, red-team review before PRs, and a higher-agency standard for decisive implementation.
 
 2026-09-14 / Codex: Added the missing executable #79 prerequisite mapped here by `STATUS.md`. The new `IDENTITY-A` through `IDENTITY-C` slices define the unique migration version, duplicate stop condition, real local probe, read-only adapter conversion, focused acceptance commands, and the exact merge gate before server-owned meeting persistence begins.
+
+December 22, 2026 revision. Recorded the owner-scoped continuity checks and the remaining hosted verification because earlier tests covered a single visit.

@@ -281,6 +281,7 @@ function createGrokStub() {
 				return ok({ shareText: 'Memory note: stayed present and connected.' });
 			}
 
+			if (input.characterId === 'marcus') return ok({ shareText: 'Coffee always tasted like burnt pennies.' });
 			return ok({ shareText: `${input.characterId} share about staying clean today.` });
 		}
 	};

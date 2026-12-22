@@ -42,6 +42,21 @@ describe('callback engine', () => {
 		expect(resolved.probability).toBe(0.9);
 	});
 
+	it.each([
+		['stale', 0.05],
+		['retired', 0.02]
+	] as const)('keeps %s suppression even on direct topic overlap', (status, probability) => {
+		const decision = shouldIncludeCallback({
+			callback: { ...baseCallback, status },
+			currentCharacterId: 'marcus',
+			currentCharacterMeetingCount: 10,
+			originatedCallbacksCount: 4,
+			latestUserShareText: baseCallback.originalText,
+			meetingsSinceLastReferenced: 9
+		}, probability);
+		expect(decision).toMatchObject({ include: false, probability, rule: 'status_' + status });
+	});
+
 	it('applies stale suppression at 5%', () => {
 		const resolved = resolveCallbackProbability({
 			callback: { ...baseCallback, status: 'stale' },

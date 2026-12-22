@@ -21,12 +21,33 @@ function makeCallback(overrides: Partial<CallbackRecord> = {}): CallbackRecord {
 }
 
 describe('runCallbackLifecycleWorkflow', () => {
+	it('ages an unused joke from the source without a fictitious reference', async () => {
+		const sourceDate = '2026-02-01T00:00:00.000Z';
+		const callback = makeCallback({ lastReferencedAt: null, originCreatedAt: sourceDate });
+		const result = await runCallbackLifecycleWorkflow({
+			meetingId: 'meeting-21',
+			userId: 'user-1',
+			presentCharacterIds: ['marcus', 'heather'],
+			database: {
+				getActiveCallbacks: async () => ok([callback]),
+				getMeetingCountAfterDate: async (input) => {
+					expect(input).toEqual({ userId: 'user-1', startedAfter: sourceDate });
+					return ok(15);
+				},
+				updateCallback: async (input) => {
+					expect(input).toEqual({ id: callback.id, updates: { status: 'retired' } });
+					return ok({ ...callback, status: 'retired' });
+				}
+			}
+		});
+		expect(result).toEqual(ok({ evaluated: 1, retired: 1, skipped: 0 }));
+	});
+
 	it('retires callbacks when inactivity crosses threshold', async () => {
 		const updates: Array<{ id: string; status?: string }> = [];
 		const getActiveCallbacks = async (input: {
 			characterId: string;
-			meetingId: string;
-			scopeToMeeting?: boolean;
+			userId: string;
 		}) => {
 			void input;
 			return ok([makeCallback()]);
@@ -53,8 +74,8 @@ describe('runCallbackLifecycleWorkflow', () => {
 		expect(updates).toEqual([{ id: 'cb-1', status: 'retired' }]);
 	});
 
-	it('requests unscoped callbacks for lifecycle evaluation', async () => {
-		const calls: Array<{ characterId: string; meetingId: string; scopeToMeeting?: boolean }> = [];
+	it('requests only the authenticated owner’s callbacks for lifecycle evaluation', async () => {
+		const calls: Array<{ characterId: string; userId: string }> = [];
 		const result = await runCallbackLifecycleWorkflow({
 			meetingId: 'meeting-99',
 			userId: 'user-1',
@@ -70,7 +91,7 @@ describe('runCallbackLifecycleWorkflow', () => {
 		});
 
 		expect(result.ok).toBe(true);
-		expect(calls).toEqual([{ characterId: 'marcus', meetingId: 'meeting-99', scopeToMeeting: false }]);
+		expect(calls).toEqual([{ characterId: 'marcus', userId: 'user-1' }]);
 	});
 
 	it('deduplicates room callbacks returned from multiple characters', async () => {

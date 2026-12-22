@@ -1,6 +1,6 @@
 import { SeamErrorCodes, err, ok, type SeamResult } from '$lib/core/seam';
-import { CORE_CHARACTERS } from '$lib/core/characters';
-import { MeetingPhase, type MeetingParticipant, type MeetingPhaseState } from '$lib/core/types';
+import { CORE_CHARACTERS, validateCharacterNarrativeFields } from '$lib/core/characters';
+import { MeetingPhase, type CharacterNarrativeProfile, type MeetingParticipant, type MeetingPhaseState } from '$lib/core/types';
 import {
 	type CallbackRecord,
 	type DatabasePort,
@@ -10,12 +10,16 @@ import {
 	type MeetingRecord,
 	type ShareRecord,
 	type UserProfile,
+	validateCallbackLookup,
 	validateCallbackRecord,
 	validateCompleteMeetingInput,
 	validateCreateCallbackInput,
 	validateEnsureUserProfileInput,
 	validateGetMeetingCountAfterDateInput,
 	validateGetOwnedMeetingInput,
+	ROSTER_HISTORY_LIMIT,
+	validateCompletedRosters,
+	validateRosterHistoryInput,
 	validateMeetingParticipant,
 	validateMeetingParticipantSeed,
 	validateAppendShareInput,
@@ -49,6 +53,11 @@ interface QueryResponseLike<T = unknown> {
 	count?: number | null;
 }
 
+// Both speaker and target reference characters. PostgREST needs an explicit speaker FK.
+const SHARE_PROJECTION =
+	'id, meeting_id, character_id, is_user_share, content, interaction_type, significance_score, sequence_order, created_at, characters!shares_character_id_fkey(id, name, intro_style)';
+const PARTICIPANT_PROJECTION =
+	'meeting_id, role, shares_count, seat_order, prior_appearances, prior_regular, characters!inner(id, name, tier, archetype, clean_time_start, voice, wound, contradiction, quirk, color, avatar, meeting_count, last_seen_at, status, profile_evolved, intro_style)';
 const NETWORK_STATUSES = new Set([0, 408, 429, 502, 503, 504, 522, 524]);
 const UUID_V4_PATTERN =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -306,6 +315,29 @@ function cleanTimeLabelFromRow(row: Record<string, unknown>, fallback: string): 
 	return fallback;
 }
 
+// Legacy visitors have no narrative snapshot. Keep them readable in their original
+// meeting but never invent a voice or include them in another meeting's rotation.
+function readVisitorNarrative(profile: unknown): CharacterNarrativeProfile | undefined {
+	if (!isObject(profile) || !isObject(profile.narrative)) return undefined;
+	const { voiceExamples, lie, discomfortRegister, programRelationship, lostThing, cleanTimeStart } =
+		profile.narrative;
+	if (
+		!Array.isArray(voiceExamples) || voiceExamples.length !== 3 ||
+		!voiceExamples.every(isNonEmptyString) || !isNonEmptyString(lie) ||
+		!isNonEmptyString(discomfortRegister) || !isNonEmptyString(programRelationship) ||
+		!isNonEmptyString(lostThing) || !isNonEmptyString(cleanTimeStart) ||
+		!Number.isFinite(Date.parse(cleanTimeStart))
+	) return undefined;
+	return {
+		voiceExamples: [voiceExamples[0], voiceExamples[1], voiceExamples[2]],
+		lie,
+		discomfortRegister,
+		programRelationship,
+		lostThing,
+		cleanTimeStart: new Date(cleanTimeStart)
+	};
+}
+
 function mapMeetingParticipantRow(row: unknown): MeetingParticipant | null {
 	if (!isObject(row)) return null;
 	const character = isObject(row.characters) ? row.characters : null;
@@ -322,11 +354,17 @@ function mapMeetingParticipantRow(row: unknown): MeetingParticipant | null {
 	const fallbackTier = (asString(character.tier) as MeetingParticipant['tier']) ?? 'visitor';
 	const fallbackStatus = (asString(character.status) as MeetingParticipant['status']) ?? 'active';
 	const cleanTime = cleanTimeLabelFromRow(character, coreCharacter?.cleanTime ?? '24 hours');
+	const narrative = readVisitorNarrative(character.profile_evolved);
+	const prior = asNumber(row.prior_appearances) ?? 0;
+	const returning = narrative && fallbackTier === 'visitor' && prior > 0;
+	const returnTier = prior >= 5 || row.prior_regular === true ? 'regular' : 'pool';
+	const tier = coreCharacter?.tier ?? (returning ? returnTier : fallbackTier);
 
 	return {
+		...(coreCharacter ?? narrative),
 		id: introStyle ?? coreCharacter?.id ?? fallbackId,
 		name: coreCharacter?.name ?? fallbackName,
-		tier: coreCharacter?.tier ?? fallbackTier,
+		tier,
 		status: coreCharacter?.status ?? fallbackStatus,
 		archetype: coreCharacter?.archetype ?? (asString(character.archetype) ?? ''),
 		wound: coreCharacter?.wound ?? (asString(character.wound) ?? ''),
@@ -336,10 +374,10 @@ function mapMeetingParticipantRow(row: unknown): MeetingParticipant | null {
 		color: coreCharacter?.color ?? (asString(character.color) ?? ''),
 		avatar: coreCharacter?.avatar ?? (asString(character.avatar) ?? ''),
 		cleanTime,
-		meetingCount: asNumber(character.meeting_count) ?? coreCharacter?.meetingCount ?? 0,
+		meetingCount: narrative ? prior : (asNumber(character.meeting_count) ?? coreCharacter?.meetingCount ?? 0),
 		lastSeenAt: asNullableString(character.last_seen_at) ?? coreCharacter?.lastSeenAt ?? null,
 		role: (asString(row.role) as MeetingParticipant['role']) ?? 'quiet_presence',
-		isVisitor: (coreCharacter?.tier ?? fallbackTier) === 'visitor',
+		isVisitor: tier === 'visitor',
 		seatOrder: asNumber(row.seat_order) ?? Number.NaN,
 		sharesCount: asNumber(row.shares_count) ?? 0
 	};
@@ -506,34 +544,9 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 		method: keyof DatabasePort,
 		meetingId: string
 	): Promise<SeamResult<MeetingParticipant[]>> {
-	const response = (await supabase
-		.from('meeting_participants')
-		.select(
-			[
-				'meeting_id',
-				'role',
-				'shares_count',
-				'seat_order',
-				'characters!inner(',
-					'  id,',
-					'  name,',
-					'  tier,',
-					'  archetype,',
-					'  clean_time_start,',
-					'  voice,',
-					'  wound,',
-					'  contradiction,',
-					'  quirk,',
-					'  color,',
-					'  avatar,',
-					'  meeting_count,',
-					'  last_seen_at,',
-					'  status,',
-					'  profile_evolved,',
-					'  intro_style',
-					')'
-				].join(' ')
-			)
+		const response = (await supabase
+			.from('meeting_participants')
+			.select(PARTICIPANT_PROJECTION)
 			.eq('meeting_id', meetingId)
 			.order('seat_order', { ascending: true })) as QueryResponseLike<unknown[]>;
 
@@ -561,13 +574,16 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 		method: keyof DatabasePort,
 		participant: MeetingParticipantSeed
 	): Promise<SeamResult<string>> {
+		if (!validateCharacterNarrativeFields(participant).ok || !participant.cleanTimeStart) {
+			return err(SeamErrorCodes.INPUT_INVALID, 'Missing visitor narrative fields');
+		}
 		const response = (await supabase
 			.from('characters')
 			.insert({
 				name: participant.name,
 				tier: participant.tier,
 				archetype: participant.archetype,
-				clean_time_start: new Date().toISOString().slice(0, 10),
+				clean_time_start: participant.cleanTimeStart.toISOString().slice(0, 10),
 				voice: participant.voice,
 				wound: participant.wound,
 				contradiction: participant.contradiction,
@@ -575,8 +591,18 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				color: participant.color,
 				avatar: participant.avatar,
 				status: participant.status,
-				intro_style: participant.id,
+				// Leave intro_style empty so shares, callbacks and seats all resolve
+				// to this row's UUID, never a temporary generated visitor label.
+				intro_style: null,
 				profile_evolved: {
+					narrative: {
+						voiceExamples: participant.voiceExamples,
+						lie: participant.lie,
+						discomfortRegister: participant.discomfortRegister,
+						programRelationship: participant.programRelationship,
+						lostThing: participant.lostThing,
+						cleanTimeStart: participant.cleanTimeStart.toISOString()
+					},
 					cleanTimeLabel: participant.cleanTime,
 					sourceParticipantId: participant.id,
 					isVisitor: participant.isVisitor
@@ -832,6 +858,8 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				character_id: string;
 				role: MeetingParticipant['role'];
 				seat_order: number;
+				prior_appearances: number;
+				prior_regular: boolean;
 				shares_count: number;
 			}> = [];
 
@@ -852,6 +880,9 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 					character_id: dbCharacterId,
 					role: participant.role,
 					seat_order: participant.seatOrder,
+					prior_regular: participant.tier === 'regular' && participant.meetingCount > 0,
+					prior_appearances:
+						participant.tier === 'pool' || participant.tier === 'regular' ? participant.meetingCount : 0,
 					shares_count: 0
 				});
 			}
@@ -860,6 +891,61 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 			if (insertResponse.error) return mapUpstreamError('saveMeetingParticipants', insertResponse);
 
 			return loadMeetingParticipantsInternal('saveMeetingParticipants', input.meetingId);
+		},
+
+		async getCompletedRosters(input) {
+			if (!validateRosterHistoryInput(input)) {
+				return err(SeamErrorCodes.INPUT_INVALID, 'Invalid roster history input');
+			}
+			// A left embed preserves quiet seats. Only score 7 means connection in
+			// scoreSignificance. Higher scores mark disclosures and crises.
+			const response = (await supabase
+				.from('meetings')
+				.select(
+					`id, user_id, ended_at, meeting_participants(${PARTICIPANT_PROJECTION}),` +
+					'breakthroughs:shares(meeting_id,character_id,is_user_share,significance_score)'
+				)
+				.eq('user_id', input.userId)
+				.eq('breakthroughs.is_user_share', false)
+				.eq('breakthroughs.significance_score', 7)
+				.lt('ended_at', input.before)
+				.order('ended_at', { ascending: false })
+				.order('id', { ascending: false })
+				.limit(ROSTER_HISTORY_LIMIT)) as QueryResponseLike<unknown[]>;
+			if (response.error) return mapUpstreamError('getCompletedRosters', response);
+			const rosters = Array.isArray(response.data) && response.data.map((row) => {
+				if (!isObject(row) || !Array.isArray(row.meeting_participants) || !Array.isArray(row.breakthroughs)) {
+					return null;
+				}
+				const participants = row.meeting_participants.map((seat: unknown) =>
+					isObject(seat) && seat.meeting_id === row.id ? mapMeetingParticipantRow(seat) : null
+				);
+				const seated = new Set(participants.map((p) => p?.id));
+				const connections = new Set<string>();
+				for (const share of row.breakthroughs) {
+					if (
+						isObject(share) && share.meeting_id === row.id &&
+						share.is_user_share === false && share.significance_score === 7 &&
+						isNonEmptyString(share.character_id) && seated.has(share.character_id)
+					) {
+						connections.add(share.character_id);
+					}
+				}
+				return {
+					meetingId: row.id,
+					userId: row.user_id,
+					endedAt: row.ended_at,
+					participants,
+					breakthroughCharacterIds: [...connections]
+				};
+			});
+			if (!validateCompletedRosters(rosters, input)) {
+				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'Invalid completed rosters');
+			}
+			for (const roster of rosters) {
+				roster.participants.sort((a, b) => a.seatOrder - b.seatOrder);
+			}
+			return ok(rosters);
 		},
 
 		async getMeetingParticipants(meetingId) {
@@ -893,9 +979,7 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 					sequence_order: input.sequenceOrder,
 					interaction_type: input.interactionType
 				})
-				.select(
-					'id, meeting_id, character_id, is_user_share, content, interaction_type, significance_score, sequence_order, created_at, characters(id, name, intro_style)'
-				)
+				.select(SHARE_PROJECTION)
 				.single()) as QueryResponseLike;
 
 			if (response.error) return mapUpstreamError('appendShare', response);
@@ -941,9 +1025,7 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 
 			const response = (await supabase
 				.from('shares')
-				.select(
-					'id, meeting_id, character_id, is_user_share, content, interaction_type, significance_score, sequence_order, created_at, characters(id, name, intro_style), meetings!inner(user_id)'
-				)
+				.select(`${SHARE_PROJECTION}, meetings!inner(user_id)`)
 				.eq('meetings.user_id', userId)
 				.order('created_at', { ascending: false })
 				.limit(500)) as QueryResponseLike<unknown[]>;
@@ -973,9 +1055,7 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 
 			const response = (await supabase
 				.from('shares')
-				.select(
-					'id, meeting_id, character_id, is_user_share, content, interaction_type, significance_score, sequence_order, created_at, characters(id, name, intro_style)'
-				)
+				.select(SHARE_PROJECTION)
 				.eq('id', shareId)
 				.maybeSingle()) as QueryResponseLike;
 
@@ -1007,9 +1087,7 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 
 			const response = (await supabase
 				.from('shares')
-				.select(
-					'id, meeting_id, character_id, is_user_share, content, interaction_type, significance_score, sequence_order, created_at, characters(id, name, intro_style)'
-				)
+				.select(SHARE_PROJECTION)
 				.eq('meeting_id', meetingId)
 				.order('sequence_order', { ascending: true })
 				.order('created_at', { ascending: true })) as QueryResponseLike<unknown[]>;
@@ -1134,23 +1212,23 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 		},
 
 		async getActiveCallbacks(input) {
-			if (!isNonEmptyString(input.characterId) || !isNonEmptyString(input.meetingId)) {
+			if (!validateCallbackLookup(input)) {
 				return err(SeamErrorCodes.INPUT_INVALID, 'Invalid getActiveCallbacks input');
 			}
 
 			const resolvedCharacterId = await resolveDbCharacterId('getActiveCallbacks', input.characterId);
 			if (!resolvedCharacterId.ok) return resolvedCharacterId;
 
-			const callbacksQuery = supabase
+			// Both embedded joins must be inner. Otherwise the owner filter only hides the
+			// nested meeting and the parent callback can still reach the prompt or aging pass.
+			const response = (await supabase
 				.from('callbacks')
 				.select(
-					'id, origin_share_id, character_id, original_text, callback_type, scope, potential_score, times_referenced, last_referenced_at, status, parent_callback_id, shares!inner(meeting_id)'
+					'id, origin_share_id, character_id, original_text, callback_type, scope, potential_score, times_referenced, last_referenced_at, status, parent_callback_id, shares!inner(created_at, meetings!inner(user_id))'
 				)
 				.in('status', ['active', 'stale', 'retired', 'legend'])
-				.or(`character_id.eq.${resolvedCharacterId.value},scope.eq.room`);
-			const callbacksScopedQuery =
-				input.scopeToMeeting === false ? callbacksQuery : callbacksQuery.eq('shares.meeting_id', input.meetingId);
-			const response = (await callbacksScopedQuery
+				.or(`character_id.eq.${resolvedCharacterId.value},scope.eq.room`)
+				.eq('shares.meetings.user_id', input.userId)
 				.order('potential_score', { ascending: false })
 				.order('times_referenced', { ascending: false })
 				.limit(30)) as QueryResponseLike<unknown[]>;
@@ -1160,7 +1238,18 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'getActiveCallbacks response is not CallbackRecord[]');
 			}
 
-			const callbacks = response.data.map((row) => mapCallbackRecordRow(row));
+			const callbacks: CallbackRecord[] = [];
+			for (const row of response.data) {
+				const source = isObject(row) ? row.shares : null;
+				if (!isObject(source) || !isObject(source.meetings) || source.meetings.user_id !== input.userId) {
+					return err(SeamErrorCodes.CONTRACT_VIOLATION, 'Missing or unexpected callback owner');
+				}
+				const callback = mapCallbackRecordRow(row);
+				if (typeof source.created_at === 'string' && Number.isFinite(Date.parse(source.created_at))) {
+					callback.originCreatedAt = source.created_at;
+				}
+				callbacks.push(callback);
+			}
 			const mapsResult = await getCharacterMaps('getActiveCallbacks');
 			if (!mapsResult.ok) return mapsResult;
 			for (const callback of callbacks) {
