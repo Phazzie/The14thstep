@@ -21,6 +21,15 @@ function isRegular(character: CharacterProfile, seat: CharacterProfile, roster: 
 	);
 }
 
+function uniqueReturningSeats(roster: CompletedRoster) {
+	const seen = new Set<string>();
+	return roster.participants.filter((seat) => {
+		if (seen.has(seat.id) || !canReturn(seat)) return false;
+		seen.add(seat.id);
+		return true;
+	});
+}
+
 // Treat pool membership as belonging to this user's history. Never reclassify a
 // shared character row or count duplicate seats as evidence of another visit.
 export function returningCharacters(history: readonly CompletedRoster[]) {
@@ -31,11 +40,8 @@ export function returningCharacters(history: readonly CompletedRoster[]) {
 	for (const roster of history) {
 		if (seenMeetings.has(roster.meetingId)) continue;
 		seenMeetings.add(roster.meetingId);
-		const seen = new Set<string>();
-		for (const participant of roster.participants) {
+		for (const participant of uniqueReturningSeats(roster)) {
 			const { id } = participant;
-			if (seen.has(id) || !canReturn(participant)) continue;
-			seen.add(id);
 			if (seenMeetings.size <= 2) recent.add(id);
 			const character = candidates.get(id) ?? {
 				...participant,
