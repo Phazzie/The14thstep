@@ -1,5 +1,7 @@
+import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import { SeamErrorCodes } from '$lib/core/seam';
+import { selectCharacters } from '$lib/core/character-selector';
 import { CORE_CHARACTERS } from '$lib/core/characters';
 import { MeetingPhase } from '$lib/core/types';
 import type { ServiceRoleSupabaseClient } from '$lib/server/supabase';
@@ -36,10 +38,7 @@ interface MockResponses {
 	meetingParticipantsSelect?: QueryResponse;
 	meetingParticipantsInsert?: QueryResponse;
 	meetingParticipantsUpdateMaybeSingle?: QueryResponse;
-	// Optional specific rows to return from the characters mock instead of default generated ones
-	characterRows?: Array<{ id: string; name: string; intro_style?: string }>;
 	charactersSelect?: QueryResponse;
-	characterInsertSelect?: QueryResponse;
 }
 
 function createCallbackLookupChain(response: QueryResponse) {
@@ -73,11 +72,10 @@ function createCallbacksSelectChain(response: QueryResponse) {
 	};
 }
 
-function defaultCharacterRows(): Array<{ id: string; name: string; intro_style: string }> {
+function defaultCharacterRows() {
 	return CORE_CHARACTERS.map((character, index) => ({
 		id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-		name: character.name,
-		intro_style: character.id
+		core_slug: character.id
 	}));
 }
 
@@ -128,9 +126,14 @@ function createHarness(responses: MockResponses = {}) {
 		error: null,
 		status: 200
 	};
-	const charactersSelect = responses.charactersSelect;
-	const characterInsertSelect = responses.characterInsertSelect;
-	const characterRows = [...(responses.characterRows ?? defaultCharacterRows())];
+	const participantInsertSpy = vi.fn(() => meetingParticipantsInsert);
+	const participantReadSpy = vi.fn(async () => meetingParticipantsSelect);
+	const characterFilterSpy = vi.fn(async () =>
+		responses.charactersSelect ?? { data: defaultCharacterRows(), error: null, status: 200 }
+	);
+	const characterSelectSpy = vi.fn(() => ({ in: characterFilterSpy }));
+	const characterInsertSpy = vi.fn();
+	const callbackInsertSpy = vi.fn(() => ({ select: () => ({ single: async () => shareSingle }) }));
 
 	const supabase = {
 		from: vi.fn((table: string) => {
@@ -254,10 +257,10 @@ function createHarness(responses: MockResponses = {}) {
 										status: 200
 									}
 							}),
-							order: async () => meetingParticipantsSelect
+							order: participantReadSpy
 						})
 					}),
-					insert: () => meetingParticipantsInsert,
+					insert: participantInsertSpy,
 					update: () => ({
 						eq: () => ({
 							eq: () => ({
@@ -276,11 +279,7 @@ function createHarness(responses: MockResponses = {}) {
 						...createCallbacksSelectChain(heavyMemorySelect),
 						...createCallbackLookupChain(shareSingle)
 					}),
-					insert: () => ({
-						select: () => ({
-							single: async () => shareSingle
-						})
-					}),
+					insert: callbackInsertSpy,
 					update: () => ({
 						eq: () => ({
 							select: () => ({
@@ -292,71 +291,7 @@ function createHarness(responses: MockResponses = {}) {
 			}
 
 			if (table === 'characters') {
-				return {
-					select: () => ({
-						in: async (_column: string, names: string[]) => {
-							if (charactersSelect) return charactersSelect;
-							// If explicit character rows are provided, prioritize filtering them
-							if (responses.characterRows) {
-								return {
-									data: responses.characterRows.filter((row) => names.includes(row.name)),
-									error: null,
-									status: 200
-								};
-							}
-							return {
-								data: characterRows.filter((row) => names.includes(row.name)),
-								error: null,
-								status: 200
-							};
-						},
-						eq: (_column: string, value: string) => ({
-							maybeSingle: async () => {
-								const match = characterRows.find(
-									(row) => row.intro_style === value || row.name === value
-								);
-								return {
-									data: match ?? null,
-									error: null,
-									status: 200
-								};
-							}
-						})
-					}),
-					insert: (payload: unknown) => {
-						const inserted =
-							Array.isArray(payload) && payload.length > 0
-								? payload
-										.map((row, index) => {
-											if (!row || typeof row !== 'object') return null;
-											const record = row as Record<string, unknown>;
-											const name = typeof record.name === 'string' ? record.name : null;
-											if (!name) return null;
-											const id = `10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
-											const introStyle =
-												typeof record.intro_style === 'string' ? record.intro_style : undefined;
-											const created = { id, name, intro_style: introStyle };
-											characterRows.push(created);
-											return created;
-										})
-										.filter(
-											(row): row is { id: string; name: string; intro_style: string | undefined } =>
-												row !== null
-										)
-								: [];
-
-						return {
-							select: async () => {
-								if (characterInsertSelect) return characterInsertSelect;
-								return {
-									data: inserted,
-									error: null,
-									status: 201
-								};
-							}
-						};
-					}
-				};
+				return { select: characterSelectSpy, insert: characterInsertSpy };
 			}
 
 			throw new Error(`Unexpected table: ${table}`);
@@ -371,6 +306,12 @@ function createHarness(responses: MockResponses = {}) {
 		meetingUpdateSpy,
 		meetingSelectSpy,
 		meetingEqSpy,
+		participantInsertSpy,
+		participantReadSpy,
+		characterSelectSpy,
+		characterFilterSpy,
+		characterInsertSpy,
+		callbackInsertSpy,
 		shareInsertSpy
 	};
 }
@@ -550,7 +491,7 @@ describe('database supabase adapter', () => {
 					{
 						id: 'f3f9bf9b-0ca5-4f16-8640-66f613e4cc99',
 						meeting_id: '2f5dcf63-cf80-4e09-8e3e-13f93da72cf3',
-						character_id: 'heather',
+						character_id: defaultCharacterRows()[1].id,
 						is_user_share: false,
 						content: 'I called someone before I blew up my life.',
 						interaction_type: 'respond_to',
@@ -644,7 +585,7 @@ describe('database supabase adapter', () => {
 				data: {
 					id: '17b9f6ab-0f63-4b06-90d8-06bcdb54922d',
 					origin_share_id: '6eaf7ef6-d1d8-4b12-bf99-135f2aef0568',
-					character_id: 'marcus',
+					character_id: defaultCharacterRows()[0].id,
 					original_text: 'I almost bounced and stayed in my chair.',
 					callback_type: 'self_deprecation',
 					scope: 'room',
@@ -672,6 +613,7 @@ describe('database supabase adapter', () => {
 		expect(result.ok).toBe(true);
 		if (result.ok) {
 			expect(result.value.status).toBe('stale');
+			expect(result.value.characterId).toBe('marcus');
 			expect(result.value.scope).toBe('room');
 		}
 	});
@@ -966,77 +908,294 @@ describe('database supabase adapter', () => {
 		}
 	});
 
-	it('translates slug ids to UUID for writes and maps UUID back to slug on reads', async () => {
-		const marcusDbId = '00000000-0000-4000-8000-000000000001';
-		const { adapter, shareInsertSpy } = createHarness({
-			characterRows: [{ id: marcusDbId, name: 'Marcus' }],
-			shareSingle: {
-				data: {
-					id: '2f5dcf63-cf80-4e09-8e3e-13f93da72cf3',
-					meeting_id: 'meeting-1',
-					character_id: marcusDbId,
-					is_user_share: false,
-					content: 'Now I can stay in the room.',
-					interaction_type: 'respond_to',
-					significance_score: 7,
-					sequence_order: 3,
-					created_at: '2026-02-15T04:00:00.000Z'
-				},
-				error: null,
-				status: 201
-			}
-		});
-
-		const result = await adapter.appendShare({
+	describe('durable character identities', () => {
+		const rows = defaultCharacterRows();
+		const slugs = ['marcus', 'heather', 'meechie', 'gemini', 'gypsy', 'chrystal'];
+		const visitorId = '6eaf7ef6-d1d8-4b12-bf99-135f2aef0568';
+		const share = {
 			meetingId: 'meeting-1',
-			characterId: 'marcus',
 			isUserShare: false,
 			content: 'Now I can stay in the room.',
-			interactionType: 'respond_to',
+			interactionType: 'respond_to' as const,
 			significanceScore: 7,
 			sequenceOrder: 3
+		};
+
+		const callback = {
+			originShareId: 'share-1',
+			originalText: 'I stayed in my chair.',
+			callbackType: 'self_deprecation',
+			scope: 'room',
+			potentialScore: 8
+		} as const;
+
+		function callbackRow(id: string) {
+			return {
+				id: 'callback-1',
+				origin_share_id: callback.originShareId,
+				character_id: id,
+				original_text: callback.originalText,
+				callback_type: callback.callbackType,
+				scope: callback.scope,
+				potential_score: callback.potentialScore,
+				times_referenced: 1,
+				last_referenced_at: '2026-02-18T10:00:00.000Z',
+				status: 'active',
+				parent_callback_id: null
+			};
+		}
+
+		function speakerRow(id: string, core_slug: string | null) {
+			return {
+				id: 'share-1',
+				meeting_id: share.meetingId,
+				character_id: id,
+				characters: { id, core_slug, name: 'Marcus', intro_style: 'heather' },
+				is_user_share: false,
+				content: share.content,
+				interaction_type: share.interactionType,
+				significance_score: share.significanceScore,
+				sequence_order: share.sequenceOrder,
+				created_at: '2026-02-15T04:00:00.000Z'
+			};
+		}
+
+		it('uses one read-only lookup for concurrent cold reads of the six core slugs', async () => {
+			const { adapter, characterSelectSpy, characterFilterSpy, characterInsertSpy } =
+				createHarness();
+			const results = await Promise.all([
+				adapter.getMeetingShares('one'),
+				adapter.getHeavyMemory('owner')
+			]);
+			expect(results).toEqual([
+				{ ok: true, value: [] },
+				{ ok: true, value: [] }
+			]);
+			expect(characterSelectSpy).toHaveBeenCalledExactlyOnceWith('id, core_slug');
+			expect(characterFilterSpy).toHaveBeenCalledExactlyOnceWith('core_slug', slugs);
+			expect(characterInsertSpy).not.toHaveBeenCalled();
 		});
 
-		expect(shareInsertSpy).toHaveBeenCalledWith(
-			expect.objectContaining({
-				character_id: marcusDbId
-			})
+		it.each([...rows, { id: visitorId, core_slug: null }])(
+			'round-trips speaker $id independently of mutable name and intro style',
+			async ({ id, core_slug }) => {
+				const characterId = core_slug ?? id;
+				const { adapter, shareInsertSpy } = createHarness({
+					charactersSelect: { data: [...rows].reverse(), error: null },
+					shareSingle: { data: speakerRow(id, core_slug), error: null }
+				});
+				expect(await adapter.appendShare({ ...share, characterId })).toMatchObject({
+					ok: true,
+					value: { characterId }
+				});
+				expect(shareInsertSpy).toHaveBeenCalledWith(expect.objectContaining({ character_id: id }));
+				expect(await adapter.getShareById('share-1')).toMatchObject({
+					ok: true,
+					value: { characterId }
+				});
+			}
 		);
-		expect(result.ok).toBe(true);
-		if (result.ok) {
-			expect(result.value.characterId).toBe('marcus');
-		}
-	});
 
-	it('rejects slug with CONTRACT_VIOLATION if map returns non-UUID (fix verification)', async () => {
-		const { adapter, shareInsertSpy } = createHarness({
-			charactersSelect: {
-				data: [{ id: 'marcus', name: 'Marcus' }],
-				error: null,
-				status: 200
+		it.each([
+			{ problem: 'missing seed', data: rows.slice(0, -1) },
+			{ problem: 'extra seed', data: [...rows, rows[0]] },
+			{
+				problem: 'duplicate slug',
+				data: [{ ...rows[0], core_slug: rows[1].core_slug }, ...rows.slice(1)]
 			},
-			shareSingle: {
-				data: null,
-				error: null,
-				status: 200
+			{ problem: 'duplicate UUID', data: [{ ...rows[0], id: rows[1].id }, ...rows.slice(1)] },
+			{ problem: 'unknown slug', data: [{ ...rows[0], core_slug: 'unknown' }, ...rows.slice(1)] },
+			{ problem: 'non-UUID', data: [{ ...rows[0], id: 'marcus' }, ...rows.slice(1)] },
+			{
+				problem: 'legacy identity only',
+				data: [{ id: rows[0].id, name: 'Marcus', intro_style: 'marcus' }, ...rows.slice(1)]
+			}
+		])('rejects $problem without repairing or writing', async ({ data }) => {
+			const { adapter, characterInsertSpy, shareInsertSpy } = createHarness({
+				charactersSelect: { data, error: null }
+			});
+			expect(await adapter.appendShare({ ...share, characterId: 'marcus' })).toMatchObject({
+				ok: false,
+				error: { code: SeamErrorCodes.CONTRACT_VIOLATION }
+			});
+			expect(characterInsertSpy).not.toHaveBeenCalled();
+			expect(shareInsertSpy).not.toHaveBeenCalled();
+		});
+
+		it('sends no POST or PATCH when a seed is missing, even for visitor UUID writes', async () => {
+			const writes: string[] = [];
+			const supabase = createClient('https://database.invalid', 'test-only', {
+				auth: { persistSession: false, autoRefreshToken: false },
+				global: {
+					fetch: async (input, init) => {
+						const url = new URL(input instanceof Request ? input.url : input);
+						const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+						if (method !== 'GET') writes.push(method + ' ' + url.pathname);
+						if (url.pathname.endsWith('/characters')) {
+							return Response.json(method === 'GET' ? rows.slice(1) : { id: visitorId });
+						}
+						if (url.pathname.endsWith('/callbacks')) {
+							const row = callbackRow(visitorId);
+							return Response.json(method === 'GET' ? [row] : row);
+						}
+						if (url.pathname.endsWith('/shares')) return Response.json(speakerRow(visitorId, null));
+						if (url.pathname.endsWith('/meeting_participants')) return Response.json([]);
+						throw new Error('Unexpected table');
+					}
+				}
+			});
+			const adapter = createDatabaseAdapter({ supabase });
+			const cast = selectCharacters({ nowIso: '2026-02-18T10:00:00.000Z', random: () => 0 });
+			const visitor = { ...cast[6], seatOrder: 0 };
+			const results = [
+				await adapter.appendShare({ ...share, characterId: visitorId }),
+				await adapter.createCallback({ ...callback, characterId: visitorId }),
+				await adapter.markCallbackReferenced('callback-1'),
+				await adapter.updateCallback({ id: 'callback-1', updates: { status: 'stale' } }),
+				await adapter.saveMeetingParticipants({
+					meetingId: share.meetingId,
+					participants: [visitor, { ...cast[0], seatOrder: 1 }]
+				}),
+				await adapter.saveMeetingParticipants({
+					meetingId: share.meetingId,
+					participants: [{ ...visitor, id: visitorId, tier: 'pool', isVisitor: false }]
+				})
+			];
+			expect(writes).toEqual([]);
+			for (const result of results) {
+				expect(result).toMatchObject({ ok: false, error: { code: SeamErrorCodes.CONTRACT_VIOLATION } });
 			}
 		});
 
-		const result = await adapter.appendShare({
-			meetingId: 'meeting-1',
-			characterId: 'marcus',
-			isUserShare: false,
-			content: 'test',
-			interactionType: 'standard',
-			significanceScore: 5,
-			sequenceOrder: 1
+		it('keeps a user share anonymous to the cast without looking up a speaker', async () => {
+			const { adapter, characterSelectSpy } = createHarness({
+				shareSingle: {
+					data: {
+						...speakerRow(rows[0].id, 'marcus'),
+						characters: null,
+						character_id: null,
+						is_user_share: true
+					},
+					error: null
+				}
+			});
+			expect(await adapter.getShareById('share-1')).toMatchObject({
+				ok: true,
+				value: { characterId: null, isUserShare: true }
+			});
+			expect(characterSelectSpy).not.toHaveBeenCalled();
 		});
 
-		expect(result.ok).toBe(false);
-		if (!result.ok) {
-			expect(result.error.code).toBe(SeamErrorCodes.CONTRACT_VIOLATION);
-		}
-		expect(shareInsertSpy).not.toHaveBeenCalled();
+		it('rejects an embedded speaker that contradicts the verified core identity', async () => {
+			const { adapter } = createHarness({
+				shareSingle: { data: speakerRow(rows[0].id, 'heather'), error: null }
+			});
+			expect(await adapter.getShareById('share-1')).toMatchObject({
+				ok: false,
+				error: { code: SeamErrorCodes.CONTRACT_VIOLATION }
+			});
+		});
+
+		it('does not resolve unknown labels by display name or intro style', async () => {
+			const { adapter, shareInsertSpy } = createHarness();
+			expect(await adapter.appendShare({ ...share, characterId: 'Marcus' })).toMatchObject({
+				ok: false,
+				error: { code: SeamErrorCodes.INPUT_INVALID }
+			});
+			expect(shareInsertSpy).not.toHaveBeenCalled();
+		});
+
+		it('saves core UUIDs and restores the original cast regardless of display metadata', async () => {
+			const { adapter, participantReadSpy, participantInsertSpy } = createHarness({
+				meetingParticipantsSelect: {
+					data: rows.map((row, seat_order) => ({
+						seat_order,
+						characters: { ...row, tier: 'core', name: 'Marcus', intro_style: 'heather' }
+					})),
+					error: null
+				}
+			});
+			participantReadSpy.mockResolvedValueOnce({ data: [], error: null });
+			const saved = await adapter.saveMeetingParticipants({
+				meetingId: 'meeting-1',
+				participants: CORE_CHARACTERS.map((character, seatOrder) => ({
+					...character,
+					seatOrder,
+					role: 'active_sharer',
+					isVisitor: false
+				}))
+			});
+			expect(participantInsertSpy).toHaveBeenCalledWith(
+				rows.map(({ id }) => expect.objectContaining({ character_id: id }))
+			);
+			expect(saved).toMatchObject({
+				ok: true,
+				value: CORE_CHARACTERS.map(({ id, name }) => ({ id, name }))
+			});
+			expect(await adapter.getMeetingParticipants('meeting-1')).toEqual(saved);
+		});
+
+		it('keeps a visitor with a core name and a legacy intro style distinct', async () => {
+			const { adapter } = createHarness({
+				meetingParticipantsSelect: {
+					data: [
+						{
+							seat_order: 6,
+							characters: {
+								...CORE_CHARACTERS[0],
+								id: visitorId,
+								core_slug: null,
+								tier: 'visitor',
+								intro_style: 'heather',
+								voice: 'Visitor voice'
+							}
+						}
+					],
+					error: null
+				}
+			});
+			expect(await adapter.getMeetingParticipants('meeting-1')).toMatchObject({
+				ok: true,
+				value: [{ id: visitorId, isVisitor: true, name: 'Marcus', voice: 'Visitor voice' }]
+			});
+		});
+
+		it.each([null, 'unknown'])('rejects core seats with invalid slug %s', async (core_slug) => {
+			const { adapter } = createHarness({
+				meetingParticipantsSelect: {
+					data: [
+						{
+							seat_order: 0,
+							characters: { ...rows[0], name: 'Marcus', tier: 'core', core_slug }
+						}
+					],
+					error: null
+				}
+			});
+			expect(await adapter.getMeetingParticipants('meeting-1')).toMatchObject({
+				ok: false,
+				error: { code: SeamErrorCodes.CONTRACT_VIOLATION }
+			});
+		});
+
+		it.each([
+			{ dbId: rows[1].id, characterId: 'heather' },
+			{ dbId: visitorId, characterId: visitorId }
+		])(
+			'maps $characterId across callback creation and lifecycle updates',
+			async ({ dbId, characterId }) => {
+				const { adapter, callbackInsertSpy } = createHarness({
+					shareSingle: { data: callbackRow(dbId), error: null }
+				});
+				const result = await adapter.createCallback({ ...callback, characterId });
+				expect(callbackInsertSpy).toHaveBeenCalledWith(
+					expect.objectContaining({ character_id: dbId })
+				);
+				const expected = { ok: true, value: { characterId } };
+				expect(result).toMatchObject(expected);
+				expect(await adapter.markCallbackReferenced('callback-1')).toMatchObject(expected);
+			}
+		);
 	});
 
 	describe('getOwnedMeeting', () => {

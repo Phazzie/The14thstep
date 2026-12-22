@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
+import { CORE_CHARACTERS } from '$lib/core/characters';
 import { selectCharacters } from '$lib/core/character-selector';
 import { returningCharacters } from '$lib/core/returning-characters';
 import { scoreSignificance } from '$lib/core/meeting';
@@ -19,6 +20,14 @@ function setup(owner = 'a', breakthroughs: unknown[] = []) {
 			fetch: async (input, init) => {
 				const url = new URL(input instanceof Request ? input.url : input);
 				const params = url.searchParams;
+				if (url.pathname.endsWith('/characters') && init?.method === 'GET') {
+					return Response.json(
+						CORE_CHARACTERS.map(({ id }, index) => ({
+							id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+							core_slug: id
+						}))
+					);
+				}
 				if (url.pathname.endsWith('/characters') && init?.method === 'POST') {
 					const character = JSON.parse(String(init.body));
 					inserts.push(character);

@@ -59,3 +59,19 @@ Apply the December 22 migrations in order before rolling out the adapter. The pa
 Run `app/supabase/tests/completed_attendance.sql` as `service_role` on the disposable database. The March 5 Clerk migration normally removes the foreign key to `auth.users`. If a legacy restore still has that key, start the test as a fixture role with permission to insert `auth.users(id)` and switch to `service_role`. The test seeds two temporary auth identities only when that key exists, switches to `service_role` for the application writes and rolls back all test rows. Confirm that the second guest cannot load the first room or see its callbacks.
 
 For recovery, roll back the application first. Leave the additive fields in place. If the trigger causes trouble, pause writes and have the database operator remove only the `completed_attendance` trigger on `public.meetings`, then reconcile counts from completed meetings after repair. Never change the ownership policies to restore access.
+
+## Durable core identities
+
+On a fresh, dedicated project apply the migrations in filename order, starting with the initial schema. Skip the legacy seat repair. Use an isolated project because the private intake migration changes permissions across the public schema. Keep traffic disabled until those protections and the cast are in place.
+
+The identity migration is `20261222231942_durable_core_character_identity.sql`. This supersedes the proposed September filename in the recovery plan. It installs the six canonical characters once, after the attendance changes. The subsequent index migration covers foreign keys for callback origins, parent callbacks and targeted shares. Keep the existing indexes on a new database until it has seen representative traffic.
+
+On an existing database, first check for ambiguous profiles on a disposable copy. The migration stops on contradictions, duplicate matches or an unknown core character. Preserve the original UUID and references when investigating. Never combine a visitor and a core character on name alone. The old `seed-characters.ts` command now verifies identities without writing.
+
+Run the following from the app directory after installing dependencies and syncing SvelteKit.
+
+- Run `npm run --silent probe:supabase-core-character-identity -- --local-sql` to emit a replay test. Execute the output only on a disposable PostgreSQL database with the schema installed and stop on the first SQL error. The test checks uniqueness, immutability and replay inside a transaction that rolls back.
+- Exercise the deployed Data API with `npm run probe:supabase-core-character-identity` using local server credentials. Two independent reads must resolve all six core characters without creating a single row. This is separate from the SQL tests.
+- Run `tests/completed_attendance.sql` on an isolated stack, then check guest history, returning visitors, callbacks and a second user through the server. Verify browser roles cannot read any of the six tables directly.
+
+For an environment initialized through a hosted baseline, compare the recorded SQL with these files before any later CLI push. A baseline may group the first seven scripts under one hosted version. Do not blindly replay historical files or assume local version numbers already match.

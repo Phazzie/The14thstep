@@ -5,10 +5,9 @@ import { createDatabaseAdapter } from './adapter';
 
 describe('Supabase share projections', () => {
 	it('selects the speaker, not the optional target, on all four share paths', async () => {
-		const characters = CORE_CHARACTERS.map(({ name, id }, index) => ({
+		const characters = CORE_CHARACTERS.map(({ id }, index) => ({
 			id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-			name,
-			intro_style: id
+			core_slug: id
 		}));
 		const [speaker, target] = characters;
 		const row = {
@@ -43,7 +42,7 @@ describe('Supabase share projections', () => {
 		const database = createDatabaseAdapter({ supabase });
 		const written = await database.appendShare({
 			meetingId: row.meeting_id,
-			characterId: speaker.intro_style,
+			characterId: speaker.core_slug,
 			isUserShare: false,
 			content: row.content,
 			interactionType: row.interaction_type,
@@ -56,9 +55,9 @@ describe('Supabase share projections', () => {
 
 		expect(projections).toHaveLength(4);
 		for (const select of projections) {
-			expect(select).toContain('characters!shares_character_id_fkey(id,name,intro_style)');
+			expect(select).toContain('characters!shares_character_id_fkey(id,core_slug)');
 		}
-		const expected = { id: row.id, characterId: speaker.intro_style };
+		const expected = { id: row.id, characterId: speaker.core_slug };
 		for (const result of [written, byId])
 			expect(result).toMatchObject({ ok: true, value: expected });
 		for (const result of [transcript, memory]) {

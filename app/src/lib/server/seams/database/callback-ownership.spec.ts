@@ -6,17 +6,16 @@ import { buildPromptContext } from '$lib/core/memory-builder';
 import { ok } from '$lib/core/seam';
 import { createDatabaseAdapter } from './adapter';
 
-const characters = CORE_CHARACTERS.map(({ name, id }, index) => ({
+const characters = CORE_CHARACTERS.map(({ id }, index) => ({
 	id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-	name,
-	intro_style: id
+	core_slug: id
 }));
 
 function callback(userId: string) {
 	return {
 		id: 'joke-' + userId,
 		origin_share_id: 'share-' + userId,
-		character_id: characters.find((row) => row.intro_style === 'marcus')?.id,
+		character_id: characters.find((row) => row.core_slug === 'marcus')?.id,
 		original_text: 'Burnt pennies ' + userId,
 		callback_type: 'quirk_habit',
 		scope: 'room',
