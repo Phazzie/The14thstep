@@ -1,9 +1,9 @@
 {
-  "probedAt": "2026-12-22T06:47:46.405Z",
+  "probedAt": "2026-12-22T07:23:03.972Z",
   "environment": "local",
   "probe": "sse",
   "status": "PASS",
-  "elapsedMs": 2555,
+  "elapsedMs": 2535,
   "eventCount": 7,
   "chunkCount": 5
 }

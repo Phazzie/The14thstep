@@ -7,7 +7,7 @@ import {
 	setSessionKindCookie,
 	setSupabaseSessionCookies
 } from '$lib/server/auth/public-auth';
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
 function asTrimmedString(value: FormDataEntryValue | null): string {
@@ -32,7 +32,10 @@ function meetingStartFailureMessage(status: number): string {
 	return 'Unable to start the meeting right now.';
 }
 
-function noticeFromQuery(url: URL): { authNotice: string | null; authNoticeKind: 'success' | 'error' | null } {
+function noticeFromQuery(url: URL): {
+	authNotice: string | null;
+	authNoticeKind: 'success' | 'error' | null;
+} {
 	const code = url.searchParams.get('auth');
 	if (code === 'signed-in') {
 		return { authNotice: 'You are signed in.', authNoticeKind: 'success' };
@@ -46,23 +49,70 @@ function noticeFromQuery(url: URL): { authNotice: string | null; authNoticeKind:
 	return { authNotice: null, authNoticeKind: null };
 }
 
-async function ensureProfileBootstrap(
-	locals: App.Locals,
-	input: { id: string; displayName: string; cleanTime?: string | null; isAnonymous: boolean }
-): Promise<{ ok: true } | { ok: false; status: number; authMessage: string }> {
-	const result = await locals.seams.database.ensureUserProfile({
-		id: input.id,
-		displayName: input.displayName,
-		cleanTime: input.cleanTime ?? null,
-		isAnonymous: input.isAnonymous
+type JoinIdentity = { ok: true; userId: string } | { ok: false; status: number; message: string };
+
+async function startGuest(locals: App.Locals, cookies: Cookies): Promise<JoinIdentity> {
+	if (!locals.seams.auth?.signInGuest) {
+		return {
+			ok: false,
+			status: 400,
+			message: 'Continue as guest or sign in before starting a meeting.'
+		};
+	}
+	const session = await locals.seams.auth.signInGuest();
+	if (!session.ok) {
+		return {
+			ok: false,
+			status: statusFromSeamCode(session.error.code),
+			message: "Couldn't start a guest session right now. Try again."
+		};
+	}
+
+	const { userId, accessToken, refreshToken } = session.value;
+	const profile = await locals.seams.database.ensureUserProfile({
+		id: userId,
+		displayName: 'Guest',
+		cleanTime: null,
+		isAnonymous: true
 	});
+	if (!profile.ok) {
+		const status = statusFromSeamCode(profile.error.code);
+		const message =
+			status >= 500
+				? "Couldn't finish account setup right now. Try again."
+				: 'Unable to sign in right now.';
+		return { ok: false, status, message };
+	}
 
-	if (result.ok) return { ok: true };
+	// Publish the session only once both identity and profile are ready.
+	setSupabaseSessionCookies(cookies, { access_token: accessToken, refresh_token: refreshToken });
+	setSessionKindCookie(cookies, 'guest');
+	locals.userId = userId;
+	return { ok: true, userId };
+}
 
-	const status = statusFromSeamCode(result.error.code);
-	const authMessage =
-		status >= 500 ? "Couldn't finish account setup right now. Try again." : 'Unable to sign in right now.';
-	return { ok: false, status, authMessage };
+async function resolveJoinIdentity(locals: App.Locals, cookies: Cookies): Promise<JoinIdentity> {
+	const { userId } = locals;
+	if (!userId) return startGuest(locals, cookies);
+
+	const database = locals.seams.database;
+	const profile = await database.getUserById(userId);
+	if (profile.ok) return { ok: true, userId };
+
+	const message = 'Unable to start the meeting right now.';
+	if (profile.error.code !== SeamErrorCodes.NOT_FOUND) {
+		return { ok: false, status: statusFromSeamCode(profile.error.code), message };
+	}
+
+	const isAnonymous = readSessionKindCookie(cookies) === 'guest';
+	const created = await database.ensureUserProfile({
+		id: userId,
+		displayName: isAnonymous ? 'Guest' : 'Member',
+		cleanTime: null,
+		isAnonymous
+	});
+	if (!created.ok) return { ok: false, status: statusFromSeamCode(created.error.code), message };
+	return { ok: true, userId };
 }
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
@@ -88,31 +138,8 @@ export const actions: Actions = {
 	continueGuest: async ({ cookies, locals }) => {
 		// A repeated form submission must not replace a verified guest or member identity.
 		if (locals.userId) throw redirect(303, '/');
-		const signInResult = await locals.seams.auth.signInGuest();
-		if (!signInResult.ok) {
-			const status = statusFromSeamCode(signInResult.error.code);
-			return fail(status, {
-				authMessage: "Couldn't start a guest session right now. Try again."
-			});
-		}
-
-		setSupabaseSessionCookies(cookies, {
-			access_token: signInResult.value.accessToken,
-			refresh_token: signInResult.value.refreshToken
-		});
-		setSessionKindCookie(cookies, 'guest');
-
-		const bootstrap = await ensureProfileBootstrap(locals, {
-			id: signInResult.value.userId,
-			displayName: 'Guest',
-			cleanTime: null,
-			isAnonymous: true
-		});
-		if (!bootstrap.ok) {
-			clearAllAuthCookies(cookies);
-			return fail(bootstrap.status, { authMessage: bootstrap.authMessage });
-		}
-
+		const identity = await startGuest(locals, cookies);
+		if (!identity.ok) return fail(identity.status, { authMessage: identity.message });
 		throw redirect(303, '/');
 	},
 
@@ -151,67 +178,8 @@ export const actions: Actions = {
 			return fail(400, { message: 'Name, clean time, mood, and mind are required.', values });
 		}
 
-		let effectiveUserId = locals.userId;
-		if (!effectiveUserId) {
-			if (locals.seams?.auth?.signInGuest) {
-				const signInResult = await locals.seams.auth.signInGuest();
-				if (!signInResult.ok) {
-					const status = statusFromSeamCode(signInResult.error.code);
-					return fail(status, {
-						message: "Couldn't start a guest session right now. Try again.",
-						values
-					});
-				}
-
-				setSupabaseSessionCookies(cookies, {
-					access_token: signInResult.value.accessToken,
-					refresh_token: signInResult.value.refreshToken
-				});
-				setSessionKindCookie(cookies, 'guest');
-				effectiveUserId = signInResult.value.userId;
-				locals.userId = effectiveUserId;
-
-				const bootstrap = await ensureProfileBootstrap(locals, {
-					id: effectiveUserId,
-					displayName: 'Guest',
-					cleanTime: null,
-					isAnonymous: true
-				});
-				if (!bootstrap.ok) {
-					clearAllAuthCookies(cookies);
-					return fail(bootstrap.status, {
-						message: bootstrap.authMessage,
-						values
-					});
-				}
-			} else {
-				return fail(400, { message: 'Continue as guest or sign in before starting a meeting.', values });
-			}
-		} else {
-			const profileLookup = await locals.seams.database.getUserById(effectiveUserId);
-			if (!profileLookup.ok) {
-				if (profileLookup.error.code === SeamErrorCodes.NOT_FOUND) {
-					const sessionKind = readSessionKindCookie(cookies);
-					const bootstrap = await locals.seams.database.ensureUserProfile({
-						id: effectiveUserId,
-						displayName: sessionKind === 'guest' ? 'Guest' : 'Member',
-						cleanTime: null,
-						isAnonymous: sessionKind === 'guest'
-					});
-					if (!bootstrap.ok) {
-						return fail(statusFromSeamCode(bootstrap.error.code), {
-							message: 'Unable to start the meeting right now.',
-							values
-						});
-					}
-				} else {
-					return fail(statusFromSeamCode(profileLookup.error.code), {
-						message: 'Unable to start the meeting right now.',
-						values
-					});
-				}
-			}
-		}
+		const identity = await resolveJoinIdentity(locals, cookies);
+		if (!identity.ok) return fail(identity.status, { message: identity.message, values });
 
 		const result = await createMeeting(
 			{
@@ -219,7 +187,7 @@ export const actions: Actions = {
 				grokAi: locals.seams.grokAi
 			},
 			{
-				userId: effectiveUserId,
+				userId: identity.userId,
 				topic: mind,
 				userMood: mood,
 				userMind: mind,
