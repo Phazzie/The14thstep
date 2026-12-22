@@ -5,6 +5,9 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
+		"preview:listener": "cd tests/listener && vite dev",
+		"check:listener": "cd tests/listener && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"test:listener": "playwright test --config tests/listener/playwright.config.ts",
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
@@ -24,6 +27,7 @@
 		"verify:core": "vitest --run src/lib/core",
 		"verify:composition": "node scripts/verify-composition.mjs",
 		"test:e2e": "playwright test",
+		"posttest:e2e": "npm run test:listener",
 		"test": "npm run test:unit -- --run && npm run test:e2e",
 		"test:unit": "vitest"
 	},

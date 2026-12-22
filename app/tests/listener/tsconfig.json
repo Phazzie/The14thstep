@@ -1,0 +1,9 @@
+{
+	"extends": "./.svelte-kit/tsconfig.json",
+	"compilerOptions": {
+		"rootDirs": ["../..", "../../.svelte-kit/types", ".", ".svelte-kit/types"],
+		"strict": true,
+		"skipLibCheck": true,
+		"moduleResolution": "bundler"
+	}
+}

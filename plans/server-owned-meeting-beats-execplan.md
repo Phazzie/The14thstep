@@ -14,6 +14,9 @@ The empty chair also becomes a fresh generated room moment. It is persisted as p
 
 ## Progress
 
+- [x] (2026-12-22 03:46Z) Added a loopback prototype for #77 in `app/tests/listener`. The rehearsal drives a passive meeting through an ordered schedule using the existing character selector, beat types, prompt selection, validation loop and several UI components. The fixture supplies dialogue and quality scores. See the local README for reproduction.
+- [ ] Keep #81 and #82 open until the protected production flow can persist and replay results across processes, including crisis, partial user outcomes and close recovery.
+
 - [x] (2026-09-15) Completed final PR #96 review follow-up: exclude room-owned interactions independently of future persistence expansion, and freeze the crisis resource object and lines with readonly payload fields. All 276 server tests pass.
 
 - [x] (2026-09-15) Addressed both PR #96 review findings: validate meeting identity and roster before active replay, require active character/crisis responder membership, and keep room-owned values out of the existing database share type. Server tests pass 275/275; type check has zero errors and eight existing warnings.
@@ -42,6 +45,9 @@ The empty chair also becomes a fresh generated room moment. It is persisted as p
 - [ ] Milestone 7: prove replay-free refresh through every meeting phase.
 
 ## Surprises & Discoveries
+
+- During visual review, both visitors had the same name and clean time even though the event IDs differed. A constant random source reproduced the collision. New rosters now resolve it without consuming another random draw. A saved roster does not pass through the generator.
+- The original listening choice still asks for an introduction and topic. Later, the browser submits a text pass as a user share. The local rehearsal exercises the stricter passive alternative without changing existing rooms.
 
 - PR #96 review found that active replay bypassed roster validation and widening ShareInteractionType promised database writes the seam rejected. Regression coverage now checks replay with invalid rosters, absent speakers and invalid meeting IDs, plus compile-time/runtime agreement at the append-share boundary.
 
@@ -217,6 +223,8 @@ The empty chair also becomes a fresh generated room moment. It is persisted as p
   Evidence: `app/src/routes/meeting/[id]/+page.svelte` emits the literal empty-chair line, Marcus's opening share, the `moment_of_silence` cue, then Chrystal's reading. `app/src/lib/core/ritual-orchestration.ts` instead transitions `OPENING -> EMPTY_CHAIR -> INTRODUCTIONS`, while `app/src/routes/meeting/[id]/share/+server.ts` associates `EMPTY_CHAIR` with Chrystal's reading. The plan requires the literal line to become a generated room moment and separately persists cues, but has not fixed their phase/cursor relationship.
 
 ## Decision Log
+
+- 2026-12-21. Keep the passive rehearsal separate from the versioned migration. The later MVP proposal asks for a complete meeting without a user turn, while the existing live contract requires an introduction. Do not infer a transcript position for a legacy meeting or turn the rehearsal cursor into a live authorization mechanism. Promote the behavior only after reconciling that decision, adding private durable completion and verifying real prompts and crisis handling. Retire the test app when the production composition passes equivalent browser tests.
 
 - Decision: Keep CharacterShareInteractionType explicitly excluding room entries and make CRISIS_RESOURCES immutable at type and runtime boundaries.
   Rationale: Later persistence expansion must not widen character generation, and one importer must not change crisis copy for subsequent requests.
@@ -439,6 +447,10 @@ The empty chair also becomes a fresh generated room moment. It is persisted as p
   Date/Author: 2026-09-12 / Codex
 
 ## Outcomes & Retrospective
+
+The #77 rehearsal uses the original eight-seat roster and 26 events. The server receives only a cursor in a session-scoped request. Joining concurrent requests share one render. Replaying an earlier cursor returns the accepted snapshot. Failed renders do not advance the cursor. The browser can restore the transcript and reflection within the same process. The prototype has no free text, account continuity, persistence across restarts or real AI calls. It proves no live cutover milestone.
+
+Local evidence includes 286 passing Vitest tests, including 174 core, 21 contract and 8 composition checks. The build and lint passed. The existing page still reports eight Svelte warnings. The separate preview type check reports no errors. The original four browser scenarios passed. The fixture check still fails on the same five stale recordings recorded in #91. No timestamps, credentials or CI exceptions were changed.
 
 Planning is complete and the C01-C03 pure-core checkpoint is implemented in PR #96; route and database integration remain unimplemented. The plan intentionally replaces only the meeting-script portion of the large Svelte page. It preserves the working transcript UI and specialized server seams, creates one durable server answer for each next moment, and makes transcript persistence the authority after a retry or refresh. Its reviewed recovery contracts cover the dangerous boundaries that point-in-time checks missed: creation stays database-fenced throughout deployment, a temporary protocol bridge prevents draining or abandoned meetings from blocking new rooms, the activity column remains compatible with old creators, meeting deletion cascades through every new ledger, callback rows lock in canonical order and must match their transcript origins, controlled crisis resources persist before generation, empty prompt sections disappear rather than announce placeholders, spoken and pass submissions contend for one gate outcome, a spoken share persisted before analysis resumes from its beat id, and a room cue is durable before the renderer may show it. Database-backed work waits for epic #79 to establish one unique, migration-seeded UUID for every core character. The planned beat migration now follows the private and identity migrations with its own Supabase version.
 
@@ -986,3 +998,5 @@ The promotion production build also passed. This is a compilation/build result, 
 2026-09-15: Addressed both PR #96 review findings with replay-context validation and persistence-type isolation. The 275 server tests and type check pass; eight existing Svelte warnings remain. No Docker, probe, route, or database changes were made. Full CI fixture freshness remains blocked under #91.
 
 2026-09-15: Recorded the final two PR #96 review fixes before merge. The controlled crisis singleton now rejects property replacement and line mutation; the character interaction subtype stays narrow when persistence grows. Validation: 276 server tests passed.
+
+2026-12-21: Added the isolated passive-meeting rehearsal and its promotion criteria. The production decision gates and historical room behavior remain in force.

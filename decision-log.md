@@ -1,5 +1,10 @@
 # Decision Log
 
+## 2026-12-21
+
+- Test the September passive-listener proposal in a separate loopback composition for #77. The March decision requires an introduction and topic choice in live rooms. The rehearsal tests a different choice without migrating those rooms. The server chooses the topic and speakers. Silence creates no user share. The interrupted speaker may answer the interruption.
+- Keep this path local while private access (#78), character identity (#79) and durable storage (#71, #81) remain open. No live credentials or disclosures enter the rehearsal. The preview cannot establish model quality or safety in a live meeting.
+
 ## 2026-03-19
 
 - The virtual-meeting restore will use a meeting-scoped persisted participant roster as the source of truth, not client-only fake `random1` / `random2` speakers.

@@ -52,6 +52,19 @@ describe('selectCharacters', () => {
 		expect(selected.filter((c) => c.isVisitor)).toHaveLength(2);
 	});
 
+	it('keeps two visitors distinct from seated members even with constant random draws', () => {
+		const input = {
+			availableCharacters: [...CORE_CHARACTERS, { ...regulars[0], name: 'Danny' }],
+			random: () => 0,
+			targetSize: 9,
+			nowIso: '2026-02-16T00:00:00.000Z'
+		};
+		const seats = selectCharacters(input);
+		expect(new Set(seats.map((seat) => seat.name)).size).toBe(9);
+		expect(seats.filter((seat) => seat.isVisitor)).toHaveLength(2);
+		expect(selectCharacters(input)).toEqual(seats);
+	});
+
 	it('assigns Marcus as chair', () => {
 		const selected = selectCharacters({ availableCharacters: [...CORE_CHARACTERS, ...regulars] });
 		const marcus = selected.find((character) => character.id === 'marcus');
