@@ -2,6 +2,9 @@
 
 ## 2026-12-22
 
+- Give each original character a permanent slug and database UUID. Migrations seed the cast. The server checks the entire mapping before writes that need it, including operations on visitor UUIDs. An incomplete mapping stops the operation before persistence. Preserve same-name visitors as separate people.
+- Test a clean, dedicated database with synthetic meetings. Leave the prior project unchanged. SQL verification, the application connection and promotion to the live site are distinct decisions.
+
 - Build on the private-meeting branch (#97). A service-role read must constrain both the history owner and the character or room. Returning to an old meeting must not change its cast retroactively.
 - Use the last 20 completed rooms, at most two returning seats and two new visitors. Preserve the prior count and regular status on a seat. Treat score 7 on a character line as a connection breakthrough because the scorer reserves higher scores for disclosures and crises.
 - Keep the later execution plan's 15-meeting inactivity rule. The older design document used 10 meetings or 15 uses. A successful handoff needs a witnessed line and a second speaker's actual reuse. Try it on one in four eligible turns, with room for at most three suggestions total. Exact multiword matching can miss paraphrases. A revived joke can become a legend at a connection moment without waiting for a crisis.

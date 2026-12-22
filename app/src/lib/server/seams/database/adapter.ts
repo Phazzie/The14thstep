@@ -55,14 +55,13 @@ interface QueryResponseLike<T = unknown> {
 
 // Both speaker and target reference characters. PostgREST needs an explicit speaker FK.
 const SHARE_PROJECTION =
-	'id, meeting_id, character_id, is_user_share, content, interaction_type, significance_score, sequence_order, created_at, characters!shares_character_id_fkey(id, name, intro_style)';
+	'id, meeting_id, character_id, is_user_share, content, interaction_type, significance_score, sequence_order, created_at, characters!shares_character_id_fkey(id, core_slug)';
 const PARTICIPANT_PROJECTION =
-	'meeting_id, role, shares_count, seat_order, prior_appearances, prior_regular, characters!inner(id, name, tier, archetype, clean_time_start, voice, wound, contradiction, quirk, color, avatar, meeting_count, last_seen_at, status, profile_evolved, intro_style)';
+	'meeting_id, role, shares_count, seat_order, prior_appearances, prior_regular, characters!inner(id, core_slug, name, tier, archetype, clean_time_start, voice, wound, contradiction, quirk, color, avatar, meeting_count, last_seen_at, status, profile_evolved)';
 const NETWORK_STATUSES = new Set([0, 408, 429, 502, 503, 504, 522, 524]);
 const UUID_V4_PATTERN =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const CORE_CHARACTER_NAME_BY_ID = new Map(CORE_CHARACTERS.map((character) => [character.id, character.name]));
-const CORE_CHARACTER_ID_BY_NAME = new Map(CORE_CHARACTERS.map((character) => [character.name, character.id]));
+const CORE_BY_SLUG = new Map(CORE_CHARACTERS.map((character) => [character.id, character]));
 
 interface CharacterMaps {
 	dbIdByDomainId: Map<string, string>;
@@ -282,23 +281,26 @@ function serializeMeetingPhaseState(
 	});
 }
 
-function mapShareRecordRow(row: unknown): ShareRecord {
-	const record = isObject(row) ? row : {};
-	const character = isObject(record.characters) ? record.characters : null;
-	const characterName = character ? asString(character.name) : undefined;
-	const characterIntroStyle = character ? asString(character.intro_style) : undefined;
-	const appCharacterId =
-		characterIntroStyle ??
-		(characterName ? CORE_CHARACTER_ID_BY_NAME.get(characterName) : undefined) ??
-		asNullableString(record.character_id) ??
-		null;
+function mapShareRecordRow(record: unknown, maps?: CharacterMaps): ShareRecord | null {
+	if (!isObject(record)) return null;
+	const dbId = asNullableString(record.character_id);
+	if (dbId === undefined || (dbId !== null && (!maps || !isUuidLike(dbId)))) return null;
+	const slug = dbId ? maps?.domainIdByDbId.get(dbId.toLowerCase()) : undefined;
+	const speaker = record.characters;
+	if (
+		speaker != null &&
+		(!isObject(speaker) || speaker.id !== dbId || speaker.core_slug !== (slug ?? null))
+	)
+		return null;
+
 	return {
 		id: asString(record.id) ?? '',
 		meetingId: asString(record.meeting_id) ?? '',
-		characterId: appCharacterId,
+		characterId: slug ?? dbId,
 		isUserShare: asBoolean(record.is_user_share) ?? false,
 		content: asString(record.content) ?? '',
-		interactionType: (asString(record.interaction_type) as ShareRecord['interactionType']) ?? 'standard',
+		interactionType:
+			(asString(record.interaction_type) as ShareRecord['interactionType']) ?? 'standard',
 		significanceScore: asNumber(record.significance_score) ?? Number.NaN,
 		sequenceOrder: asNumber(record.sequence_order) ?? Number.NaN,
 		createdAt: asString(record.created_at) ?? ''
@@ -349,15 +351,13 @@ function seatHistory(participant: MeetingParticipantSeed) {
 function mapMeetingParticipantRow(row: unknown): MeetingParticipant | null {
 	if (!isObject(row)) return null;
 	const character = isObject(row.characters) ? row.characters : null;
-	if (!character) return null;
+	if (!character || !isNonEmptyString(character.id) || !isUuidLike(character.id)) return null;
 
-	const introStyle = asString(character.intro_style);
-	const coreId = (introStyle && CORE_CHARACTERS.find((entry) => entry.id === introStyle)?.id) ?? null;
-	const coreCharacter =
-		(coreId ? CORE_CHARACTERS.find((entry) => entry.id === coreId) : null) ??
-		CORE_CHARACTERS.find((entry) => entry.name === asString(character.name));
+	const slug = character.core_slug;
+	const coreCharacter = typeof slug === 'string' ? CORE_BY_SLUG.get(slug) : undefined;
+	if (slug != null && !coreCharacter) return null;
+	if ((character.tier === 'core') !== Boolean(coreCharacter)) return null;
 
-	const fallbackId = asString(character.id) ?? '';
 	const fallbackName = asString(character.name) ?? '';
 	const fallbackTier = (asString(character.tier) as MeetingParticipant['tier']) ?? 'visitor';
 	const fallbackStatus = (asString(character.status) as MeetingParticipant['status']) ?? 'active';
@@ -370,7 +370,7 @@ function mapMeetingParticipantRow(row: unknown): MeetingParticipant | null {
 
 	return {
 		...(coreCharacter ?? narrative),
-		id: introStyle ?? coreCharacter?.id ?? fallbackId,
+		id: coreCharacter?.id ?? character.id,
 		name: coreCharacter?.name ?? fallbackName,
 		tier,
 		status: coreCharacter?.status ?? fallbackStatus,
@@ -426,59 +426,18 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 
 	function mapCharacterIdToDomainId(maps: CharacterMaps, characterId: string | null): string | null {
 		if (characterId === null) return null;
-		return maps.domainIdByDbId.get(characterId) ?? characterId;
+		return maps.domainIdByDbId.get(characterId.toLowerCase()) ?? characterId;
 	}
 
 	async function loadCharacterMaps(method: keyof DatabasePort): Promise<SeamResult<CharacterMaps>> {
-		const coreNames = CORE_CHARACTERS.map((character) => character.name);
-		const existingResponse = (await supabase
+		// Migrations own the seed. A cold read must never race another request to create it.
+		const response = (await supabase
 			.from('characters')
-			.select('id, name, intro_style')
-			.in('name', coreNames)) as QueryResponseLike<unknown[]>;
-		if (existingResponse.error) return mapUpstreamError(method, existingResponse);
-		if (!Array.isArray(existingResponse.data)) {
-			return err(SeamErrorCodes.CONTRACT_VIOLATION, 'characters lookup response is not an array', {
-				method,
-				provider: 'supabase'
-			});
-		}
-
-		const existingNames = new Set(
-			existingResponse.data
-				.map((row) => (isObject(row) ? asString(row.name) : undefined))
-				.filter((name): name is string => isNonEmptyString(name))
-		);
-		const missingProfiles = CORE_CHARACTERS.filter((character) => !existingNames.has(character.name));
-		if (missingProfiles.length > 0) {
-			const today = new Date().toISOString().slice(0, 10);
-			const insertResponse = (await supabase
-				.from('characters')
-				.insert(
-					missingProfiles.map((character) => ({
-						name: character.name,
-						tier: character.tier,
-						archetype: character.archetype,
-						clean_time_start: today,
-						voice: character.voice,
-						wound: character.wound,
-						contradiction: character.contradiction,
-						quirk: character.quirk,
-						color: character.color,
-						avatar: character.avatar,
-						intro_style: character.id
-					}))
-				)
-				.select('id, name, intro_style')) as QueryResponseLike<unknown[]>;
-			if (insertResponse.error) return mapUpstreamError(method, insertResponse);
-		}
-
-		const finalResponse = (await supabase
-			.from('characters')
-			.select('id, name, intro_style')
-			.in('name', coreNames)) as QueryResponseLike<unknown[]>;
-		if (finalResponse.error) return mapUpstreamError(method, finalResponse);
-		if (!Array.isArray(finalResponse.data)) {
-			return err(SeamErrorCodes.CONTRACT_VIOLATION, 'characters final lookup response is not an array', {
+			.select('id, core_slug')
+			.in('core_slug', [...CORE_BY_SLUG.keys()])) as QueryResponseLike<unknown[]>;
+		if (response.error) return mapUpstreamError(method, response);
+		if (!Array.isArray(response.data) || response.data.length !== CORE_CHARACTERS.length) {
+			return err(SeamErrorCodes.CONTRACT_VIOLATION, 'Expected one row per core character', {
 				method,
 				provider: 'supabase'
 			});
@@ -486,17 +445,28 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 
 		const dbIdByDomainId = new Map<string, string>();
 		const domainIdByDbId = new Map<string, string>();
-
-		for (const row of finalResponse.data) {
-			if (!isObject(row)) continue;
-			const dbId = asString(row.id);
-			const introStyle = asString(row.intro_style);
-			const name = asString(row.name);
-			if (!isNonEmptyString(dbId) || (!isNonEmptyString(introStyle) && !isNonEmptyString(name))) continue;
-			const domainId = introStyle ?? (name ? CORE_CHARACTER_ID_BY_NAME.get(name) : undefined);
-			if (!domainId) continue;
-			dbIdByDomainId.set(domainId, dbId);
-			domainIdByDbId.set(dbId, domainId);
+		for (const row of response.data) {
+			const dbId = isObject(row) ? asString(row.id)?.toLowerCase() : undefined;
+			const slug = isObject(row) ? asString(row.core_slug) : undefined;
+			if (
+				!dbId ||
+				!isUuidLike(dbId) ||
+				domainIdByDbId.has(dbId) ||
+				!slug ||
+				!CORE_BY_SLUG.has(slug) ||
+				dbIdByDomainId.has(slug)
+			) {
+				return err(
+					SeamErrorCodes.CONTRACT_VIOLATION,
+					'Invalid or duplicate core character identity',
+					{
+						method,
+						provider: 'supabase'
+					}
+				);
+			}
+			dbIdByDomainId.set(slug, dbId);
+			domainIdByDbId.set(dbId, slug);
 		}
 
 		return ok({ dbIdByDomainId, domainIdByDbId });
@@ -514,49 +484,33 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 		return mapsResult;
 	}
 
+	async function readShare(
+		method: 'getShareById' | 'appendShare',
+		row: unknown
+	): Promise<SeamResult<ShareRecord>> {
+		const maps = isObject(row) && row.character_id != null ? await getCharacterMaps(method) : null;
+		if (maps && !maps.ok) return maps;
+		const share = mapShareRecordRow(row, maps?.value);
+		if (!validateShareRecord(share)) {
+			return err(SeamErrorCodes.CONTRACT_VIOLATION, `${method} response violates ShareRecord`);
+		}
+		return ok(share);
+	}
+
 	async function resolveDbCharacterId(
 		method: keyof DatabasePort,
 		characterId: string
 	): Promise<SeamResult<string>> {
-		if (isUuidLike(characterId)) return ok(characterId);
-
+		// UUID-backed writes also need this map to translate the returned row.
 		const mapsResult = await getCharacterMaps(method);
 		if (!mapsResult.ok) return mapsResult;
+		if (isUuidLike(characterId)) return ok(characterId);
 
-		let mapped = mapsResult.value.dbIdByDomainId.get(characterId);
-		if (!mapped && CORE_CHARACTER_NAME_BY_ID.has(characterId)) {
-			// Character rows can be seeded or repaired after process start. Refresh once before failing.
-			characterMapsPromise = null;
-			const refreshedMapsResult = await getCharacterMaps(method);
-			if (!refreshedMapsResult.ok) return refreshedMapsResult;
-			mapped = refreshedMapsResult.value.dbIdByDomainId.get(characterId);
-		}
-		if (mapped) {
-			if (!isUuidLike(mapped)) {
-				return err(
-					SeamErrorCodes.CONTRACT_VIOLATION,
-					`Resolved character ID is not a UUID: ${mapped}`,
-					{ method, provider: 'supabase' }
-				);
-			}
-			return ok(mapped);
-		}
-
-		const coreName = CORE_CHARACTER_NAME_BY_ID.get(characterId);
-		const directLookup = (await supabase
-			.from('characters')
-			.select('id, intro_style')
-			.eq('intro_style', characterId)
-			.maybeSingle()) as QueryResponseLike;
-		if (directLookup.error) return mapUpstreamError(method, directLookup);
-		if (isObject(directLookup.data) && isNonEmptyString(directLookup.data.id)) {
-			return ok(directLookup.data.id);
-		}
-
-		return err(SeamErrorCodes.INPUT_INVALID, `Unknown characterId: ${characterId}`, {
+		const mapped = mapsResult.value.dbIdByDomainId.get(characterId);
+		if (mapped) return ok(mapped);
+		return err(SeamErrorCodes.INPUT_INVALID, 'Unknown characterId', {
 			method,
-			provider: 'supabase',
-			expectedCoreName: coreName ?? null
+			provider: 'supabase'
 		});
 	}
 
@@ -578,10 +532,8 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 			});
 		}
 
-		const participants = response.data
-			.map((row) => mapMeetingParticipantRow(row))
-			.filter((participant): participant is MeetingParticipant => participant !== null);
-		if (!participants.every((participant) => validateMeetingParticipant(participant))) {
+		const participants = response.data.map(mapMeetingParticipantRow);
+		if (!participants.every(validateMeetingParticipant)) {
 			return err(SeamErrorCodes.CONTRACT_VIOLATION, 'meeting participants violate MeetingParticipant[]', {
 				method,
 				provider: 'supabase'
@@ -611,8 +563,6 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				color: participant.color,
 				avatar: participant.avatar,
 				status: participant.status,
-				// Leave intro_style empty so shares, callbacks and seats all resolve
-				// to this row's UUID, never a temporary generated visitor label.
 				intro_style: null,
 				profile_evolved: {
 					narrative: {
@@ -872,6 +822,10 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				return existingParticipants;
 			}
 
+			// A visitor may be first in seat order. Check the whole seed before creating anyone.
+			const mapsResult = await getCharacterMaps('saveMeetingParticipants');
+			if (!mapsResult.ok) return mapsResult;
+
 			const participants = [...input.participants].sort((left, right) => left.seatOrder - right.seatOrder);
 			const persistedRows: Array<{
 				meeting_id: string;
@@ -995,6 +949,8 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				.single()) as QueryResponseLike;
 
 			if (response.error) return mapUpstreamError('appendShare', response);
+			const share = await readShare('appendShare', response.data);
+			if (!share.ok) return share;
 
 			if (dbCharacterId) {
 				const participantRow = (await supabase
@@ -1017,17 +973,7 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				}
 			}
 
-			const share = mapShareRecordRow(response.data);
-			if (share.characterId !== null) {
-				const mapsResult = await getCharacterMaps('appendShare');
-				if (!mapsResult.ok) return mapsResult;
-				share.characterId = mapCharacterIdToDomainId(mapsResult.value, share.characterId);
-			}
-			if (!validateShareRecord(share)) {
-				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'appendShare response violates ShareRecord');
-			}
-
-			return ok(share);
+			return share;
 		},
 
 		async getHeavyMemory(userId) {
@@ -1047,13 +993,10 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'getHeavyMemory response is not ShareRecord[]');
 			}
 
-			const shares = response.data.map((row) => mapShareRecordRow(row));
 			const mapsResult = await getCharacterMaps('getHeavyMemory');
 			if (!mapsResult.ok) return mapsResult;
-			for (const share of shares) {
-				share.characterId = mapCharacterIdToDomainId(mapsResult.value, share.characterId);
-			}
-			if (!shares.every((share) => validateShareRecord(share))) {
+			const shares = response.data.map((row) => mapShareRecordRow(row, mapsResult.value));
+			if (!shares.every(validateShareRecord)) {
 				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'getHeavyMemory response violates ShareRecord[]');
 			}
 
@@ -1079,17 +1022,7 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				});
 			}
 
-			const share = mapShareRecordRow(response.data);
-			if (share.characterId !== null) {
-				const mapsResult = await getCharacterMaps('getShareById');
-				if (!mapsResult.ok) return mapsResult;
-				share.characterId = mapCharacterIdToDomainId(mapsResult.value, share.characterId);
-			}
-			if (!validateShareRecord(share)) {
-				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'getShareById response violates ShareRecord');
-			}
-
-			return ok(share);
+			return readShare('getShareById', response.data);
 		},
 
 		async getMeetingShares(meetingId) {
@@ -1109,13 +1042,10 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'getMeetingShares response is not ShareRecord[]');
 			}
 
-			const shares = response.data.map((row) => mapShareRecordRow(row));
 			const mapsResult = await getCharacterMaps('getMeetingShares');
 			if (!mapsResult.ok) return mapsResult;
-			for (const share of shares) {
-				share.characterId = mapCharacterIdToDomainId(mapsResult.value, share.characterId);
-			}
-			if (!shares.every((share) => validateShareRecord(share))) {
+			const shares = response.data.map((row) => mapShareRecordRow(row, mapsResult.value));
+			if (!shares.every(validateShareRecord)) {
 				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'getMeetingShares response violates ShareRecord[]');
 			}
 
@@ -1305,6 +1235,8 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'markCallbackReferenced source violates CallbackRecord');
 			}
 
+			const mapsResult = await getCharacterMaps('markCallbackReferenced');
+			if (!mapsResult.ok) return mapsResult;
 			const nextTimesReferenced = current.timesReferenced + 1;
 			const updateResponse = (await supabase
 				.from('callbacks')
@@ -1320,8 +1252,6 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 			if (updateResponse.error) return mapUpstreamError('markCallbackReferenced', updateResponse);
 
 			const callback = mapCallbackRecordRow(updateResponse.data);
-			const mapsResult = await getCharacterMaps('markCallbackReferenced');
-			if (!mapsResult.ok) return mapsResult;
 			callback.characterId = mapCharacterIdToDomainId(mapsResult.value, callback.characterId) ?? '';
 			if (!validateCallbackRecord(callback)) {
 				return err(
@@ -1365,6 +1295,8 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				return err(SeamErrorCodes.INPUT_INVALID, 'Invalid updateCallback input');
 			}
 
+			const mapsResult = await getCharacterMaps('updateCallback');
+			if (!mapsResult.ok) return mapsResult;
 			const payload: Record<string, unknown> = {};
 			if (input.updates.timesReferenced !== undefined) {
 				payload.times_referenced = input.updates.timesReferenced;
@@ -1390,8 +1322,6 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 			if (response.error) return mapUpstreamError('updateCallback', response);
 
 			const callback = mapCallbackRecordRow(response.data);
-			const mapsResult = await getCharacterMaps('updateCallback');
-			if (!mapsResult.ok) return mapsResult;
 			callback.characterId = mapCharacterIdToDomainId(mapsResult.value, callback.characterId) ?? '';
 			if (!validateCallbackRecord(callback)) {
 				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'updateCallback response violates CallbackRecord');

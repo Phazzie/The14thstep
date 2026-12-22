@@ -18,6 +18,7 @@
 		"probe:grok-voice": "node --env-file-if-exists=.env.local probes/grokVoiceProbe.mjs",
 		"probe:grok-contract": "node --env-file-if-exists=.env.local --import tsx src/lib/seams/grok-ai/probe.ts",
 		"probe:grok-quality": "node --env-file-if-exists=.env.local --import tsx src/lib/seams/grok-ai/quality-cycle.ts",
+		"probe:supabase-core-character-identity": "node --env-file-if-exists=.env.local --import tsx probes/coreCharacterIdentityProbe.mjs",
 		"probe:supabase-memory": "node --env-file-if-exists=.env.local probes/supabaseMemoryProbe.mjs",
 		"verify": "npm run lint:verify && npm run check && npm run verify:fixtures && npm run verify:contracts && npm run verify:core && npm run verify:composition && npm run test:e2e",
 		"verify:fixtures": "node scripts/verify-fixtures.mjs",
