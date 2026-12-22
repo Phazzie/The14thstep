@@ -1221,25 +1221,33 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 
 			// Both embedded joins must be inner. Otherwise the owner filter only hides the
 			// nested meeting and the parent callback can still reach the prompt or aging pass.
-			const response = (await supabase
-				.from('callbacks')
-				.select(
-					'id, origin_share_id, character_id, original_text, callback_type, scope, potential_score, times_referenced, last_referenced_at, status, parent_callback_id, shares!inner(created_at, meetings!inner(user_id))'
-				)
-				.in('status', ['active', 'stale', 'retired', 'legend'])
-				.or(`character_id.eq.${resolvedCharacterId.value},scope.eq.room`)
-				.eq('shares.meetings.user_id', input.userId)
-				.order('potential_score', { ascending: false })
-				.order('times_referenced', { ascending: false })
-				.limit(30)) as QueryResponseLike<unknown[]>;
+			const ranked = async (statuses: CallbackRecord['status'][], limit: number) =>
+				(await supabase
+					.from('callbacks')
+					.select(
+						'id, origin_share_id, character_id, original_text, callback_type, scope, potential_score, times_referenced, last_referenced_at, status, parent_callback_id, shares!inner(created_at, meetings!inner(user_id))'
+					)
+					.in('status', statuses)
+					.or(`character_id.eq.${resolvedCharacterId.value},scope.eq.room`)
+					.eq('shares.meetings.user_id', input.userId)
+					.order('potential_score', { ascending: false })
+					.order('times_referenced', { ascending: false })
+					.limit(limit)) as QueryResponseLike<unknown[]>;
 
-			if (response.error) return mapUpstreamError('getActiveCallbacks', response);
-			if (!Array.isArray(response.data)) {
+			// Reserve two prompt windows of active material within the 30-row budget.
+			// Dormant callbacks compete only with each other for the remaining six rows.
+			const [active, dormant] = await Promise.all([
+				ranked(['active', 'legend'], 24),
+				ranked(['stale', 'retired'], 6)
+			]);
+			if (active.error) return mapUpstreamError('getActiveCallbacks', active);
+			if (dormant.error) return mapUpstreamError('getActiveCallbacks', dormant);
+			if (!Array.isArray(active.data) || !Array.isArray(dormant.data)) {
 				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'getActiveCallbacks response is not CallbackRecord[]');
 			}
 
 			const callbacks: CallbackRecord[] = [];
-			for (const row of response.data) {
+			for (const row of [...active.data, ...dormant.data]) {
 				const source = isObject(row) ? row.shares : null;
 				if (!isObject(source) || !isObject(source.meetings) || source.meetings.user_id !== input.userId) {
 					return err(SeamErrorCodes.CONTRACT_VIOLATION, 'Missing or unexpected callback owner');
@@ -1259,7 +1267,9 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 				return err(SeamErrorCodes.CONTRACT_VIOLATION, 'getActiveCallbacks response violates CallbackRecord[]');
 			}
 
-			return ok(callbacks);
+			// A status change between reads can return the same line twice. Keep the
+			// more restrictive status and only offer or age that callback once.
+			return ok([...new Map(callbacks.map((callback) => [callback.id, callback])).values()]);
 		},
 
 		async markCallbackReferenced(callbackId) {

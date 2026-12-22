@@ -12,14 +12,15 @@ as $$
 declare
 	owner_id uuid;
 begin
-	-- Lock affected profiles in stable order before reading the latest totals.
+	-- Serialize refreshes in stable order while remaining compatible with
+	-- the KEY SHARE locks taken by concurrent meetings.user_id FK checks.
 	for owner_id in
 		select id from public.users
 		where id in (
 			case when tg_op <> 'INSERT' then old.user_id end,
 			case when tg_op <> 'DELETE' then new.user_id end
 		)
-		order by id for update
+		order by id for no key update
 	loop
 		update public.users as profile
 		set (meeting_count, first_meeting_at, last_meeting_at) = (
