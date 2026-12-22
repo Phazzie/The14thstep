@@ -14,13 +14,14 @@
 	<article class="legal-card">
 		<p class="kicker">The 14th Step</p>
 		<h1>Privacy Policy</h1>
-		<p class="updated">Last updated: March 4, 2026</p>
+		<p class="updated">Last updated: December 22, 2026</p>
 
 		<section>
 			<h2>What We Collect</h2>
 			<p>
-				We collect the minimum information needed to run your account and meetings, such as email
-				address (for sign-in), session identifiers, and meeting content you submit in the app.
+				You can attend as a guest without providing an email address. We save a guest profile,
+				session identifiers, setup answers and meeting content. Member sign-in also uses account
+				information such as an email address.
 			</p>
 		</section>
 
@@ -35,8 +36,14 @@
 		<section>
 			<h2>Third-Party Services</h2>
 			<p>
-				The app uses Supabase for authentication and persistence and Vercel for hosting. Data may be
-				processed by these providers to deliver core functionality.
+				Clerk handles member sign-in. The app issues a signed cookie for guest access.
+				Supabase stores meeting data and Vercel hosts the app. To generate and evaluate dialogue,
+				the app sends meeting context to the Grok API. This can include your setup answers,
+				messages and relevant details from previous meetings.
+			</p>
+			<p>
+				Guest history stays separate from member history. Clearing cookies or signing out can
+				remove your access to guest meetings. It does not delete the saved records.
 			</p>
 		</section>
 

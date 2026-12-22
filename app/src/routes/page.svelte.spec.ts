@@ -24,8 +24,26 @@ describe('/+page.svelte', () => {
 		const signIn = page.getByRole('button', { name: 'Sign In' });
 
 		await expect.element(main).not.toHaveTextContent(/supabase/i);
-		await expect.element(guest).toBeInTheDocument();
+		await expect.element(guest).toBeEnabled();
+		await expect.element(guest).toHaveAccessibleDescription(/Guest meetings are saved/i);
+		await expect.element(main).toHaveTextContent(/no account required/i);
 		await expect.element(signIn).toBeInTheDocument();
+	});
+
+	it('explains the limits of a guest session before sign out', async () => {
+		render(Page, {
+			data: {
+				userId: 'test-guest',
+				sessionKind: 'guest',
+				authNotice: null,
+				authNoticeKind: null,
+				clerkPublishableKey: '',
+				clerkPublishableKeyConfigured: false
+			}
+		});
+		await expect
+			.element(page.getByRole('button', { name: 'Sign Out' }))
+			.toHaveAccessibleDescription(/lose access/i);
 	});
 
 	it('surfaces a member sign-in loading state while Clerk is booting', async () => {
@@ -45,6 +63,7 @@ describe('/+page.svelte', () => {
 		const signUp = page.getByRole('button', { name: 'Loading sign up...' });
 
 		await expect.element(loading).toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: 'Continue as Guest' })).toBeEnabled();
 		await expect.element(signIn).toBeDisabled();
 		await expect.element(signUp).toBeDisabled();
 	});

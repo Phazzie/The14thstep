@@ -85,8 +85,17 @@
 				<p class="session-pill">
 					{sessionKind === 'guest' ? 'Guest session active' : 'Member session active'}
 				</p>
+				{#if sessionKind === 'guest'}
+					<p class="guest-note" id="guest-warning">
+						If you sign out or clear this browser’s cookies, you may lose access to these meetings.
+					</p>
+				{/if}
 				<form method="POST" action="?/signOut" class="auth-form">
-					<button type="submit" class="secondary-btn full">Sign Out</button>
+					<button
+						type="submit"
+						class="secondary-btn full"
+						aria-describedby={sessionKind === 'guest' ? 'guest-warning' : undefined}
+					>Sign Out</button>
 				</form>
 			{:else}
 				{#if authNotice}
@@ -97,6 +106,15 @@
 				{#if authError}
 					<p class="auth-alert" role="alert">{authError}</p>
 				{/if}
+				<form method="POST" action="?/continueGuest" class="auth-form">
+					<button type="submit" class="primary-btn full" aria-describedby="guest-note">
+						Continue as Guest
+					</button>
+					<p id="guest-note" class="guest-note">
+						No account required. Guest meetings are saved separately from member history.
+						Sign in before starting to return on another device.
+					</p>
+				</form>
 				{#if clerkLoadError}
 					<p class="auth-alert" role="alert">{clerkLoadError}</p>
 				{/if}
@@ -109,7 +127,7 @@
 				<div class="auth-actions">
 					<button
 						type="button"
-						class="primary-btn full"
+						class="ghost-btn full"
 						onclick={openSignIn}
 						aria-busy={clerkLoading || openingSignIn}
 						disabled={!clerkReady || openingSignIn || openingSignUp}
@@ -138,9 +156,6 @@
 						{/if}
 					</button>
 				</div>
-				<form method="POST" action="?/continueGuest" class="auth-form">
-					<button type="submit" class="ghost-btn full">Continue as Guest</button>
-				</form>
 			{/if}
 			<p class="legal-links">
 				<a href={resolve('/privacy')}>Privacy</a>
@@ -226,6 +241,13 @@
 		border: 1px solid rgba(255, 255, 255, 0.13);
 		background: rgba(15, 25, 43, 0.52);
 		color: #d8e7ff;
+	}
+
+	.guest-note {
+		margin: 0 0 0.65rem;
+		font-size: 0.88rem;
+		line-height: 1.45;
+		color: #d8e8ff;
 	}
 
 	.auth-panel {

@@ -14,6 +14,7 @@
 		"lint:verify": "eslint .",
 		"format": "prettier --write .",
 		"probe:sse": "node probes/sseProbe.mjs",
+		"probe:auth": "node --import tsx src/lib/seams/auth/probe.ts",
 		"probe:grok-voice": "node --env-file-if-exists=.env.local probes/grokVoiceProbe.mjs",
 		"probe:grok-contract": "node --env-file-if-exists=.env.local --import tsx src/lib/seams/grok-ai/probe.ts",
 		"probe:grok-quality": "node --env-file-if-exists=.env.local --import tsx src/lib/seams/grok-ai/quality-cycle.ts",

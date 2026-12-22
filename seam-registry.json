@@ -34,7 +34,8 @@
         "app/src/lib/seams/auth/fixtures/probe.sample.json"
       ],
       "purpose": "Authenticate users and resolve the active session identity.",
-      "contract": "app/src/lib/seams/auth/contract.ts"
+      "contract": "app/src/lib/seams/auth/contract.ts",
+      "probe": "app/src/lib/seams/auth/probe.ts"
     },
     {
       "id": "uuid",
