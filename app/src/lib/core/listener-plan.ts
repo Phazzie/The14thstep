@@ -40,8 +40,9 @@ export function planListeningMeeting(meetingId: string, seats: readonly Pick<imp
   }
   // Step 2: Assign stable ordinals and identities to room events and speakers
   const beats: import('./types').NormalMeetingBeat[] = [];
+  let nextOrdinal = 0;
   function base(phase: MeetingPhase, label: string, pauseAfterMs = 3000) {
-    const ordinal = beats.length;
+    const ordinal = nextOrdinal++;
     return { id: phase + ':' + ordinal + ':' + label, ordinal, phase, pauseAfterMs };
   }
   function speak(phase: MeetingPhase, characterId: string, interactionType: CharacterShareInteractionType = 'standard') {
@@ -49,8 +50,10 @@ export function planListeningMeeting(meetingId: string, seats: readonly Pick<imp
   }
   // Step 3: Open with Marcus, make room for silence and a reading, introduce every seat and let Marcus pick the topic
   speak(MeetingPhase.OPENING, 'marcus');
-  beats.push({ ...base(MeetingPhase.EMPTY_CHAIR, 'empty_chair'), kind: 'generated_room_moment', moment: 'empty_chair' });
-  beats.push({ ...base(MeetingPhase.EMPTY_CHAIR, 'silence'), kind: 'room_cue', cue: 'moment_of_silence' });
+  beats.push(
+    { ...base(MeetingPhase.EMPTY_CHAIR, 'empty_chair'), kind: 'generated_room_moment', moment: 'empty_chair' },
+    { ...base(MeetingPhase.EMPTY_CHAIR, 'silence'), kind: 'room_cue', cue: 'moment_of_silence' }
+  );
   speak(MeetingPhase.EMPTY_CHAIR, 'chrystal');
   for (const seat of seats) speak(MeetingPhase.INTRODUCTIONS, seat.id);
   speak(MeetingPhase.TOPIC_SELECTION, 'marcus');
@@ -70,7 +73,9 @@ export function planListeningMeeting(meetingId: string, seats: readonly Pick<imp
   // Step 5: Preserve the goodbye before closing once and entering reflection
   speak(MeetingPhase.CLOSING, 'marcus');
   speak(MeetingPhase.CLOSING, 'heather', 'farewell');
-  beats.push({ ...base(MeetingPhase.CLOSING, 'close', 0), kind: 'close_meeting' });
-  beats.push({ ...base(MeetingPhase.POST_MEETING, 'finished', 0), kind: 'finished' });
+  beats.push(
+    { ...base(MeetingPhase.CLOSING, 'close', 0), kind: 'close_meeting' },
+    { ...base(MeetingPhase.POST_MEETING, 'finished', 0), kind: 'finished' }
+  );
   return beats;
 }

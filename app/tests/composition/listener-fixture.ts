@@ -83,20 +83,19 @@ export function fixtureRenderer(seats: MeetingParticipant[], meetingId: string):
 		);
 		const index = history.filter((e) => e.beat.phase.startsWith('sharing_round_')).length;
 		const grokAi: GrokAiPort = {
-			async generateShare(input) {
-				if (!input.prompt.trim()) throw new Error('Missing prompt');
-				if (input.characterId === 'quality-validator') {
-					return ok({
-						shareText: JSON.stringify({
-							pass: true,
-							voiceConsistency: 8,
-							authenticity: 8,
-							therapySpeakDetected: false,
-							reasons: []
-						})
-					});
-				}
-				return ok({ shareText: lineFor(beat, seat, index) });
+			generateShare(input) {
+				if (!input.prompt.trim()) return Promise.reject(new Error('Missing prompt'));
+				const shareText =
+					input.characterId === 'quality-validator'
+						? JSON.stringify({
+								pass: true,
+								voiceConsistency: 8,
+								authenticity: 8,
+								therapySpeakDetected: false,
+								reasons: []
+							})
+						: lineFor(beat, seat, index);
+				return Promise.resolve(ok({ shareText }));
 			}
 		};
 		const result = await _generateValidatedShare({
