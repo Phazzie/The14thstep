@@ -2,6 +2,16 @@
 
 All notable changes to this repository are documented in this file.
 
+## 2026-12-21
+
+### Added
+
+- A local, scripted listening rehearsal for #77. In `app`, run `npm run preview:listener` for the browser demo or `npm run test:listener` for Playwright. The existing end-to-end command runs both suites. The production meeting routes and renderer are unchanged.
+
+### Fixed
+
+- Generated visitor names no longer collide with each other or a seated member. The selector consumes the same number of random draws and leaves stored rosters alone.
+
 ## 2026-11-12
 
 ### Added

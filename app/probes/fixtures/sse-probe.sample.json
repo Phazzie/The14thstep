@@ -1,7 +1,9 @@
 {
-  "probedAt": "2026-02-19T13:20:00.000Z",
+  "probedAt": "2026-12-22T03:51:53.320Z",
   "environment": "local",
   "probe": "sse",
   "status": "PASS",
-  "notes": "Captured from local probe run; refreshed by scripts/probe outputs."
+  "elapsedMs": 2534,
+  "eventCount": 7,
+  "chunkCount": 5
 }

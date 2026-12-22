@@ -88,9 +88,20 @@ function deriveVisitorCleanTimeStart(cleanTime: string, nowIso: string): Date {
 	return now;
 }
 
-function generateVisitors(random: () => number, nowIso: string): SelectedCharacter[] {
+function generateVisitors(
+	random: () => number,
+	nowIso: string,
+	members: readonly CharacterProfile[]
+): SelectedCharacter[] {
+	const taken = new Set(members.map((member) => member.name.trim().toLowerCase()));
 	return [0, 1].map((index) => {
-		const name = pickOne(VISITOR_NAME_POOL, random);
+		// Keep one draw per visitor so a collision cannot shift the rest of the seeded profile.
+		const preferred = pickOne(VISITOR_NAME_POOL, random);
+		const name = taken.has(preferred.toLowerCase())
+			? VISITOR_NAME_POOL.find((candidate) => !taken.has(candidate.toLowerCase()))
+			: preferred;
+		if (!name) throw new Error('Visitor name pool exhausted');
+		taken.add(name.toLowerCase());
 		const cleanTime = pickOne(VISITOR_CLEAN_TIMES, random);
 		return {
 			id: visitorId(nowIso, index),
@@ -153,7 +164,8 @@ export function selectCharacters(input: SelectCharactersInput = {}): SelectedCha
 	const neededFromRegular = Math.max(0, targetSize - selectedCore.length - 2);
 	const selectedRegular = [...preferred, ...fallback].slice(0, neededFromRegular);
 
-	const visitors = generateVisitors(random, nowIso);
+	const members = [...selectedCore, ...selectedRegular];
+	const visitors = generateVisitors(random, nowIso, members);
 
-	return [...selectedCore.map(toSelectedCharacter), ...selectedRegular.map(toSelectedCharacter), ...visitors];
+	return [...members.map(toSelectedCharacter), ...visitors];
 }
