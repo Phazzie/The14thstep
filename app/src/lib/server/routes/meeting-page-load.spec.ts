@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { MeetingRecord } from '$lib/seams/database/contract';
 import { load } from '../../../routes/meeting/[id]/+page.server';
 
 function createDatabaseStub(overrides: Record<string, unknown> = {}) {
@@ -31,6 +32,24 @@ function createDatabaseStub(overrides: Record<string, unknown> = {}) {
 		getMeetingParticipants: async () => ({ ok: true, value: [] }),
 		saveMeetingParticipants: async (_input: unknown) => ({ ok: true, value: persistedParticipants }),
 		...overrides
+	};
+}
+
+function storedIntakeEvent(intake: Omit<MeetingRecord, 'userId' | 'startedAt' | 'endedAt'>) {
+	const meetingContext: MeetingRecord = {
+		...intake,
+		userId: 'user-1',
+		startedAt: '2026-02-16T00:00:00.000Z',
+		endedAt: null
+	};
+	return {
+		params: { id: intake.id },
+		locals: {
+			userId: meetingContext.userId,
+			meetingContext,
+			seams: { database: createDatabaseStub() }
+		},
+		url: new URL(`http://localhost/meeting/${intake.id}`)
 	};
 }
 
@@ -151,5 +170,66 @@ describe('meeting page server load', () => {
 				url: new URL('http://localhost/meeting/missing-meeting?mind=staying%20present')
 			} as never)
 		).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('loads intake snapshot fields from locals.meetingContext on clean URL', async () => {
+		const event = storedIntakeEvent({
+			id: 'meeting-123',
+			topic: 'One day at a time',
+			userMood: 'hopeful',
+			userMind: 'Staying for 24 hours',
+			userDisplayName: 'Jordan',
+			userCleanTime: '60 days',
+			listeningOnly: false
+		});
+		const result = await load(event as never);
+
+		expect((result as { initialUserName: string }).initialUserName).toBe('Jordan');
+		expect((result as { initialCleanTime: string }).initialCleanTime).toBe('60 days');
+		expect((result as { initialMood: string }).initialMood).toBe('hopeful');
+		expect((result as { defaultTopic: string }).defaultTopic).toBe('Staying for 24 hours');
+		expect((result as { listeningOnly: boolean }).listeningOnly).toBe(false);
+		expect((result as { initialCrisisMode: boolean }).initialCrisisMode).toBe(false);
+	});
+
+	it('clean refresh with same meeting context preserves all intake state identically', async () => {
+		const event = storedIntakeEvent({
+			id: 'meeting-refresh',
+			topic: 'Staying grounded',
+			userMood: 'calm',
+			userMind: 'Reflecting on step 1',
+			userDisplayName: 'Morgan',
+			userCleanTime: '6 months',
+			listeningOnly: true
+		});
+
+		const load1 = await load(event as never);
+		const load2 = await load(event as never);
+		if (!load1 || !load2) {
+			throw new Error('Expected load to return data');
+		}
+
+		expect(load1.initialUserName).toBe(load2.initialUserName);
+		expect(load1.initialCleanTime).toBe(load2.initialCleanTime);
+		expect(load1.initialMood).toBe(load2.initialMood);
+		expect(load1.defaultTopic).toBe(load2.defaultTopic);
+		expect(load1.listeningOnly).toBe(load2.listeningOnly);
+		expect(load1.initialCrisisMode).toBe(load2.initialCrisisMode);
+	});
+
+	it('detects crisis mode from stored userMind on clean URL', async () => {
+		const event = storedIntakeEvent({
+			id: 'meeting-crisis-clean',
+			topic: 'Crisis topic',
+			userMood: 'desperate',
+			userMind: 'I want to die',
+			userDisplayName: 'Taylor',
+			userCleanTime: '1 day',
+			listeningOnly: false
+		});
+		const result = await load(event as never);
+
+		expect((result as { initialCrisisMode: boolean }).initialCrisisMode).toBe(true);
+		expect((result as { shouldTriggerInitialCrisisSupport: boolean }).shouldTriggerInitialCrisisSupport).toBe(true);
 	});
 });
