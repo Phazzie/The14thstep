@@ -50,6 +50,20 @@ describe('Milestone 1 Empirical Adversarial Challenge', () => {
 	}
 
 	describe('1. Cross-Tenant Isolation in Real Database Adapter', () => {
+		function missingMeetingAdapter() {
+			const eqFilters: Record<string, unknown> = {};
+			const query = {
+				eq(column: string, value: unknown) {
+					eqFilters[column] = value;
+					return this;
+				},
+				maybeSingle: async () => ({ data: null, error: null, status: 200 })
+			};
+			const select = () => query;
+			const supabase = createMockSupabase(() => ({ select }));
+			return { adapter: createDatabaseAdapter({ supabase }), eqFilters };
+		}
+
 		it('allows owner to access meeting with dual-filter eq(id) and eq(user_id)', async () => {
 			const eqFilters: Record<string, unknown> = {};
 			let selectedColumns = '';
@@ -102,30 +116,7 @@ describe('Milestone 1 Empirical Adversarial Challenge', () => {
 		});
 
 		it('strictly returns NOT_FOUND when meeting belongs to another user (attacker access)', async () => {
-			const eqFilters: Record<string, unknown> = {};
-
-			const supabase = createMockSupabase(() => ({
-				select: () => ({
-					eq: (col1: string, val1: unknown) => {
-						eqFilters[col1] = val1;
-						return {
-							eq: (col2: string, val2: unknown) => {
-								eqFilters[col2] = val2;
-								return {
-									maybeSingle: async () => ({
-										// Database returned null because id AND user_id combination does not match
-										data: null,
-										error: null,
-										status: 200
-									})
-								};
-							}
-						};
-					}
-				})
-			}));
-
-			const adapter = createDatabaseAdapter({ supabase });
+			const { adapter, eqFilters } = missingMeetingAdapter();
 			const result = await adapter.getOwnedMeeting({
 				meetingId: validMeetingId,
 				userId: attackerUserId
@@ -145,21 +136,7 @@ describe('Milestone 1 Empirical Adversarial Challenge', () => {
 		});
 
 		it('returns indistinguishable NOT_FOUND for cross-tenant vs nonexistent meeting (INV-03)', async () => {
-			const supabase = createMockSupabase(() => ({
-				select: () => ({
-					eq: () => ({
-						eq: () => ({
-							maybeSingle: async () => ({
-								data: null,
-								error: null,
-								status: 200
-							})
-						})
-					})
-				})
-			}));
-
-			const adapter = createDatabaseAdapter({ supabase });
+			const { adapter } = missingMeetingAdapter();
 
 			const crossTenantAttempt = await adapter.getOwnedMeeting({
 				meetingId: validMeetingId,
@@ -183,31 +160,10 @@ describe('Milestone 1 Empirical Adversarial Challenge', () => {
 		});
 
 		it('passes SQL injection payload through parameterized .eq() without unhandled exceptions', async () => {
-			const eqFilters: Record<string, unknown> = {};
 			const maliciousId = "'; DROP TABLE meetings; --";
 			const maliciousUserId = "' OR '1'='1";
 
-			const supabase = createMockSupabase(() => ({
-				select: () => ({
-					eq: (col1: string, val1: unknown) => {
-						eqFilters[col1] = val1;
-						return {
-							eq: (col2: string, val2: unknown) => {
-								eqFilters[col2] = val2;
-								return {
-									maybeSingle: async () => ({
-										data: null,
-										error: null,
-										status: 200
-									})
-								};
-							}
-						};
-					}
-				})
-			}));
-
-			const adapter = createDatabaseAdapter({ supabase });
+			const { adapter, eqFilters } = missingMeetingAdapter();
 			const result = await adapter.getOwnedMeeting({
 				meetingId: maliciousId,
 				userId: maliciousUserId

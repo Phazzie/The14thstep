@@ -200,54 +200,31 @@ describe('landing auth route actions', () => {
 		);
 	});
 
-	it('signOut revokes member token when present and clears cookies', async () => {
-		const { cookies, calls, store } = createCookieJar();
-		store.set('__session', 'member-token');
-		const auth = createAuthSeamStub();
-		auth.signOut.mockResolvedValue(ok({ success: true }));
+	it.each(['__session', '__session_app'])(
+		'signOut reads %s and removes both guest and member session cookies',
+		async (cookieName) => {
+			const { cookies, calls, store } = createCookieJar();
+			store.set(cookieName, 'member-token');
+			const auth = createAuthSeamStub();
+			auth.signOut.mockResolvedValue(ok({ success: true }));
 
-		await expect(
-			actions.signOut?.({ cookies, locals: { seams: { auth } } } as never)
-		).rejects.toSatisfy((error: unknown) => {
-			expectRedirectLike(error, 303, '/?auth=signed-out');
-			return true;
-		});
-
-		expect(auth.signOut).toHaveBeenCalledWith('member-token');
-		expect(calls.delete.map((call) => call.name)).toEqual(
-			expect.arrayContaining([
-				'sb-access-token',
-				'sb-refresh-token',
-				'__session',
-				'app-session-kind'
-			])
-		);
-	});
-
-	it('signOut uses suffixed clerk session cookies when bare session cookie is absent', async () => {
-		const { cookies, calls, store } = createCookieJar();
-		store.set('__session_app', 'member-token');
-		const auth = createAuthSeamStub();
-		auth.signOut.mockResolvedValue(ok({ success: true }));
-
-		await expect(
-			actions.signOut?.({ cookies, locals: { seams: { auth } } } as never)
-		).rejects.toSatisfy((error: unknown) => {
-			expectRedirectLike(error, 303, '/?auth=signed-out');
-			return true;
-		});
-
-		expect(auth.signOut).toHaveBeenCalledWith('member-token');
-		expect(calls.delete.map((call) => call.name)).toEqual(
-			expect.arrayContaining([
-				'sb-access-token',
-				'sb-refresh-token',
-				'__session',
-				'__session_app',
-				'app-session-kind'
-			])
-		);
-	});
+			await expect(
+				actions.signOut({ cookies, locals: { seams: { auth } } } as never)
+			).rejects.toMatchObject({ status: 303, location: '/?auth=signed-out' });
+			expect(auth.signOut).toHaveBeenCalledWith('member-token');
+			const removed = calls.delete.map((call) => call.name);
+			expect(removed).toEqual(
+				expect.arrayContaining([
+					'sb-access-token',
+					'sb-refresh-token',
+					'__session',
+					'app-session-kind'
+				])
+			);
+			expect(removed).toContain(cookieName);
+			expect(store.has(cookieName)).toBe(false);
+		}
+	);
 
 	it('join bootstraps profile only when getUserById returns NOT_FOUND', async () => {
 		const { cookies } = createCookieJar();

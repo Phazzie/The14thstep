@@ -248,21 +248,8 @@ describe('meeting workflow', () => {
 	});
 
 	it('passes through intake snapshot fields when provided', async () => {
-		const createMeetingSpy = vi.fn(async (input: Omit<MeetingRecord, 'id' | 'startedAt' | 'endedAt'>) =>
-			ok<MeetingRecord>({
-				id: 'meeting-custom',
-				...input,
-				startedAt: '2026-02-16T00:00:00.000Z',
-				endedAt: null
-			})
-		);
-
-		const deps = createDeps({
-			database: {
-				...createDeps().database,
-				createMeeting: createMeetingSpy
-			}
-		});
+		const deps = createDeps();
+		const createMeetingSpy = vi.spyOn(deps.database, 'createMeeting');
 
 		const result = await createMeeting(deps, {
 			userId: 'user-1',
@@ -292,21 +279,8 @@ describe('meeting workflow', () => {
 	});
 
 	it('coalesces omitted snapshot fields to null', async () => {
-		const createMeetingSpy = vi.fn(async (input: Omit<MeetingRecord, 'id' | 'startedAt' | 'endedAt'>) =>
-			ok<MeetingRecord>({
-				id: 'meeting-coalesce',
-				...input,
-				startedAt: '2026-02-16T00:00:00.000Z',
-				endedAt: null
-			})
-		);
-
-		const deps = createDeps({
-			database: {
-				...createDeps().database,
-				createMeeting: createMeetingSpy
-			}
-		});
+		const deps = createDeps();
+		const createMeetingSpy = vi.spyOn(deps.database, 'createMeeting');
 
 		const result = await createMeeting(deps, {
 			userId: 'user-1',

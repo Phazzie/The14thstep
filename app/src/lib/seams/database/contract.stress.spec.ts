@@ -11,18 +11,12 @@ import createMeetingSample from './fixtures/createMeeting.sample.json';
 import { createMeeting as coreCreateMeeting } from '$lib/core/meeting';
 
 describe('Milestone 1 Empirical Stress & Boundary Harness', () => {
-	const baseValidMeeting: MeetingRecord = {
-		id: '2f5dcf63-cf80-4e09-8e3e-13f93da72cf3',
-		userId: 'fab8bc65-1f5e-4ef1-8606-ab51921f9a07',
-		topic: 'Staying when I want to leave',
-		userMood: 'anxious',
-		userMind: 'Staying sober when I want to run',
-		userDisplayName: 'trap',
-		userCleanTime: '19 days',
-		listeningOnly: false,
-		startedAt: '2026-02-15T04:00:00.000Z',
-		endedAt: null
-	};
+	const baseValidMeeting: MeetingRecord = { ...createMeetingSample };
+	const snapshotFields = [
+		'userMind',
+		'userDisplayName',
+		'userCleanTime'
+	] as const satisfies readonly (keyof MeetingRecord)[];
 
 	describe('validateMeetingRecord — Boundary & Hostile Value Analysis', () => {
 		it('accepts valid record with null snapshot fields', () => {
@@ -55,19 +49,8 @@ describe('Milestone 1 Empirical Stress & Boundary Harness', () => {
 			expect(validateMeetingRecord(record)).toBe(true);
 		});
 
-		it('REJECTS record when userMind is undefined (boundary violation)', () => {
-			const record = { ...baseValidMeeting, userMind: undefined };
-			expect(validateMeetingRecord(record)).toBe(false);
-		});
-
-		it('REJECTS record when userDisplayName is undefined (boundary violation)', () => {
-			const record = { ...baseValidMeeting, userDisplayName: undefined };
-			expect(validateMeetingRecord(record)).toBe(false);
-		});
-
-		it('REJECTS record when userCleanTime is undefined (boundary violation)', () => {
-			const record = { ...baseValidMeeting, userCleanTime: undefined };
-			expect(validateMeetingRecord(record)).toBe(false);
+		it.each(snapshotFields)('REJECTS record when %s is undefined (boundary violation)', (field) => {
+			expect(validateMeetingRecord({ ...baseValidMeeting, [field]: undefined })).toBe(false);
 		});
 
 		it('REJECTS record when snapshot fields are omitted entirely from object', () => {
@@ -92,19 +75,8 @@ describe('Milestone 1 Empirical Stress & Boundary Harness', () => {
 		];
 
 		for (const { label, val } of hostileNonStringValues) {
-			it(`REJECTS record when userMind is ${label}`, () => {
-				const record = { ...baseValidMeeting, userMind: val };
-				expect(validateMeetingRecord(record)).toBe(false);
-			});
-
-			it(`REJECTS record when userDisplayName is ${label}`, () => {
-				const record = { ...baseValidMeeting, userDisplayName: val };
-				expect(validateMeetingRecord(record)).toBe(false);
-			});
-
-			it(`REJECTS record when userCleanTime is ${label}`, () => {
-				const record = { ...baseValidMeeting, userCleanTime: val };
-				expect(validateMeetingRecord(record)).toBe(false);
+			it.each(snapshotFields)(`REJECTS record when %s is ${label}`, (field) => {
+				expect(validateMeetingRecord({ ...baseValidMeeting, [field]: val })).toBe(false);
 			});
 		}
 
@@ -214,77 +186,24 @@ describe('Milestone 1 Empirical Stress & Boundary Harness', () => {
 	});
 
 	describe('Database Mock — Contract Violation Guarding on Undefined Fields', () => {
-		it('triggers CONTRACT_VIOLATION when getOwnedMeeting fixture has undefined userMind', async () => {
-			const corruptFixture = {
-				...createMeetingSample,
-				userMind: undefined as unknown as string | null
-			};
+		it.each(snapshotFields)(
+			'triggers CONTRACT_VIOLATION when getOwnedMeeting fixture has undefined %s',
+			async (field) => {
+				// Deliberately break one field while keeping the lookup identity valid.
+				const corruptFixture = { ...baseValidMeeting, [field]: undefined };
+				const mock = createDatabaseMock({ fixtures: { getOwnedMeeting: corruptFixture } });
+				const result = await mock.getOwnedMeeting({
+					meetingId: baseValidMeeting.id,
+					userId: baseValidMeeting.userId
+				});
 
-			const mock = createDatabaseMock({
-				fixtures: {
-					getOwnedMeeting: corruptFixture as unknown as MeetingRecord
+				expect(result.ok).toBe(false);
+				if (!result.ok) {
+					expect(result.error.code).toBe(SeamErrorCodes.CONTRACT_VIOLATION);
+					expect(result.error.message).toBe('Fixture violates MeetingRecord');
 				}
-			});
-
-			const result = await mock.getOwnedMeeting({
-				meetingId: corruptFixture.id,
-				userId: corruptFixture.userId
-			});
-
-			expect(result.ok).toBe(false);
-			if (!result.ok) {
-				expect(result.error.code).toBe(SeamErrorCodes.CONTRACT_VIOLATION);
-				expect(result.error.message).toBe('Fixture violates MeetingRecord');
 			}
-		});
-
-		it('triggers CONTRACT_VIOLATION when getOwnedMeeting fixture has undefined userDisplayName', async () => {
-			const corruptFixture = {
-				...createMeetingSample,
-				userDisplayName: undefined as unknown as string | null
-			};
-
-			const mock = createDatabaseMock({
-				fixtures: {
-					getOwnedMeeting: corruptFixture as unknown as MeetingRecord
-				}
-			});
-
-			const result = await mock.getOwnedMeeting({
-				meetingId: corruptFixture.id,
-				userId: corruptFixture.userId
-			});
-
-			expect(result.ok).toBe(false);
-			if (!result.ok) {
-				expect(result.error.code).toBe(SeamErrorCodes.CONTRACT_VIOLATION);
-				expect(result.error.message).toBe('Fixture violates MeetingRecord');
-			}
-		});
-
-		it('triggers CONTRACT_VIOLATION when getOwnedMeeting fixture has undefined userCleanTime', async () => {
-			const corruptFixture = {
-				...createMeetingSample,
-				userCleanTime: undefined as unknown as string | null
-			};
-
-			const mock = createDatabaseMock({
-				fixtures: {
-					getOwnedMeeting: corruptFixture as unknown as MeetingRecord
-				}
-			});
-
-			const result = await mock.getOwnedMeeting({
-				meetingId: corruptFixture.id,
-				userId: corruptFixture.userId
-			});
-
-			expect(result.ok).toBe(false);
-			if (!result.ok) {
-				expect(result.error.code).toBe(SeamErrorCodes.CONTRACT_VIOLATION);
-				expect(result.error.message).toBe('Fixture violates MeetingRecord');
-			}
-		});
+		);
 
 		it('isolates caller mutations from internal mock fixture state', async () => {
 			const mock = createDatabaseMock();
