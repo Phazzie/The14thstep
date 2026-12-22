@@ -166,7 +166,8 @@ jobs:
         run: npm run verify:composition
 
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright 1.58 has Chromium builds for 24.04. Match the Depot browser job.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:

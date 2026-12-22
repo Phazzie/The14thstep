@@ -10,7 +10,7 @@ import type { RenderBeat } from '$lib/server/listening-room';
 import {
 	_buildInteractionAwarePrompt,
 	_generateValidatedShare
-} from '../../../src/routes/meeting/[id]/share/+server';
+} from '../../src/routes/meeting/[id]/share/+server';
 
 const topic = 'The ride home';
 const lines = [

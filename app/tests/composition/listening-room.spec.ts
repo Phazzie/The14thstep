@@ -2,7 +2,7 @@ import { test, expect, vi } from 'vitest';
 import { selectCharacters } from '$lib/core/character-selector';
 import { createSeededRandom } from '$lib/core/random-utils';
 import { createListeningRoom } from '$lib/server/listening-room';
-import { fixtureRenderer } from '../listener/src/fixture';
+import { fixtureRenderer } from './listener-fixture';
 
 const seats = selectCharacters({
 	random: createSeededRandom('room'),

@@ -3,7 +3,7 @@ import { error, type Cookies } from '@sveltejs/kit';
 import { selectCharacters } from '$lib/core/character-selector';
 import { createSeededRandom } from '$lib/core/random-utils';
 import { createListeningRoom } from '$lib/server/listening-room';
-import { fixtureRenderer } from './fixture';
+import { fixtureRenderer } from '../../composition/listener-fixture';
 
 const cookie = 'step_rehearsal';
 const lifetime = 60 * 60;
