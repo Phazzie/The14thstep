@@ -408,6 +408,18 @@ function mapCallbackRecordRow(row: unknown): CallbackRecord {
 	};
 }
 
+function mapOwnedCallback(row: unknown, userId: string): CallbackRecord | null {
+	const source = isObject(row) ? row.shares : null;
+	if (!isObject(source) || !isObject(source.meetings) || source.meetings.user_id !== userId) {
+		return null;
+	}
+	const callback = mapCallbackRecordRow(row);
+	if (typeof source.created_at === 'string' && Number.isFinite(Date.parse(source.created_at))) {
+		callback.originCreatedAt = source.created_at;
+	}
+	return callback;
+}
+
 export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): DatabasePort {
 	const supabase = options.supabase ?? createSupabaseServiceRoleClient();
 	let characterMapsPromise: Promise<SeamResult<CharacterMaps>> | null = null;
@@ -1248,13 +1260,9 @@ export function createDatabaseAdapter(options: DatabaseAdapterOptions = {}): Dat
 
 			const callbacks: CallbackRecord[] = [];
 			for (const row of [...active.data, ...dormant.data]) {
-				const source = isObject(row) ? row.shares : null;
-				if (!isObject(source) || !isObject(source.meetings) || source.meetings.user_id !== input.userId) {
+				const callback = mapOwnedCallback(row, input.userId);
+				if (!callback) {
 					return err(SeamErrorCodes.CONTRACT_VIOLATION, 'Missing or unexpected callback owner');
-				}
-				const callback = mapCallbackRecordRow(row);
-				if (typeof source.created_at === 'string' && Number.isFinite(Date.parse(source.created_at))) {
-					callback.originCreatedAt = source.created_at;
 				}
 				callbacks.push(callback);
 			}
