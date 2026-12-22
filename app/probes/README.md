@@ -4,6 +4,8 @@ Run these checks from the app directory with Node 24. Keep credentials in local 
 
 ## Guest sign-in
 
+Set a stable, private `APP_SESSION_SECRET` on the server for guest sessions. Rotating it invalidates existing guest sessions. The local probe creates its own signing secret, so a local pass cannot confirm the deployed settings.
+
 Use `npm run probe:auth` to exercise the guest adapter with an ephemeral signing secret. It checks for rejection of a missing cookie and verifies a signed guest session round trip. The result excludes credentials and profile identifiers. Test member sign-in, sign-out and cross-account access separately before release.
 
 ## Model responses

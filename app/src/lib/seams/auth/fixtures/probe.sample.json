@@ -1,5 +1,5 @@
 {
-  "probedAt": "2026-12-22T07:59:32.134Z",
+  "probedAt": "2026-12-22T08:09:39.752Z",
   "environment": "local",
   "probe": "auth-session",
   "scope": "signed-guest-only",

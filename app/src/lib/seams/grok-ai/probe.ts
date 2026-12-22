@@ -31,21 +31,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+function messageChunks(item: unknown): string[] {
+	if (!isRecord(item) || !Array.isArray(item.content)) return [];
+	if (item.type !== undefined && item.type !== 'message') return [];
+	const chunks: string[] = [];
+	for (const part of item.content) {
+		if (isRecord(part) && part.type === 'output_text' && typeof part.text === 'string') {
+			chunks.push(part.text.trim());
+		}
+	}
+	return chunks;
+}
+
 function sampleText(body: Record<string, unknown>): string {
 	if (body.error != null || body.incomplete_details != null) return '';
 	if (body.status !== undefined && body.status !== 'completed') return '';
 	if (!Array.isArray(body.output)) return '';
-	const chunks: string[] = [];
-	for (const item of body.output) {
-		if (!isRecord(item) || !Array.isArray(item.content)) continue;
-		if (item.type !== undefined && item.type !== 'message') continue;
-		for (const part of item.content) {
-			if (isRecord(part) && part.type === 'output_text' && typeof part.text === 'string') {
-				chunks.push(part.text.trim());
-			}
-		}
-	}
-	return chunks.join('\n').trim();
+	return body.output.flatMap(messageChunks).join('\n').trim();
 }
 
 function usageCounts(usage: unknown) {

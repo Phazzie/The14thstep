@@ -35,7 +35,7 @@
       ],
       "purpose": "Authenticate users and resolve the active session identity.",
       "contract": "app/src/lib/seams/auth/contract.ts",
-      "probe": "app/src/lib/seams/auth/probe.ts"
+      "probe": "npm --prefix app run probe:auth"
     },
     {
       "id": "uuid",
