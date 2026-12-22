@@ -20,7 +20,9 @@ $$;
 set local role service_role;
 do $$
 declare
-	expected constant text[] := array['chrystal', 'gemini', 'gypsy', 'heather', 'marcus', 'meechie'];
+	chair_slug constant text := 'marcus';
+	unknown_slug constant text := 'outsider';
+	expected constant text[] := array['chrystal', 'gemini', 'gypsy', 'heather', chair_slug, 'meechie'];
 	visitor uuid;
 begin
 	if (select array_agg(core_slug order by core_slug) from public.characters where tier = 'core')
@@ -28,19 +30,19 @@ begin
 		raise exception 'Expected exactly six canonical core slugs';
 	end if;
 	begin
-		update public.characters set core_slug = null where core_slug = 'marcus';
+		update public.characters set core_slug = null where core_slug = chair_slug;
 		raise exception 'Core slug was mutable';
 	exception when check_violation then
 		if sqlerrm <> 'Core character slug and UUID are immutable' then raise; end if;
 	end;
 	begin
-		update public.characters set id = gen_random_uuid() where core_slug = 'marcus';
+		update public.characters set id = gen_random_uuid() where core_slug = chair_slug;
 		raise exception 'Core UUID was mutable';
 	exception when check_violation then
 		if sqlerrm <> 'Core character slug and UUID are immutable' then raise; end if;
 	end;
 	begin
-		update public.characters set name = (select upper(name) from public.characters where core_slug = 'marcus')
+		update public.characters set name = (select upper(name) from public.characters where core_slug = chair_slug)
 		where core_slug = 'gypsy';
 		raise exception 'Case-insensitive duplicate name accepted';
 	exception when unique_violation then null;
@@ -52,10 +54,10 @@ begin
 		name, tier, archetype, clean_time_start, voice, wound, contradiction, quirk, color, avatar
 	)
 	select name, 'visitor', archetype, clean_time_start, voice, wound, contradiction, quirk, color, avatar
-	from public.characters where core_slug = 'marcus'
+	from public.characters where core_slug = chair_slug
 	returning id into strict visitor;
 	begin
-		update public.characters set core_slug = 'outsider' where id = visitor;
+		update public.characters set core_slug = unknown_slug where id = visitor;
 		raise exception 'Non-core character accepted a slug';
 	exception when check_violation then null;
 	end;
@@ -65,12 +67,12 @@ begin
 	exception when check_violation then null;
 	end;
 	begin
-		update public.characters set tier = 'core', name = 'Other', core_slug = 'outsider' where id = visitor;
+		update public.characters set tier = 'core', name = 'Other', core_slug = unknown_slug where id = visitor;
 		raise exception 'Unknown core slug accepted';
 	exception when check_violation then null;
 	end;
 	begin
-		update public.characters set tier = 'core', name = 'Other', core_slug = 'marcus' where id = visitor;
+		update public.characters set tier = 'core', name = 'Other', core_slug = chair_slug where id = visitor;
 		raise exception 'Duplicate core slug accepted';
 	exception when unique_violation then null;
 	end;

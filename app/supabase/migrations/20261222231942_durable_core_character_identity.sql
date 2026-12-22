@@ -50,38 +50,85 @@ insert into public.characters (
 )
 select seed.slug, seed.name, 'core', seed.archetype, seed.clean_time_start, seed.voice,
 	seed.wound, seed.contradiction, seed.quirk, seed.color, seed.avatar
-from (values
-	('marcus', 'Marcus', 'The Chair', date '2014-01-15',
-		'Measured, story-driven, starts with Now or See.',
-		'Daughter will not speak to him, watched too many people die.',
-		'Calm can read as distance.',
-		'Always has the chipped coffee cup.', '#D97706', 'M'),
-	('heather', 'Heather', 'The Queen Returned', date '2026-02-01',
-		'Direct, intense, often starts with Look or Listen.',
-		'Prison and trafficking survivor.',
-		'Goes so hard she risks burnout.',
-		'Leans forward before saying something real.', '#EC4899', 'H'),
-	('meechie', 'Meechie', 'The Truth', date '2025-08-20',
-		'Deadpan, quotable truth bombs.',
-		'Has seen too much and carries it all.',
-		'Sees everyone except herself clearly.',
-		'Always takes the same seat.', '#8B5CF6', 'Me'),
-	('gemini', 'Gemini', 'The War Inside', date '2025-06-10',
-		'Contradicts self mid-sentence.',
-		'Confused by contradictory selves.',
-		'Gets stuck instead of choosing.',
-		'Fidgets and restarts thoughts.', '#06B6D4', 'G'),
-	('gypsy', 'Gypsy', 'The Runner Who Stopped', date '2024-12-05',
-		'Storyteller with city-specific details.',
-		'Used in every city before learning to stay.',
-		'Romanticizes the road that nearly killed them.',
-		'Often references specific cities.', '#F59E0B', 'Gy'),
-	('chrystal', 'Chrystal', 'The Proof', date '2023-01-09',
-		'Concrete, date-specific, no fluff.',
-		'Drug court and couch-surfing history.',
-		'Success can make others feel behind.',
-		'Checks phone because she coaches others.', '#10B981', 'C')
-) as seed(slug, name, archetype, clean_time_start, voice, wound, contradiction, quirk, color, avatar)
+from jsonb_to_recordset($cast$
+[
+  {
+    "slug": "marcus",
+    "name": "Marcus",
+    "archetype": "The Chair",
+    "clean_time_start": "2014-01-15",
+    "voice": "Measured, story-driven, starts with Now or See.",
+    "wound": "Daughter will not speak to him, watched too many people die.",
+    "contradiction": "Calm can read as distance.",
+    "quirk": "Always has the chipped coffee cup.",
+    "color": "#D97706",
+    "avatar": "M"
+  },
+  {
+    "slug": "heather",
+    "name": "Heather",
+    "archetype": "The Queen Returned",
+    "clean_time_start": "2026-02-01",
+    "voice": "Direct, intense, often starts with Look or Listen.",
+    "wound": "Prison and trafficking survivor.",
+    "contradiction": "Goes so hard she risks burnout.",
+    "quirk": "Leans forward before saying something real.",
+    "color": "#EC4899",
+    "avatar": "H"
+  },
+  {
+    "slug": "meechie",
+    "name": "Meechie",
+    "archetype": "The Truth",
+    "clean_time_start": "2025-08-20",
+    "voice": "Deadpan, quotable truth bombs.",
+    "wound": "Has seen too much and carries it all.",
+    "contradiction": "Sees everyone except herself clearly.",
+    "quirk": "Always takes the same seat.",
+    "color": "#8B5CF6",
+    "avatar": "Me"
+  },
+  {
+    "slug": "gemini",
+    "name": "Gemini",
+    "archetype": "The War Inside",
+    "clean_time_start": "2025-06-10",
+    "voice": "Contradicts self mid-sentence.",
+    "wound": "Confused by contradictory selves.",
+    "contradiction": "Gets stuck instead of choosing.",
+    "quirk": "Fidgets and restarts thoughts.",
+    "color": "#06B6D4",
+    "avatar": "G"
+  },
+  {
+    "slug": "gypsy",
+    "name": "Gypsy",
+    "archetype": "The Runner Who Stopped",
+    "clean_time_start": "2024-12-05",
+    "voice": "Storyteller with city-specific details.",
+    "wound": "Used in every city before learning to stay.",
+    "contradiction": "Romanticizes the road that nearly killed them.",
+    "quirk": "Often references specific cities.",
+    "color": "#F59E0B",
+    "avatar": "Gy"
+  },
+  {
+    "slug": "chrystal",
+    "name": "Chrystal",
+    "archetype": "The Proof",
+    "clean_time_start": "2023-01-09",
+    "voice": "Concrete, date-specific, no fluff.",
+    "wound": "Drug court and couch-surfing history.",
+    "contradiction": "Success can make others feel behind.",
+    "quirk": "Checks phone because she coaches others.",
+    "color": "#10B981",
+    "avatar": "C"
+  }
+]
+$cast$::jsonb) as seed (
+	slug text, name text, archetype text, clean_time_start date, voice text,
+	wound text, contradiction text, quirk text, color text, avatar text
+)
 where not exists (select from public.characters c where c.core_slug = seed.slug);
 
 do $$

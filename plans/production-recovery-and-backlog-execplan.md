@@ -4,16 +4,11 @@ This ExecPlan is a living document. The sections `Progress`, `Surprises & Discov
 
 This document must be maintained in accordance with [PLANS.md](../PLANS.md).
 
-> Repository note (2026-09-12): This is the production-recovery and backlog
-> track. Its Vercel, Supabase, GitHub, and checkout observations are a March
-> 2026 snapshot, not current provider evidence. Start from [STATUS.md](../STATUS.md)
-> and re-verify external state before acting on any operational instruction.
-
-This track also governs [#79](https://github.com/Phazzie/The14thstep/issues/79), the local durable-core-character identity prerequisite for the server-owned meeting plan. That bounded slice may proceed while production recovery is blocked, after the private-meeting plan has established the disposable local Supabase stack. It does not authorize a hosted migration.
+Start with [STATUS.md](../STATUS.md). March observations are historical. Verify the deployment target before acting. This track covers #71 and the core character identity prerequisite in #79.
 
 ## Purpose / Big Picture
 
-The immediate goal is to make `https://14thstep.com` reliably usable again for real people. After the work in this plan is complete, a guest or member should be able to open the site, start a meeting, and see the meeting continue into actual room behavior instead of failing during authentication or bootstrap. Once production is stable, the same workflow should keep moving forward by landing the smallest safe backlog slices instead of reopening large messy branches.
+Guests and members should each be able to join a meeting, hear the room, return to it and keep their history private. Verify a private preview before switching the live site.
 
 The plan is intentionally ordered around user-visible recovery first, then merge hygiene, then backlog throughput. The site being healthy matters more than new features. After production is healthy, the work should continue in small decision-gated slices so local work, GitHub, and Vercel remain synchronized.
 
@@ -22,15 +17,16 @@ This plan also assumes a high-agency implementation style. The executing agent s
 ## Progress
 
 - [x] (2026-12-22 06:54Z) Tested returning visitors, voice persistence, private callbacks, and attendance locally under #79 and #71.
-- [ ] Verify on a dedicated Supabase stack with the real service adapters. Track recovery under #71 and live evidence under #91.
+- [x] (2026-12-22 23:26Z) Installed the seven-script baseline on a dedicated empty database and applied the identity migration. The old project was left alone.
+- [x] (2026-12-22 23:31Z) Implemented IDENTITY-A and IDENTITY-B in #102. Verified migration replay, six unique core profiles, immutable keys, and the adapter on disposable PostgreSQL with a test HTTP transport.
+- [x] (2026-12-22 23:34Z) Reviewed identity consumers for IDENTITY-C. A missing cast member now stops six tested dependent write paths before persistence. Verified three new indexes, all six tables and synthetic meeting rollback on the hosted database.
+- [ ] Run the app probes against the Supabase Data API, the HTTP interface used by the deployed server. Verify access in a private preview under #71 and resolve the live samples under #91.
 
-- [x] (2026-03-18 09:50Z) Confirmed the live Vercel production project is `app` and that the public domains `14thstep.com`, `www.14thstep.com`, and `the14thstep.vercel.app` point to deployment `dpl_44ARFMByHcJhKrTCXgjEyieVJ8DH`.
+- [x] (2026-03-18 09:50Z) Distinguished the intended web project from an older project attached to the same repository.
 - [x] (2026-03-18 09:50Z) Merged the Clerk session-cookie hotfix as PR `#68` / commit `b7bcdd8`, which fixed the member-session issue where Clerk suffixed cookies such as `__session_*` were ignored by the server.
 - [x] (2026-03-18 09:50Z) Confirmed the user rotated the xAI key and that Vercel reported a fresh successful production deployment after the rotation.
 - [x] (2026-03-18 09:50Z) Reproduced the remaining live failure: landing page loads, but guest bootstrap still returns `503` on production.
-- [x] (2026-03-18 09:50Z) Pulled production env from the real live `app` Vercel project at the repo root and confirmed that `SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_URL` still point at `https://tmcpfhftdrexsjrcrxbo.supabase.co`.
-- [x] (2026-03-18 09:50Z) Confirmed the stale project ref `tmcpfhftdrexsjrcrxbo` is also encoded into the current `SUPABASE_SERVICE_ROLE_KEY`.
-- [x] (2026-03-18 09:50Z) Confirmed the direct Postgres pooler host in `POSTGRES_URL` resolves, while the Supabase REST host does not.
+- [x] (2026-03-18 09:50Z) Matched the unavailable database host and connection settings to the previous tenant. Its shared pooler still resolved.
 - [x] (2026-03-18 09:50Z) Opened PR `#69` (`fix(auth): harden Clerk session cookie selection`) to address the review follow-up where multiple Clerk session cookies should be tried in order instead of failing on the first stale token.
 - [x] (2026-03-18 20:10Z) Confirmed that all three production Postgres URLs (`POSTGRES_URL`, `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING`) fail with `Tenant or user not found`, so the direct pooler path is not a viable unattended recovery target.
 - [x] (2026-03-18 20:12Z) Confirmed Supabase CLI is not installed on this machine and there is no saved Supabase auth/config, so a fresh Supabase reprovision cannot be completed autonomously from the current environment.
@@ -38,7 +34,7 @@ This plan also assumes a high-agency implementation style. The executing agent s
 - [x] (2026-03-18 20:50Z) Commented a concrete prompt-surface inventory onto issue `#17`, including grouped runtime surfaces and the smallest safe follow-up slices.
 - [x] (2026-03-18 20:53Z) Opened issue `#71` to track production database backend reprovisioning as the current external blocker.
 - [x] (2026-09-14 09:54Z) Added an executable three-slice plan for #79: a uniquely versioned migration and real local probe, a read-only adapter mapping, and focused identity verification before #81 database work.
-- [ ] Provision or recover a real production database target, apply the existing schema, and update the live Vercel project to use it.
+- [ ] Connect the private preview to the replacement database and test both identity types before promotion.
 - [ ] Land the minimum production recovery change or env update, redeploy, and verify both guest and member meeting start on the real public site.
 - [ ] Merge or close PR `#69` after the production recovery decision is made so auth work does not linger as half-finished local state.
 - [ ] Review and ship or revise draft PR `#70` after a trustworthy narrow test/build pass is available.
@@ -48,29 +44,11 @@ This plan also assumes a high-agency implementation style. The executing agent s
 
 The old seat backfill assigned zero to every participant. A two-seat SQL restore reproduced error 23505. The legacy preflight passes on repeated runs. The shares table also has two separate foreign keys to characters.
 
-- Observation: The repo root and `/home/latro/The14thstep` are linked to the healthy Vercel `app` project, but `app/.vercel/project.json` inside this checkout still points to the retired `the14thstep` project.
-  Evidence: The root `.vercel/project.json` contains `"projectName":"app"` while `app/.vercel/project.json` contains `"projectName":"the14thstep"`. Use the repo root, not `app/`, for Vercel env inspection and env mutation.
+The March investigation identified two hosting targets and a failed database connection. The original guest request returned 503 even after the cookie fix. All three connection variants pointed at an unavailable tenant. Recheck configuration at release time.
 
-- Observation: The remaining live failure is not the Clerk cookie hotfix and not the rotated xAI key.
-  Evidence: `gh api repos/Phazzie/The14thstep/commits/b7bcdd8361a5809ae45aebc2f87ad7540219492a/status` reports Vercel success for the hotfix deploy, but `vercel logs https://14thstep.com --no-follow --json` still shows `POST /` returning `503`.
+The original adapter inserted missing profiles by name. Two cold reads could race. A visitor could share a name with the cast. The identity migration now seeds the cast, and the server reads validated slug and UUID pairs. A regression test showed a missing cast member could leave a visitor share saved despite the request returning an error. The write preflight prevented all six attempted writes.
 
-- Observation: The live project is configured with a Supabase project ref that no longer resolves as a REST host.
-  Evidence: `vercel env pull` from the root-linked `app` project shows `SUPABASE_URL="https://tmcpfhftdrexsjrcrxbo.supabase.co"`, and direct bootstrap probing failed with `getaddrinfo ENOTFOUND tmcpfhftdrexsjrcrxbo.supabase.co`.
-
-- Observation: The direct Postgres pooler host in the same production env is still DNS-resolvable.
-  Evidence: `getent hosts aws-1-us-east-1.pooler.supabase.com` returns live addresses while `getent hosts tmcpfhftdrexsjrcrxbo.supabase.co` returns nothing.
-
-- Observation: The DNS-resolvable pooler host is not enough to recover production because every live Postgres URL still points at a dead tenant.
-  Evidence: Probing `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, and `POSTGRES_URL_NON_POOLING` with the `pg` client against the live pulled env returned `Tenant or user not found` / `XX000` for all three URLs.
-
-- Observation: Autonomous Supabase reprovisioning is blocked by missing local Supabase tooling and auth, not by uncertainty about what the app needs.
-  Evidence: `supabase --version` fails with `command not found`, and there is no `~/.supabase` or `~/.config/supabase` state on disk.
-
-- Observation: The production guest flow surfaces `503` from the server, but the browser-level auth warning is only incidental.
-  Evidence: Playwright against the public site reaches `/?/continueGuest`, and `vercel logs` show `responseStatusCode:503` with `[auth.session] unresolved code=UNAUTHORIZED message=No active auth session` on the same POST. The unresolved auth line is expected before bootstrap; the real failure is the `503` during the action.
-
-- Observation: core character reads can create identity rows, and the schema does not make the domain slug unique.
-  Evidence: `loadCharacterMaps` in `app/src/lib/server/seams/database/adapter.ts` queries by name, inserts any missing `CORE_CHARACTERS`, and treats `intro_style` as the domain id. Two cold readers can both insert the same character because `public.characters` has no unique core slug or core-name constraint.
+SQL tests on the replacement passed. The hosting account denied the environment listing request. A browser run with test adapters and a direct SQL session do not exercise the deployed server's connection. The real HTTP probes remain open.
 
 - Observation: the planned private, identity, and beat migrations need different leading numeric versions.
   Evidence: Supabase parses the digits before the first underscore as the migration version. Descriptive suffixes such as `_000004_` and `_000005_` do not order files that share the same leading date.
@@ -78,6 +56,8 @@ The old seat backfill assigned zero to every participant. A two-seat SQL restore
 ## Decision Log
 
 On December 22, 2026 we made this decision. Keep the shipped migrations unchanged. Use the legacy preflight only on older restores, apply two additive migrations, and select the speaker by its named foreign key.
+
+On December 22, 2026 we chose a clean replacement database with a migration-owned cast. Preserve prior UUIDs and reject ambiguous records. Since a name can change or belong to a visitor, the adapter uses the permanent core_slug instead. The following decisions record earlier incident history.
 
 - Decision: Treat production recovery as a database-path problem, not an auth/UI problem.
   Rationale: The Clerk cookie bug is already merged and deployed. The remaining production `503` persists after that fix and after xAI rotation, so continuing to tweak auth or prompts would be drift.
@@ -111,7 +91,7 @@ On December 22, 2026 we made this decision. Keep the shipped migrations unchange
   Rationale: The site is currently broken for real users, so backlog work should only begin after guest/member start flows are verified live.
   Date/Author: 2026-03-18 / Codex
 
-- Decision: give core characters an explicit immutable `core_slug`, seed them in `20260912000200_durable_core_character_identity.sql`, and make `loadCharacterMaps` read-only.
+- Decision: give core characters an explicit immutable `core_slug`, seed them in `20261222231942_durable_core_character_identity.sql`, and make `loadCharacterMaps` read-only.
   Rationale: memory, callbacks, shares, and participant rows all depend on one stable UUID per domain character. A unique slug and migration-owned seed remove the race; rejecting uninspected historical duplicates avoids inventing a destructive merge policy before the affected rows and foreign-key references can be examined.
   Date/Author: 2026-09-14 / Codex
 
@@ -123,11 +103,11 @@ On December 22, 2026 we made this decision. Keep the shipped migrations unchange
 
 Seven migrations ran on local PostgreSQL through PGlite. A synthetic 31-meeting run exercised a handoff, stale and retired states, a significant return, a linked variant and a second guest. The Supabase transport and dialogue were simulated. From app run `npm run verify:composition` and `npm run test:e2e`. Use `node --env-file-if-exists=.env.local --import tsx probes/rosterHistoryProbe.ts` with a dedicated test identity after a completed visit. The workspace has no live Supabase URL, service credential, probe account or xAI key. The local stream probe passed. Keep the freshness gate in place.
 
-This section is not complete yet. The current state is that auth reliability improved materially with PR `#68`, but production still has a backend bootstrap outage because the configured backend no longer exists. The main lesson so far is that project-link drift (`app/.vercel` vs root `.vercel`) and env drift can masquerade as app bugs, and that a resolvable host is not the same thing as a live database. The mapped #79 prerequisite is now executable locally in three bounded slices; none of that identity behavior has been implemented by this planning change. The next contributor should assume that external state is part of the production bug until proven otherwise.
+All nine repository migrations applied to an empty local database. The hosted baseline groups seven scripts, followed by identity and index migrations. Tests as the service role passed the attendance, callback and identity assertions. No test meetings, user profiles, visitor profiles or shares remained. The app still needs a live provider test, a reviewed preview and a release decision.
 
 ## Context and Orientation
 
-The application is a SvelteKit app in `app/`. The public production site is served by Vercel project `app`, not by the retired project `the14thstep`. The live root checkout for Vercel commands is the repository root `/mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run`, not `/mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run/app`.
+The SvelteKit app lives in app/. Confirm the web project and source revision in the hosting dashboard. Multiple projects can report checks on the same revision.
 
 The user-visible entry point is `app/src/routes/+page.svelte` and `app/src/routes/+page.server.ts`. Guests click `Continue as Guest`; members use Clerk sign-in/sign-up. The server creates request-scoped seams in `app/src/hooks.server.ts`. Those seams include:
 
@@ -135,20 +115,11 @@ The user-visible entry point is `app/src/routes/+page.svelte` and `app/src/route
 - `database`, implemented in `app/src/lib/server/seams/database/adapter.ts`
 - `grokAi`, implemented in `app/src/lib/server/seams/grok-ai/adapter.ts`
 
-The important production facts right now are:
-
-- PR `#68` is merged to `main` as commit `b7bcdd8` and deployed.
-- PR `#69` exists to harden multi-cookie Clerk session selection and is not part of the immediate production outage.
-- The live site still returns `503` during guest bootstrap.
-- The live Vercel `app` project currently has:
-  - `SUPABASE_URL="https://tmcpfhftdrexsjrcrxbo.supabase.co"`
-  - `NEXT_PUBLIC_SUPABASE_URL="https://tmcpfhftdrexsjrcrxbo.supabase.co"`
-  - `POSTGRES_URL="postgres://postgres.tmcpfhftdrexsjrcrxbo:...@aws-1-us-east-1.pooler.supabase.com:6543/postgres?..."`
-- The Supabase REST host is dead, and every configured Postgres URL also fails with `Tenant or user not found`.
+The earlier incident and PRs #68 and #69 concerned cookie selection and an unreachable database. Check current access, app configuration and database health independently. No old credentials are needed for a clean installation.
 
 The phrase "decision-gated promotion" means: prove a change locally, push a small PR, handle review, merge, and only then begin the next slice. This repository already uses that workflow and it should continue.
 
-The six domain core characters are `marcus`, `heather`, `meechie`, `gemini`, `gypsy`, and `chrystal`, defined by `CORE_CHARACTERS` in `app/src/lib/core/characters.ts`. Their database rows currently use UUID primary keys, while application calls use those six slugs. The adapter translates between them through `loadCharacterMaps`; today that read path also inserts missing rows and stores the slug in `intro_style`. Issue #79 replaces that behavior with a nullable `core_slug` column that is populated and uniquely constrained only for core rows. Visitors and historical non-core characters keep `core_slug = null`.
+The permanent cast in app/src/lib/core/characters.ts consists of Marcus, Heather, Meechie, Gemini, Gypsy and Chrystal. Each has one short identifier (slug) and one database UUID. The server validates both directions in app/src/lib/server/seams/database/adapter.ts. Visitors keep their own UUIDs even when a name matches.
 
 The phrase "subagent" means a separate smaller agent thread used in parallel for bounded work. In this plan, subagents are used for exploration, log collection, and non-overlapping backlog slices; the main agent remains the final integrator.
 
@@ -162,23 +133,11 @@ This plan uses three review phrases in a precise way:
 
 The work is divided into two large phases: recover production first, then mine safe backlog slices.
 
-The first production milestone begins with proof, not code. From the repo root, pull the real `app` production env into a temp file and verify the Supabase values. Then try to discover whether a valid current Supabase REST project exists anywhere accessible from local context. Search all checked-in env examples, docs, handoff files, and linked local repos for a different active project ref or host. Before changing anything, write a short root-cause note in this plan that answers three questions in plain language: what is broken, what evidence proves it, and what are the two or three most plausible repair paths. After that note exists, run a harsh but fair critique against those candidate paths and explicitly reject the weaker ones.
+IDENTITY-A is implemented. The migration in app/supabase/migrations/20261222231942_durable_core_character_identity.sql installs six core profiles and protects UUIDs and slugs. It stops on conflicting records. The follow-up 20261222232945_index_callback_and_share_references.sql covers three foreign keys. See app/supabase/migrations/README.md before applying changes.
 
-That root-cause review is now settled: the production environment points at a deleted or otherwise dead Supabase tenant. The evidence is direct and redundant: the REST hostname does not resolve, the service-role token is still tied to that dead ref, all three Postgres URLs fail with `Tenant or user not found`, and no alternate live project ref exists in local context. The only clean repair paths left are to reprovision a real backend target or to wait until one is provided.
+IDENTITY-B is implemented. The loadCharacterMaps function reads six slug and UUID pairs. It rejects missing or duplicate identities. The old seed command now only verifies the cast. Adapter tests exercise shares, returning visitors, callbacks and participant reads.
 
-If a current valid project ref is found, update the live Vercel `app` project envs (`SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and any matching Supabase publishable/anon values if they are tied to the project) to the correct values and redeploy. Re-run the live guest and member flows after the deploy. If both flows work, skip the adapter rewrite entirely. Do not continue into a larger code change once the smaller configuration fix is proven.
-
-If no valid Supabase REST project can be found from accessible local/remote state, the second production milestone is to replace the broken server database transport cleanly. Before writing code, do an architecture review and answer: why is an adapter-level change the right layer, what would be wrong about route-level SQL, and what are the risks of choosing direct Postgres as the primary transport. Once that review is written, add a new adapter module under `app/src/lib/server/seams/database/` that implements `DatabasePort` over the direct Postgres pooler connection from `POSTGRES_URL`. Keep the existing Supabase-backed adapter intact and give the code a clear selection point: either add a `createSupabaseDatabaseAdapter` export for the current code and introduce `createPostgresDatabaseAdapter`, or move shared row-mapping helpers into a shared module and let `createDatabaseAdapter()` choose the transport. Do not scatter SQL across routes. The seam boundary must stay intact.
-
-The Postgres-backed adapter must fully support the methods actually used in the live runtime: `getUserById`, `ensureUserProfile`, `createMeeting`, `appendShare`, `getMeetingShares`, `getHeavyMemory`, `getShareById`, `updateMeetingPhase`, `getMeetingPhase`, `createCallback`, `getActiveCallbacks`, `markCallbackReferenced`, `completeMeeting`, `updateCallback`, and `getMeetingCountAfterDate`. The current Supabase adapter is the specification for behavior and error mapping; port the semantics, not just the SQL. Reuse the validation helpers in `app/src/lib/seams/database/contract.ts` and the seam error mapping style from the existing adapter. Prefer one new shared module for row mappers and one transport-specific adapter rather than duplicating the entire file.
-
-After the production path is fixed, redeploy from `main`, then run live browser verification against `https://14thstep.com`. Use one guest flow and one member flow. A valid result is not merely "page loads"; it is: the user reaches `/meeting/<id>`, the room UI appears, and after a brief wait the room begins speaking instead of dying in bootstrap. Before merge, run a final harsh but fair critique on the exact shipped diff and answer: what shortcut would a lazy fix have taken here, and how does the chosen fix avoid that shortcut.
-
-While production remains blocked by #71, execute the #79 identity prerequisite after the private-meeting plan's first two slices have established `20260912000100_private_meeting_intake.sql`, the pinned local Supabase CLI, and `app/supabase/config.toml`. Keep it separate from application meeting-flow work:
-
-- `IDENTITY-A` owns `app/supabase/migrations/20260912000200_durable_core_character_identity.sql`, `app/probes/coreCharacterIdentityProbe.mjs`, and the corresponding `app/package.json` probe script. It adds nullable `characters.core_slug`, aborts with a clear exception if existing candidate rows are ambiguous or an unknown `tier = 'core'` row cannot be mapped, assigns one of the six known slugs to each unambiguous existing row, inserts every missing core row from the canonical base fields in `CORE_CHARACTERS`, and then adds a unique slug constraint, a case-insensitive unique core-name index, a core-row slug check, and an immutability trigger. It does not delete or silently choose among duplicates and does not edit the adapter. The real local probe proves exactly six seeded rows, one UUID per slug, duplicate rejection, immutable-slug rejection, migration reapplication safety, and zero character writes during representative reads. If preflight finds duplicates in any real target, stop and capture the row ids plus counts of referencing `meeting_participants`, `shares.character_id`, `shares.target_character_id`, and `callbacks.character_id`; write a separately reviewed repair from that evidence before applying this migration there.
-- `IDENTITY-B` owns only `app/src/lib/server/seams/database/adapter.ts` and `app/src/lib/server/seams/database/adapter.spec.ts`. It removes the insert branch from `loadCharacterMaps`, selects `id, core_slug` for the exact six slugs, rejects missing, duplicate, unknown, or non-UUID results as `CONTRACT_VIOLATION`, and maps database UUIDs back through `core_slug`. It must not use `name` or `intro_style` as an identity fallback. Tests prove a cold read performs no insert, all six mappings are stable, a missing seed fails without repair, duplicate fixture rows fail instead of last-row-wins, and share, participant, callback, and lifecycle callers still translate both directions.
-- `IDENTITY-C` owns the focused integration/source audit and the affected entries in this plan, `STATUS.md`, `CHANGELOG.md`, and `decision-log.md`. It runs the real probe again after the adapter change, verifies all character-consuming route and seam tests, searches for lazy core inserts and identity lookups by `intro_style` or core name, and records the exact evidence. It contains no #81 beat, renderer, visitor-profile, or hosted deployment work.
+For IDENTITY-C, the local source review is complete. Run the HTTP check in app/probes/coreCharacterIdentityProbe.mjs against a configured test stack before closing #79. The new app requires the schema first. Verify #97 and #101 are present in the release candidate. Test the approved revision on a private preview before public promotion.
 
 Only after production recovery, except for explicitly unblocked local prerequisites such as #79, should backlog mining begin. Each backlog slice must repeat the same discipline: diagnose first, enumerate at least two candidate fixes or approaches, write a harsh but fair critique of the leading option, then implement the smallest root-cause fix that survives critique. The first implementation slice should be issue `#10`, which is bounded and code-oriented: harden narrative-context generator error handling and fallback cache behavior. The second slice should be issue `#17`, but only as an analysis/inventory pass first. That pass should identify every prompt surface and propose a minimal follow-up change list; it should not rewrite all prompt logic in one go. Issues `#7` and `#8` remain product-decision-heavy and should stay deferred unless the restored live behavior provides enough evidence to settle them.
 
@@ -208,10 +167,13 @@ After every merge, update this plan's `Progress`, `Surprises & Discoveries`, `De
 
 Work from the repository root unless a step explicitly says `app/`.
 
-For #79, first finish the private plan's local database setup, then work from `app/` in PowerShell:
+Use Node 24 in app/. Apply migrations to a disposable database and run the SQL tests described in supabase/migrations/README.md. Supply server credentials through a private environment and use a test profile for the memory check. Never print configuration values. In PowerShell run the following commands.
 
-    npm.cmd exec supabase start
-    npm.cmd exec supabase db reset
+    npm.cmd ci
+    npm.cmd run probe:auth
+    npm.cmd run probe:supabase-memory
+    npm.cmd run probe:grok-contract
+    npm.cmd run verify:fixtures
     npm.cmd run probe:supabase-core-character-identity
     npm.cmd run test:unit -- --run src/lib/server/seams/database/adapter.spec.ts
     npm.cmd run verify:contracts
@@ -219,52 +181,11 @@ For #79, first finish the private plan's local database setup, then work from `a
     npm.cmd run check
     rg -n "missingProfiles|\.from\('characters'\).*\.insert|\.eq\('intro_style'|\.in\('name'" src/lib/server/seams/database/adapter.ts
 
-Expect the reset to apply `20260912000100_private_meeting_intake.sql` before `20260912000200_durable_core_character_identity.sql`, the probe to report six unique immutable slugs and no read-time writes, the focused and seam checks to pass, and the source search to return no identity fallback or lazy insert in `loadCharacterMaps`. Do not proceed to `BEAT-F` until `IDENTITY-A` through `IDENTITY-C` are merged. Do not apply the identity migration to a hosted target while #71 prevents inspecting its rows.
+Check for six distinct identities and zero writes from the read-only probe. A missing or malformed mapping must stop dependent writes. Run npm run test:unit -- --run, npm run build and npm run test:e2e. Report simulated HTTP runs separately from real API runs.
 
-First, verify and snapshot the current production state:
+Use the hosting dashboard to confirm the intended revision, server-only credentials and rollback deployment. Check every required CI job and remaining review. First run the following on an isolated preview. Repeat on the live site only after release criteria pass.
 
-    cd /mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run
-    npx vercel inspect https://14thstep.com
-    gh api repos/Phazzie/The14thstep/commits/main/status
-    npx vercel logs https://14thstep.com --no-follow --json
-
-Expected result: Vercel reports a ready production deployment, GitHub shows the latest `main` deployment status as success, and logs still show `POST /` failures when the guest flow is attempted.
-
-Then pull the real production env from the live `app` project. This must be run from the repo root, not `app/`:
-
-    cd /mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run
-    npx vercel env pull /tmp/live-app-prod.env --environment production
-    grep -E '^(SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL|POSTGRES_HOST|POSTGRES_URL)=' /tmp/live-app-prod.env
-
-Expected result: the Supabase REST host still points at `tmcpfhftdrexsjrcrxbo.supabase.co`.
-
-To see whether a current valid Supabase project is already known anywhere locally, search repo and sibling worktrees:
-
-    rg -n 'supabase.co|SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL|project ref' \
-      /mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run \
-      /home/latro/The14thstep \
-      -g '!**/node_modules/**' -g '!**/.svelte-kit/**'
-
-If a different live project ref is found and can be trusted, update the Vercel `app` project env through the root-linked checkout and redeploy:
-
-    cd /mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run
-    printf '%s' 'https://<correct-project-ref>.supabase.co' | npx vercel env add SUPABASE_URL production
-    printf '%s' 'https://<correct-project-ref>.supabase.co' | npx vercel env add NEXT_PUBLIC_SUPABASE_URL production
-    npx vercel --prod
-
-If no valid REST host can be restored, do not proceed straight to a Postgres-backed seam implementation. First, probe every configured Postgres URL. If they fail to authenticate or return `Tenant or user not found`, stop and mark the database itself as externally blocked instead of building an adapter against a dead backend.
-
-Only if a real working Postgres target exists should work continue into a Postgres-backed seam implementation. At that point, create a new adapter module in `app/src/lib/server/seams/database/` and a shared helper module if needed. Add the Postgres client dependency in `app/package.json`, install it, and implement the adapter over the live `POSTGRES_URL`. Keep the existing Supabase adapter in place for comparison and tests. Update `app/src/hooks.server.ts` or the database adapter entry point so production chooses the transport deterministically and safely.
-
-After the code path changes, run the narrowest verification first:
-
-    cd /mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run/app
-    npx vitest run src/lib/server/seams/database/adapter.spec.ts
-    npm run build
-
-Then run live verification using a real browser against the public site. Use a script or Playwright CLI, but the observable behavior must be:
-
-    1. Open https://14thstep.com
+    1. Open the verified deployment.
     2. Click Continue as Guest
     3. Complete the 4-step setup flow
     4. Submit Join Meeting
@@ -277,14 +198,14 @@ After local verification but before PR, run one red-team pass through a subagent
 
 Once production is healthy, continue with the first backlog slice:
 
-    cd /mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run
+    # Use the repository root.
     gh issue view 10
 
 Implement only the narrative-context hardening work in a fresh branch from updated `main`, verify it, open a PR, and merge it before starting the next issue.
 
 Then do the issue `#17` analysis slice:
 
-    cd /mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run
+    # Use the repository root.
     gh issue view 17
 
 Produce a prompt-surface inventory, a recommendation, and either a PR with documentation-only guidance or a follow-up issue expansion if code changes are not yet justified.
@@ -293,18 +214,11 @@ Produce a prompt-surface inventory, a recommendation, and either a PR with docum
 
 Production recovery is accepted only if all of the following are true:
 
-- `https://14thstep.com` loads and the landing page presents guest/member entry points.
+- The correct site loads with guest and member entry points.
 - A guest can click `Continue as Guest`, complete setup, submit `Join Meeting`, and reach a meeting URL without a `503`.
 - A member can sign in or sign up and also reach a meeting URL without bootstrap failure.
 - After reaching `/meeting/<id>`, the room continues into actual content. The meeting does not stall before AI output.
-- `vercel logs https://14thstep.com --no-follow --json` no longer shows the guest/member bootstrap `503` for the tested flows.
-
-The fallback adapter path is accepted only if:
-
-- The database seam behavior matches the existing contract semantics.
-- The app builds successfully with `npm run build`.
-- Focused tests for the database seam pass.
-- Live browser verification on production succeeds for both guest and member entry.
+- Logs show no bootstrap 503s for these test flows. The database adapter passes contract tests and the production build succeeds. A completed meeting counts once after retry. A second user cannot read the first user's meeting or trigger its callbacks.
 
 Backlog mining is accepted only if each slice is shipped as its own PR and leaves `main` deployable after merge.
 
@@ -314,15 +228,7 @@ No slice is accepted if the only proof is unit tests. Each production-facing sli
 
 ## Idempotence and Recovery
 
-All Vercel env inspection commands are safe to repeat. `vercel env pull` can be run repeatedly to refresh `/tmp/live-app-prod.env`; it should not be committed.
-
-If env mutation is needed, always update the `app` project from the repo root. Do not run Vercel env commands from `app/` because that nested directory is still linked to the retired `the14thstep` project.
-
-If a valid Supabase REST host is found and applied, redeploy before testing. If the redeploy makes production worse, restore the previous env values from the pulled temp file and redeploy again.
-
-If the Postgres-backed adapter path is chosen, keep the existing Supabase adapter alongside it until production verification passes. This is an intentional parallel implementation to reduce risk. Retire the broken transport only after the new path is proven live.
-
-If the direct Postgres path cannot authenticate or the underlying database is unreachable, stop and record that in `Surprises & Discoveries`. At that point the external backend itself is unavailable, and the next step requires either a restored Supabase project or a new production database provisioned by the user.
+Do not reset the replacement database or remove the prior project. Compare the hosted migration records with the actual schema before a CLI push. If a step fails, stop before switching traffic. Retain the last known working release and its configuration together. If a switch regresses, restore that pair and recheck both access paths. Never print keys or include provider identifiers in the repository.
 
 If review feedback identifies a real wrong-layer fix, do not defend the existing patch out of sunk-cost loyalty. Rewrite or replace it while the slice is still small. This plan explicitly prefers correctness and clean architecture over preserving already-written code.
 
@@ -330,45 +236,15 @@ The identity migration is repeat-safe after success: nullable-column creation, k
 
 ## Artifacts and Notes
 
-These short evidence snippets are the current grounding for the plan:
-
-    Root-linked live project:
-      /mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run/.vercel/project.json
-      {"projectId":"prj_JvQ6xLJe0Pfpp1pdJc8mcA1TyMeo","projectName":"app"}
-
-    Nested stale project link:
-      /mnt/c/users/latro/downloads/t/recoverymeeting-autonomous-run/app/.vercel/project.json
-      {"projectId":"prj_z7nTd2jFUKwI9rvpgUeqKjocIzOS","projectName":"the14thstep"}
-
-    Live env from the real project:
-      NEXT_PUBLIC_SUPABASE_URL="https://tmcpfhftdrexsjrcrxbo.supabase.co"
-      SUPABASE_URL="https://tmcpfhftdrexsjrcrxbo.supabase.co"
-      POSTGRES_URL="postgres://postgres.tmcpfhftdrexsjrcrxbo:...@aws-1-us-east-1.pooler.supabase.com:6543/postgres?..."
-
-    Live production failure:
-      vercel logs https://14thstep.com --no-follow --json
-      {"requestMethod":"POST","requestPath":"/","responseStatusCode":503,"message":"[auth.session] unresolved code=UNAUTHORIZED message=No active auth session"}
-
-    Direct DNS evidence:
-      getent hosts tmcpfhftdrexsjrcrxbo.supabase.co
-      <no output>
-
-      getent hosts aws-1-us-east-1.pooler.supabase.com
-      3.227.209.82 ...
+Local application results on December 22 include 550 tests and five browser checks. Type checking had eight prior warnings. SQL tests use rollback transactions. The previous samples for model success, model rejection and database latency require new measurements. See #91. Inspect pending deployments directly before release.
 
 ## Interfaces and Dependencies
 
-If the Postgres fallback path is used, add exactly one server-side database client dependency to `app/package.json`. Prefer a mature driver that works well in Node 24 and serverless environments. The new transport must still implement the existing `DatabasePort` from `app/src/lib/seams/database/contract.ts`; do not change route code to know or care which backend transport is used.
+The app uses a server-only Supabase client. The identity migration changes the mapping inside the adapter without changing the public database contract.
 
-The #79 migration is `app/supabase/migrations/20260912000200_durable_core_character_identity.sql`. It adds `characters.core_slug text`, constrained to the six current `CORE_CHARACTERS` slugs for seeded rows and null for non-core rows. A unique constraint owns slug identity, a partial unique index on `lower(name)` protects core names, and a trigger rejects changing a non-null slug. `loadCharacterMaps` remains internal to `app/src/lib/server/seams/database/adapter.ts`; it becomes a pure read of the six canonical slug/UUID pairs and returns the existing `SeamResult` error shape without adding a new public `DatabasePort` method.
+The #79 migration is `app/supabase/migrations/20261222231942_durable_core_character_identity.sql`. It adds `characters.core_slug text`, constrained to the six current `CORE_CHARACTERS` slugs for seeded rows and null for non-core rows. A unique constraint owns slug identity, a partial unique index on `lower(name)` protects core names, and a trigger rejects changing a non-null slug. `loadCharacterMaps` remains internal to `app/src/lib/server/seams/database/adapter.ts`; it becomes a pure read of the six canonical slug/UUID pairs and returns the existing `SeamResult` error shape without adding a new public `DatabasePort` method.
 
-Subagent routing for autonomous continuation should follow this split:
-
-- Subagent `Aristotle` (explorer): production state collection, Vercel deployment/env/log verification, and precise evidence gathering.
-- Subagent `Ampere` (explorer): backend proof-of-life exploration for the direct Postgres path, including schema inspection and SQL query shape planning.
-- Subagent `Kant` (worker): if the Postgres path is chosen, implement user/profile/meeting bootstrap methods (`getUserById`, `ensureUserProfile`, `createMeeting`) plus the smallest supporting helpers.
-- Subagent `Faraday` (worker): if the Postgres path is chosen, implement the share/callback/phase methods in a disjoint write scope and add or update the relevant tests.
-
+Keep database validation, application implementation and independent review separate. The coordinator owns the integrated test and release decision.
 After production recovery is complete, subagent usage for backlog mining should be:
 
 - One worker on issue `#10` implementation.
@@ -382,3 +258,5 @@ After production recovery is complete, subagent usage for backlog mining should 
 2026-09-14 / Codex: Added the missing executable #79 prerequisite mapped here by `STATUS.md`. The new `IDENTITY-A` through `IDENTITY-C` slices define the unique migration version, duplicate stop condition, real local probe, read-only adapter conversion, focused acceptance commands, and the exact merge gate before server-owned meeting persistence begins.
 
 December 22, 2026 revision. Recorded the owner-scoped continuity checks and the remaining hosted verification because earlier tests covered a single visit.
+
+December 22, 2026 revision. Reconciled the replacement schema with the December identity and index migrations. Retired obsolete recovery commands and removed environment-specific references. Direct SQL and local adapter results are recorded separately from pending Data API and production checks.

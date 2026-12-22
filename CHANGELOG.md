@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — Stable cast identities
+
+- Before deploying the new reader, apply 20261222231942_durable_core_character_identity.sql after the attendance changes, then 20261222232945_index_callback_and_share_references.sql. Review the hosted baseline mapping first.
+- The migration owns the cast. Preserve visitor identity independently of names. Check the full cast before saving dependent rows. Verify the application connection separately from hosted SQL.
+
 ## 2026-12-22 — Returning to a familiar room
 
 - Keep returning visitors and jokes inside the guest or member's own meeting history. A repeated guest request preserves the session. A signed-in person's meeting no longer fills missing intake fields from a link.
@@ -332,7 +337,7 @@ not describe application behavior shipped by this documentation PR.
   - `plans/post-m10-quality-audit-2026-02-20.md`
 
 ### Verified
-- Production deployment remains healthy at `https://the14thstep.vercel.app`.
+- Production deployment remains healthy at `<historical-site>`.
 - Auth/session smoke verified with sign-in and sign-out action redirects and rendered signed-in/signed-out UI markers.
 - Auth-bound join persistence verified by matching `meetings.user_id` to a distinct signed-in smoke user id.
 - Crisis mode verified in production:
@@ -387,7 +392,7 @@ not describe application behavior shipped by this documentation PR.
 - `app/playwright.config.ts` now runs e2e tests from `tests/e2e` with preview server orchestration.
 - `.github/workflows/verify.yml` now installs Playwright Chromium, runs full `npm run verify`, and uploads Playwright artifacts on failures.
 - `app/probes/sseProbe.mjs` and `app/probes/supabaseMemoryProbe.mjs` now emit freshness marker fixture outputs on successful probe runs.
-- Vercel production environment now uses a valid `XAI_API_KEY` matching the working local key, followed by a fresh production deployment and alias promotion to `https://the14thstep.vercel.app`.
+- Vercel production environment now uses a valid `XAI_API_KEY` matching the working local key, followed by a fresh production deployment and alias promotion to `<historical-site>`.
 - Supabase production bootstrap data now includes a `public.users` profile row for `PROBE_USER_ID` so setup/meeting creation can satisfy `meetings.user_id` foreign-key requirements.
 
 ### Verified
@@ -404,9 +409,9 @@ not describe application behavior shipped by this documentation PR.
   - `npx vercel pull --yes --environment=production` cannot proceed without `VERCEL_TOKEN`.
   - Local shell runtime drift to Node `v25.5.0` requires forced engine override for Vercel CLI and is not accepted as production-ready deploy evidence.
 - Production deployment + smoke evidence (Milestone 10 execution unblocked):
-  - `GET https://the14thstep.vercel.app/` returns `200`.
-  - `GET https://the14thstep.vercel.app/probes/sse` returns `200`.
-  - `POST https://the14thstep.vercel.app/?/join` returns redirect payload with `status: 303` to `/meeting/{id}`.
+  - `GET <historical-site>/` returns `200`.
+  - `GET <historical-site>/probes/sse` returns `200`.
+  - `POST <historical-site>/?/join` returns redirect payload with `status: 303` to `/meeting/{id}`.
   - `GET /meeting/{id}/share?...` streams SSE `meta` + `chunk` events with `content-type: text/event-stream`.
   - `POST /meeting/{id}/close` returns `200` with summary/completion payload.
 
