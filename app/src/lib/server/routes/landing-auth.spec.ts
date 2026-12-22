@@ -83,7 +83,21 @@ describe('landing auth route actions', () => {
 
 		expect((result as { sessionKind: string | null }).sessionKind).toBe('guest');
 		expect((result as { authNotice: string | null }).authNotice).toBe('You are signed in.');
-		expect((result as { clerkPublishableKeyConfigured: boolean }).clerkPublishableKeyConfigured).toBe(true);
+		expect(
+			(result as { clerkPublishableKeyConfigured: boolean }).clerkPublishableKeyConfigured
+		).toBe(true);
+	});
+
+	it('does not replace an existing session if continueGuest is submitted again', async () => {
+		const { cookies } = createCookieJar();
+		const auth = createAuthSeamStub();
+		await expect(
+			actions.continueGuest?.({
+				cookies,
+				locals: { userId: 'existing', seams: { auth } }
+			} as never)
+		).rejects.toMatchObject({ status: 303, location: '/' });
+		expect(auth.signInGuest).not.toHaveBeenCalled();
 	});
 
 	it('continueGuest creates disposable guest session and redirects', async () => {
@@ -132,6 +146,60 @@ describe('landing auth route actions', () => {
 		);
 	});
 
+	it.each(['continueGuest', 'join'] as const)(
+		'%s never publishes a guest identity when profile creation fails',
+		async (action) => {
+			const { cookies, calls } = createCookieJar();
+			const auth = createAuthSeamStub();
+			auth.signInGuest.mockResolvedValue(
+				ok({ userId: 'new-guest', accessToken: 'test', refreshToken: 'refresh' })
+			);
+			const database = {
+				ensureUserProfile: vi.fn(async () => err(SeamErrorCodes.UPSTREAM_UNAVAILABLE, 'offline'))
+			};
+			const locals = { userId: null, seams: { auth, database } };
+			const request = makeRequest({
+				userName: 'Sam',
+				cleanTime: 'one day',
+				mood: 'ok',
+				mind: 'tea'
+			});
+			const result = await actions[action]({ cookies, locals, request } as never);
+			expect(result).toMatchObject({ status: 503 });
+			expect(locals.userId).toBeNull();
+			expect(calls.set).toHaveLength(0);
+			expect(createMeetingMock).not.toHaveBeenCalled();
+		}
+	);
+
+	it('joins as the newly verified guest even if the form names a different account', async () => {
+		const { cookies } = createCookieJar();
+		const auth = createAuthSeamStub();
+		auth.signInGuest.mockResolvedValue(
+			ok({ userId: 'signed-guest', accessToken: 'test', refreshToken: '' })
+		);
+		const database = { ensureUserProfile: vi.fn(async () => ok({ id: 'signed-guest' })) };
+		const locals = { userId: null, seams: { auth, database } };
+		const request = makeRequest({
+			userName: 'Sam',
+			cleanTime: 'one day',
+			mood: 'ok',
+			mind: 'tea',
+			userId: 'other-account'
+		});
+		createMeetingMock.mockResolvedValueOnce(ok({ id: 'new-room' }));
+		await expect(actions.join({ cookies, locals, request } as never)).rejects.toMatchObject({
+			status: 303,
+			location: '/meeting/new-room'
+		});
+		expect(locals.userId).toBe('signed-guest');
+		expect(cookies.get('app-session-kind')).toBe('guest');
+		expect(createMeetingMock).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({ userId: 'signed-guest' })
+		);
+	});
+
 	it('signOut revokes member token when present and clears cookies', async () => {
 		const { cookies, calls, store } = createCookieJar();
 		store.set('__session', 'member-token');
@@ -147,7 +215,12 @@ describe('landing auth route actions', () => {
 
 		expect(auth.signOut).toHaveBeenCalledWith('member-token');
 		expect(calls.delete.map((call) => call.name)).toEqual(
-			expect.arrayContaining(['sb-access-token', 'sb-refresh-token', '__session', 'app-session-kind'])
+			expect.arrayContaining([
+				'sb-access-token',
+				'sb-refresh-token',
+				'__session',
+				'app-session-kind'
+			])
 		);
 	});
 
@@ -166,7 +239,13 @@ describe('landing auth route actions', () => {
 
 		expect(auth.signOut).toHaveBeenCalledWith('member-token');
 		expect(calls.delete.map((call) => call.name)).toEqual(
-			expect.arrayContaining(['sb-access-token', 'sb-refresh-token', '__session', '__session_app', 'app-session-kind'])
+			expect.arrayContaining([
+				'sb-access-token',
+				'sb-refresh-token',
+				'__session',
+				'__session_app',
+				'app-session-kind'
+			])
 		);
 	});
 

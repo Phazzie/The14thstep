@@ -13,6 +13,7 @@ The behavior is visible in two ways. The join redirect contains only `/meeting/<
 ## Progress
 
 - [x] (2026-09-19) Audited PR #97 head `6e7f26f`: CI contracts, core, and composition pass; lint, fixtures, and e2e fail. No inline review threads were returned.
+- [x] (2026-12-22) Consolidated both guest entry paths. A verified session survives resubmission. Both paths publish the session only after profile creation succeeds. Preserved the generic owner denial and provider failure statuses. All 28 targeted tests and all 401 unit and component checks passed. The local streaming probe received five chunks in seven events. Live auth, database and model checks are still outstanding under #71 and #91.
 - [x] (2026-09-19) Removed four unused declarations; local lint passes. All 394 server-project tests pass across 44 files.
 - [ ] (2026-09-19) Corrected two browser-test inputs (`steady` and `tired`) to available mood options; browser verification remains pending because local Chromium installation timed out. CI previously failed both tests while selecting nonexistent mood options.
 - [ ] (2026-09-19) Required real-system privacy probes and fixture recapture remain blocked on configured application credentials; existing #71, #84, #85, and #91 track the unfinished work. No merge or deployment is verified.

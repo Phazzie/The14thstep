@@ -1,5 +1,5 @@
 import { error, json, type RequestEvent } from '@sveltejs/kit';
-import { SeamErrorCodes, err, type SeamErrorCode, type SeamResult } from '$lib/core/seam';
+import { SeamErrorCodes, err, type SeamError, type SeamResult } from '$lib/core/seam';
 import type { AuthPort } from '$lib/seams/auth/contract';
 import type { DatabasePort } from '$lib/seams/database/contract';
 import { validateUuid } from '$lib/seams/uuid/contract';
@@ -17,7 +17,7 @@ export function isMeetingRoute(pathname: string): boolean {
 }
 
 export function extractMeetingId(pathname: string): string | null {
-	const match = pathname.match(MEETING_ROUTE_PATTERN);
+	const match = MEETING_ROUTE_PATTERN.exec(pathname);
 	return match ? match[1] : null;
 }
 
@@ -37,10 +37,15 @@ function dispatchNotFound(isApi: boolean): Response {
 	throw error(404, 'Meeting not found');
 }
 
-function dispatchServerError(isApi: boolean, status: number, code: SeamErrorCode, message: string): Response {
-	if (isApi) {
-		return json(err(code, message), { status });
-	}
+function accessFailureStatus(code: SeamError['code']): number {
+	if (code === SeamErrorCodes.UPSTREAM_UNAVAILABLE) return 503;
+	if (code === SeamErrorCodes.CONTRACT_VIOLATION) return 502;
+	return 500;
+}
+
+function dispatchAccessError(isApi: boolean, { code, message }: SeamError): Response {
+	const status = accessFailureStatus(code);
+	if (isApi) return json(err(code, message), { status });
 	throw error(status, message);
 }
 
@@ -49,7 +54,8 @@ export async function resolveMeetingAccess(
 	seams: MeetingAccessSeams,
 	existingAuthResult?: SeamResult<{ userId: string }>
 ): Promise<Response | null> {
-	const pathname = event.url?.pathname ?? (event.request ? new URL(event.request.url).pathname : '');
+	const pathname =
+		event.url?.pathname ?? (event.request ? new URL(event.request.url).pathname : '');
 	const meetingId = extractMeetingId(pathname);
 	if (!meetingId) {
 		event.locals.meetingContext = null;
@@ -68,15 +74,8 @@ export async function resolveMeetingAccess(
 		existingAuthResult ?? (await seams.auth.getSession(event.request.headers.get('cookie')));
 
 	if (!authResult.ok) {
-		if (authResult.error.code === SeamErrorCodes.UNAUTHORIZED) {
-			// Absent session receives generic 404
-			return dispatchNotFound(isApi);
-		}
-		if (authResult.error.code === SeamErrorCodes.UPSTREAM_UNAVAILABLE) {
-			return dispatchServerError(isApi, 503, authResult.error.code, authResult.error.message);
-		}
-		const status = authResult.error.code === SeamErrorCodes.CONTRACT_VIOLATION ? 502 : 500;
-		return dispatchServerError(isApi, status, authResult.error.code, authResult.error.message);
+		if (authResult.error.code === SeamErrorCodes.UNAUTHORIZED) return dispatchNotFound(isApi);
+		return dispatchAccessError(isApi, authResult.error);
 	}
 
 	const userId = authResult.value.userId;
@@ -87,14 +86,8 @@ export async function resolveMeetingAccess(
 	// 3. Centralized owner-filtered meeting query
 	const meetingResult = await seams.database.getOwnedMeeting({ meetingId, userId });
 	if (!meetingResult.ok) {
-		if (meetingResult.error.code === SeamErrorCodes.NOT_FOUND) {
-			return dispatchNotFound(isApi);
-		}
-		if (meetingResult.error.code === SeamErrorCodes.UPSTREAM_UNAVAILABLE) {
-			return dispatchServerError(isApi, 503, meetingResult.error.code, meetingResult.error.message);
-		}
-		const status = meetingResult.error.code === SeamErrorCodes.CONTRACT_VIOLATION ? 502 : 500;
-		return dispatchServerError(isApi, status, meetingResult.error.code, meetingResult.error.message);
+		if (meetingResult.error.code === SeamErrorCodes.NOT_FOUND) return dispatchNotFound(isApi);
+		return dispatchAccessError(isApi, meetingResult.error);
 	}
 
 	event.locals.meetingContext = meetingResult.value;
