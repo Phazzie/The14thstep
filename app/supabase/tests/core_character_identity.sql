@@ -56,23 +56,26 @@ begin
 	select name, 'visitor', archetype, clean_time_start, voice, wound, contradiction, quirk, color, avatar
 	from public.characters where core_slug = chair_slug
 	returning id into strict visitor;
+	-- Give this visitor a distinct name before testing the slug constraint.
+	-- A name collision could otherwise make the duplicate-slug case pass.
+	update public.characters set name = 'Other' where id = visitor;
 	begin
 		update public.characters set core_slug = unknown_slug where id = visitor;
 		raise exception 'Non-core character accepted a slug';
 	exception when check_violation then null;
 	end;
 	begin
-		update public.characters set tier = 'core', name = 'Other' where id = visitor;
+		update public.characters set tier = 'core' where id = visitor;
 		raise exception 'Core character accepted a null slug';
 	exception when check_violation then null;
 	end;
 	begin
-		update public.characters set tier = 'core', name = 'Other', core_slug = unknown_slug where id = visitor;
+		update public.characters set tier = 'core', core_slug = unknown_slug where id = visitor;
 		raise exception 'Unknown core slug accepted';
 	exception when check_violation then null;
 	end;
 	begin
-		update public.characters set tier = 'core', name = 'Other', core_slug = chair_slug where id = visitor;
+		update public.characters set tier = 'core', core_slug = chair_slug where id = visitor;
 		raise exception 'Duplicate core slug accepted';
 	exception when unique_violation then null;
 	end;
